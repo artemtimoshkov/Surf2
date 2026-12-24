@@ -1,9 +1,10 @@
 /** True while the user is typing a number into the tuning panel. */
 export const isTyping = (e: Event) => e.target instanceof HTMLInputElement;
 
-/** Keyboard state. Milestone 1 only needs carving; touch arrives in milestone 4. */
+/** Keyboard state. Touch arrives in milestone 4. */
 export class Input {
   private held = new Set<string>();
+  private spaceQueued = false;
 
   constructor() {
     // `capture` lets us see keys before the tuning panel, which would otherwise
@@ -13,13 +14,35 @@ export class Input {
       (e) => {
         if (isTyping(e)) return;
         if (e.code.startsWith('Arrow')) e.preventDefault(); // no page scrolling
+        if (e.code === 'Space') {
+          e.preventDefault(); // no scrolling, no re-clicking a focused panel button
+          if (!e.repeat) this.spaceQueued = true;
+        }
         this.held.add(e.code);
       },
       { capture: true },
     );
-    window.addEventListener('keyup', (e) => this.held.delete(e.code), { capture: true });
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        if (e.code === 'Space' && !isTyping(e)) e.preventDefault();
+        this.held.delete(e.code);
+      },
+      { capture: true },
+    );
     // Losing focus means we never see the keyup, so let go of everything.
     window.addEventListener('blur', () => this.held.clear());
+  }
+
+  get paddle(): boolean {
+    return this.held.has('KeyW') || this.held.has('ArrowUp');
+  }
+
+  /** True once per press of Space. Reading it clears it. */
+  takeAction(): boolean {
+    const pressed = this.spaceQueued;
+    this.spaceQueued = false;
+    return pressed;
   }
 
   /** -1 = carve left, +1 = carve right, 0 = neither or both. */

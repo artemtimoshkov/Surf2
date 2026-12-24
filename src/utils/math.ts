@@ -3,7 +3,7 @@ export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** 0 below `a`, 1 above `b`, smooth S-curve between. Requires a < b. */
 export const smoothstep = (a: number, b: number, v: number) => {
-  const t = clamp((v - a) / (b - a), 0, 1);
+  const t = clamp((v - a) / Math.max(1e-6, b - a), 0, 1); // never divide by zero
   return t * t * (3 - 2 * t);
 };
 

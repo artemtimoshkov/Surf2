@@ -24,6 +24,8 @@ export class ChaseCamera {
   private lift = 0; // smoothed extra height needed to clear the water
   private target = new THREE.Vector3();
   private snap = true;
+  private wide = 1; // 1 = pulled back for paddling, 0 = riding
+  private shake = 0; // seconds of shaking left
 
   constructor(
     private player: Player,
@@ -40,16 +42,24 @@ export class ChaseCamera {
     this.camera.updateProjectionMatrix();
   }
 
-  update(dt: number) {
+  /** Wipeouts only. */
+  startShake() {
+    this.shake = tuning.camera.shakeTime;
+  }
+
+  /** `wideShot` pulls back and turns to show the wave coming from behind. */
+  update(dt: number, wideShot: boolean) {
     const c = tuning.camera;
     const p = this.player;
     const ease = (rate: number) => (this.snap ? 1 : damp(rate, dt));
 
     // 1. Smooth everything we follow.
     const surferY = this.wave.height(p.u, p.z);
-    this.focusU = lerp(this.focusU, lerp(tuning.wave.faceWidth * 0.5, p.u, c.crossFollow), ease(c.followRate));
+    this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, this.wide)), ease(c.followRate));
     this.focusY = lerp(this.focusY, surferY * c.heightFollow, ease(c.followRate));
-    this.yaw = lerp(this.yaw, p.heading * c.yawFollow + c.faceBiasDeg * DEG, ease(c.yawRate));
+    this.wide = lerp(this.wide, wideShot ? 1 : 0, ease(c.paddleRate));
+    const bias = (c.faceBiasDeg + c.paddleBiasDeg * this.wide) * DEG;
+    this.yaw = lerp(this.yaw, p.heading * c.yawFollow * (1 - this.wide) + bias, ease(c.yawRate));
     this.roll = lerp(this.roll, -p.steer * p.carve * c.rollDeg * DEG, ease(c.rollRate));
     const speed01 = clamp((p.speed - tuning.steering.fullTurnSpeed) / (tuning.speed.max - tuning.steering.fullTurnSpeed), 0, 1);
     this.kick = lerp(this.kick, speed01, ease(c.fovRate));
@@ -57,14 +67,14 @@ export class ChaseCamera {
     // 2. Ideal spot: behind, above, and a little to the beach side.
     const dirX = -Math.sin(this.yaw); // the way the camera faces, flattened
     const dirZ = Math.cos(this.yaw);
-    const back = c.distance + this.kick * c.speedPullback;
+    const back = c.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance;
     let x = this.focusU - dirX * back + c.side;
     const z = p.z - dirZ * back;
-    let y = this.focusY + c.height;
+    let y = this.focusY + c.height + this.wide * c.paddleHeight;
 
     // 3. Stay in front of the falling lip, never behind that curtain of water.
-    const lipReach = tuning.wave.lipThrow * Math.min(1, this.wave.lipProgress(z - this.wave.pocketZ) * 2);
-    x = Math.max(x, lipReach + c.lipClearance);
+    const lipReach = this.wave.lipThrow * Math.min(1, this.wave.lipProgress(z - this.wave.pocketZ) * 2);
+    if (lipReach > 0 && p.u > 0) x = Math.max(x, lipReach + c.lipClearance);
 
     // 4. Stay above the water, both at the camera and along the view to the surfer.
     let need = 0;
@@ -91,6 +101,19 @@ export class ChaseCamera {
     );
     this.camera.lookAt(this.target);
     this.camera.rotateZ(this.roll);
+    if (this.shake > 0) {
+      this.shake -= dt;
+      const size = c.shake * Math.max(0, this.shake / c.shakeTime);
+      this.camera.position.x += (Math.random() - 0.5) * size;
+      this.camera.position.y += Math.random() * size; // only upwards: never into the water
+    }
+
+    // Lefts: mirror the finished camera, to match the mirrored world.
+    if (this.wave.spec.dir === -1) {
+      this.camera.position.x *= -1;
+      this.camera.quaternion.y *= -1;
+      this.camera.quaternion.z *= -1;
+    }
 
     const fov = c.fov + this.kick * c.fovSpeedKick;
     if (Math.abs(fov - this.camera.fov) > 0.01) {

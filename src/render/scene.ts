@@ -6,6 +6,11 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   private sky = new THREE.Group();
+  /**
+   * Everything lives in here. Waves only ever peel towards +Z, so for a left
+   * we flip this group like a mirror. `mirrored` must match the camera's.
+   */
+  readonly world = new THREE.Group();
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -20,7 +25,8 @@ export class Stage {
     // visible sun, otherwise the surfer is a dark silhouette the whole ride.
     const sunLight = new THREE.DirectionalLight('#fff4dc', 2.2);
     sunLight.position.set(0.75, 0.8, -0.45);
-    this.scene.add(sunLight, new THREE.HemisphereLight('#f2fcff', '#7cc4cc', 1.75));
+    this.world.add(sunLight, sunLight.target);
+    this.scene.add(this.world, new THREE.HemisphereLight('#f2fcff', '#7cc4cc', 1.75));
 
     // Gradient sky: a big sphere coloured by how high each vertex is.
     const dome = new THREE.SphereGeometry(1500, 24, 24);
@@ -46,15 +52,17 @@ export class Stage {
       this.sky.add(disc);
     }
     this.sky.renderOrder = -1;
-    this.scene.add(this.sky);
+    this.world.add(this.sky);
   }
 
   resize(width: number, height: number) {
     this.renderer.setSize(width, height);
   }
 
-  render(camera: THREE.Camera) {
+  render(camera: THREE.Camera, dir: 1 | -1) {
+    this.world.scale.x = dir;
     this.sky.position.copy(camera.position); // the sky is infinitely far away
+    this.sky.position.x *= dir; // from scene position back to un-mirrored world position
     this.renderer.render(this.scene, camera);
   }
 }

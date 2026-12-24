@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { tuning } from '../tuning';
 import { clamp, hash, smoothstep } from '../utils/math';
 import { makeSlice, type Wave } from '../wave/wave';
 import { palette } from './palette';
@@ -79,7 +78,7 @@ export class WaveMesh {
       const z = base + row;
       const s = z - wave.pocketZ;
       const sl = wave.slice(s, this.slice);
-      const glow = wave.pocketness(s) * (1 - sl.foam);
+      const glow = wave.pocketness(s) * (1 - sl.foam) * wave.breaking * wave.amount;
 
       const rowId = Math.round(z / ROW);
       for (let c = 0; c < COLUMNS.length; c++) {
@@ -92,7 +91,7 @@ export class WaveMesh {
         pos[i + 2] = row;
 
         // Colour: deep in the trough, bright at the crest, minty in the pocket, white when broken.
-        const high = clamp(h / tuning.wave.height, 0, 1);
+        const high = clamp(h / wave.height0, 0, 1);
         const t = this.tint.lerpColors(palette.waterDeep, palette.waterFace, smoothstep(0, 0.35, high));
         t.lerp(palette.waterCrest, smoothstep(0.35, 1, high) * 0.8);
         if (u > 0) t.lerp(palette.pocketGlow, glow * smoothstep(0.05, 0.6, high) * 0.45);

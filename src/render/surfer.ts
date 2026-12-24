@@ -9,10 +9,16 @@ const SCALE = 1.3; // toy proportions: bigger than life so you read well from th
 const DEG = Math.PI / 180;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
+const JOINTS = [
+  'hip', 'chest', 'head', 'frontShoulder', 'backShoulder', 'frontHand', 'backHand', 'frontFoot', 'backFoot',
+] as const;
+type Joints = Record<(typeof JOINTS)[number], THREE.Vector3>;
+const makeJoints = () => Object.fromEntries(JOINTS.map((name) => [name, new THREE.Vector3()])) as Joints;
+
 /**
  * The surfer. There are no animation files: each frame we work out where every
  * joint should be from the physics, then stretch chunky limbs between them.
- * That makes new poses (paddling, tricks, wipeouts) cheap to add later.
+ * A pose is just a list of joint positions, so blending between two is easy.
  *
  * Stance is "regular": left foot forward, chest facing the wave.
  */
@@ -35,6 +41,7 @@ export class Surfer {
   private crouch = 0;
   private armSwing = 0;
   private time = 0;
+  private strokes = 0; // paddling cycle, radians
 
   // Reused vectors: the board's own axes.
   private fwd = new THREE.Vector3();
@@ -43,6 +50,10 @@ export class Surfer {
   private left = new THREE.Vector3();
   private body = new THREE.Vector3(); // which way the surfer's spine points
   private basis = new THREE.Matrix4();
+  private tumbleTurn = new THREE.Euler();
+  private tmp = new THREE.Vector3();
+  private jointsA = makeJoints();
+  private jointsB = makeJoints();
 
   constructor(
     private wave: Wave,
@@ -59,67 +70,162 @@ export class Surfer {
     const ps = tuning.pose;
     this.time += dt;
 
-    this.lean = lerp(this.lean, p.steer * lerp(0.35, 1, p.carve), damp(ps.leanRate, dt));
+    this.lean = lerp(this.lean, p.steer * lerp(0.35, 1, p.carve) * p.stand, damp(ps.leanRate, dt));
     this.armSwing = lerp(this.armSwing, this.lean, damp(ps.leanRate * 0.45, dt)); // arms lag the body
     const wantCrouch = ps.crouchSpeed * (p.speed / tuning.speed.max) + ps.crouchCarve * p.carve;
     this.crouch = lerp(this.crouch, clamp(wantCrouch, 0, 1), damp(ps.leanRate, dt));
+    this.strokes += p.effort * dt * ps.strokeRate;
 
-    this.group.position.set(p.u, this.wave.surface(p.u, p.z) + 0.06, p.z);
+    if (p.tumbling) {
+      this.poseTumbling();
+      return;
+    }
 
-    // --- Board axes: lie flat on the water, point along the heading, bank into the turn.
-    const { du, dz } = p.slope;
+    const bob = Math.sin(this.time * 2.6) * 0.05 * (1 - p.stand);
+    this.group.position.set(p.u, this.wave.surface(p.u, p.z) + 0.06 + bob, p.z);
+    this.aimBoard();
+    this.standing(this.jointsA);
+    if (p.stand < 0.995) {
+      // The pop-up is simply a blend from the lying pose to the standing one.
+      this.lying(this.jointsB);
+      const t = p.stand * p.stand * (3 - 2 * p.stand);
+      for (const name of JOINTS) this.jointsA[name].lerpVectors(this.jointsB[name], this.jointsA[name], t);
+    }
+    this.drawBody(this.jointsA);
+  }
+
+  /** Board axes: lie flat on the water, point along the heading, bank into the turn. */
+  private aimBoard() {
+    const p = this.player;
     const { fwd, up, right, left, body } = this;
+    const { du, dz } = p.slope;
     up.set(-du, 1, -dz).normalize();
     fwd.set(-Math.sin(p.heading), 0, Math.cos(p.heading));
     fwd.addScaledVector(up, -fwd.dot(up)).normalize();
     body.copy(up); // remember the un-banked surface direction
-    up.applyAxisAngle(fwd, this.lean * ps.boardBankDeg * DEG);
+    const rock = Math.sin(this.time * 13) * 0.22 * p.wobble;
+    up.applyAxisAngle(fwd, this.lean * tuning.pose.boardBankDeg * DEG + rock);
     left.crossVectors(up, fwd);
     right.copy(left).negate();
     this.basis.makeBasis(left, up, fwd);
     this.board.quaternion.setFromRotationMatrix(this.basis);
     this.board.position.copy(up).multiplyScalar(Math.abs(this.lean) * 0.08);
 
-    // --- Spine: between "square to the face" and "upright", tipped into the turn.
-    body.lerp(WORLD_UP, ps.upright).normalize().applyAxisAngle(fwd, this.lean * ps.bodyLean);
+    // Spine: between "square to the face" and "upright", tipped into the turn.
+    const sway = Math.sin(this.time * 9) * 0.3 * p.wobble;
+    body.lerp(WORLD_UP, tuning.pose.upright).normalize().applyAxisAngle(fwd, this.lean * tuning.pose.bodyLean + sway);
+  }
 
-    // --- Joints, as offsets from the board's centre: (forward, up the spine, towards the wave).
-    const at = (f: number, spine: number, r: number, from?: THREE.Vector3) => {
-      const v = from ? from.clone() : new THREE.Vector3();
-      return v.addScaledVector(fwd, f).addScaledVector(body, spine).addScaledVector(right, r);
-    };
+  /** Set a point from the board's centre: (forward, up the spine, towards the wave). */
+  private at(out: THREE.Vector3, f: number, spine: number, r: number, from?: THREE.Vector3) {
+    if (from) out.copy(from);
+    else out.set(0, 0, 0);
+    return out.addScaledVector(this.fwd, f).addScaledVector(this.body, spine).addScaledVector(this.right, r);
+  }
+
+  private standing(j: Joints) {
+    const p = this.player;
     const c = this.crouch;
-    const deck = up.clone().multiplyScalar(0.14);
-    const frontFoot = deck.clone().addScaledVector(fwd, 0.42);
-    const backFoot = deck.clone().addScaledVector(fwd, -0.48);
-    const hip = at(-0.08, lerp(0.88, 0.5, c), -0.12 * c);
-    const chest = at(0.1 + 0.12 * c, lerp(0.5, 0.4, c), 0.1 + 0.22 * c, hip);
-    const frontShoulder = at(0.2, 0.02, -0.02, chest);
-    const backShoulder = at(-0.2, 0.02, -0.02, chest);
+    j.frontFoot.copy(this.up).multiplyScalar(0.14).addScaledVector(this.fwd, 0.42);
+    j.backFoot.copy(this.up).multiplyScalar(0.14).addScaledVector(this.fwd, -0.48);
+    this.at(j.hip, -0.08, lerp(0.88, 0.5, c), -0.12 * c);
+    this.at(j.chest, 0.1 + 0.12 * c, lerp(0.5, 0.4, c), 0.1 + 0.22 * c, j.hip);
+    this.at(j.head, 0.06, 0.38, 0.02, j.chest);
+    this.at(j.frontShoulder, 0.2, 0.02, -0.02, j.chest);
+    this.at(j.backShoulder, -0.2, 0.02, -0.02, j.chest);
 
     // Arms out for balance. They swing with the carve and jiggle with speed.
-    const jiggle = Math.sin(this.time * 11) * 0.03 * (p.speed / tuning.speed.max) + Math.sin(this.time * 23) * 0.12 * p.foam;
+    const jiggle = Math.sin(this.time * 11) * 0.03 * (p.speed / tuning.speed.max);
     const swing = this.armSwing;
-    const frontHand = at(0.5, 0.02 + swing * 0.28 + jiggle, 0.2 + Math.abs(swing) * 0.12, frontShoulder);
-    const backHand = at(-0.45, 0.22 - swing * 0.32 - jiggle, 0.02 + swing * 0.2, backShoulder);
+    this.at(j.frontHand, 0.5, 0.02 + swing * 0.28 + jiggle, 0.2 + Math.abs(swing) * 0.12, j.frontShoulder);
+    this.at(j.backHand, -0.45, 0.22 - swing * 0.32 - jiggle, 0.02 + swing * 0.2, j.backShoulder);
 
+    // Losing it: both arms windmill, half a turn apart.
+    if (p.wobble > 0.01) {
+      const spin = this.time * 15;
+      const w = Math.min(1, p.wobble * 1.5);
+      j.frontHand.lerp(this.at(this.tmp, 0.3, Math.sin(spin) * 0.5, Math.cos(spin) * 0.5, j.frontShoulder), w);
+      j.backHand.lerp(this.at(this.tmp, -0.3, -Math.sin(spin) * 0.5, -Math.cos(spin) * 0.5, j.backShoulder), w);
+    }
+  }
+
+  /** Flat on the board, arms reaching over in turn like front crawl. */
+  private lying(j: Joints) {
+    // Here "up" is off the deck, not up the spine, so measure from the board.
+    const { fwd, up, right } = this;
+    const put = (out: THREE.Vector3, f: number, u: number, r: number) =>
+      out.set(0, 0, 0).addScaledVector(fwd, f).addScaledVector(up, u).addScaledVector(right, r);
+    const effort = this.player.effort;
+    put(j.hip, -0.3, 0.32, 0);
+    put(j.chest, 0.22, 0.46, 0);
+    put(j.head, 0.55, 0.72, 0);
+    put(j.frontShoulder, 0.28, 0.44, -0.24);
+    put(j.backShoulder, 0.28, 0.44, 0.24);
+    const kick = Math.sin(this.strokes * 2) * 0.1 * effort;
+    put(j.frontFoot, -1.15, 0.26 + kick, -0.13);
+    put(j.backFoot, -1.15, 0.26 - kick, 0.13);
+    // Each hand circles: forward over the top, back through the water.
+    const stroke = (out: THREE.Vector3, phase: number, side: number) =>
+      put(out, 0.35 + Math.cos(phase) * lerp(0.18, 0.5, effort), 0.2 + Math.sin(phase) * lerp(0.05, 0.42, effort), side * 0.46);
+    stroke(j.frontHand, -this.strokes, -1);
+    stroke(j.backHand, -this.strokes + Math.PI, 1);
+  }
+
+  /** Wipeout: a flailing starfish, with the board spinning off on its own. */
+  private poseTumbling() {
+    const { body: b, board: brd } = this.player;
+    const { fwd, up, right, left, body } = this;
+    this.group.position.set(b.u, b.y + 0.25, b.z);
+    this.tumbleTurn.set(b.spin, b.spin * 0.35, b.spin * 0.6);
+    fwd.set(0, 0, 1).applyEuler(this.tumbleTurn);
+    up.set(0, 1, 0).applyEuler(this.tumbleTurn);
+    body.copy(up);
+    right.set(-1, 0, 0).applyEuler(this.tumbleTurn);
+    left.copy(right).negate();
+
+    const j = this.jointsA;
+    const flap = Math.sin(this.time * 19) * 0.2;
+    const flop = Math.cos(this.time * 16) * 0.2;
+    this.at(j.hip, 0, -0.15, 0);
+    this.at(j.chest, 0, 0.3, 0);
+    this.at(j.head, 0.03, 0.68, 0);
+    this.at(j.frontShoulder, 0, 0.32, -0.22);
+    this.at(j.backShoulder, 0, 0.32, 0.22);
+    this.at(j.frontHand, flap, 0.62 + flop, -0.66);
+    this.at(j.backHand, -flap, 0.62 - flop, 0.66);
+    this.at(j.frontFoot, -flop, -0.85, -0.5 + flap);
+    this.at(j.backFoot, flop, -0.85, 0.5 + flap);
+    this.drawBody(j);
+
+    // The board is a child of our group, so place it relative to the body.
+    this.board.position.set(brd.u - b.u, brd.y - b.y - 0.15, brd.z - b.z).divideScalar(SCALE);
+    this.tumbleTurn.set(brd.spin, brd.spin * 0.4, 0);
+    this.board.quaternion.setFromEuler(this.tumbleTurn);
+  }
+
+  /** Stretch the limbs between the joints. */
+  private drawBody(j: Joints) {
     const L = this.limbs;
-    this.bendLimb(L.frontThigh, L.frontShin, hip, frontFoot, 0.48, at(0.35, 0, 1));
-    this.bendLimb(L.backThigh, L.backShin, hip, backFoot, 0.48, at(0.15, 0, 1));
-    stretch(L.torso, hip, chest);
-    this.bendLimb(L.frontUpper, L.frontFore, frontShoulder, frontHand, 0.3, at(0, -1, 0.2));
-    this.bendLimb(L.backUpper, L.backFore, backShoulder, backHand, 0.3, at(0, -1, 0.2));
+    const { fwd, right, body } = this;
+    const bend = (f: number, spine: number, r: number) =>
+      new THREE.Vector3().addScaledVector(fwd, f).addScaledVector(body, spine).addScaledVector(right, r);
+    this.bendLimb(L.frontThigh, L.frontShin, j.hip, j.frontFoot, 0.48, bend(0.35, 0, 1));
+    this.bendLimb(L.backThigh, L.backShin, j.hip, j.backFoot, 0.48, bend(0.15, 0, 1));
+    this.bendLimb(L.frontUpper, L.frontFore, j.frontShoulder, j.frontHand, 0.3, bend(0, -1, 0.2));
+    this.bendLimb(L.backUpper, L.backFore, j.backShoulder, j.backHand, 0.3, bend(0, -1, 0.2));
+    stretch(L.torso, j.hip, j.chest);
+    stretch(L.neck, j.chest, j.head);
 
-    this.hips.position.copy(hip);
-    this.hands[0].position.copy(frontHand);
-    this.hands[1].position.copy(backHand);
-    this.feet[0].position.copy(frontFoot);
-    this.feet[1].position.copy(backFoot);
+    this.hips.position.copy(j.hip);
+    this.hands[0].position.copy(j.frontHand);
+    this.hands[1].position.copy(j.backHand);
+    this.feet[0].position.copy(j.frontFoot);
+    this.feet[1].position.copy(j.backFoot);
 
     // Head looks where the board is going and stays fairly level.
-    this.head.position.copy(at(0.06, 0.38, 0.02, chest));
-    stretch(L.neck, chest, this.head.position);
-    const headUp = body.clone().lerp(WORLD_UP, 0.5).normalize();
+    this.head.position.copy(j.head);
+    const headUp = body.clone();
+    if (!this.player.tumbling) headUp.lerp(WORLD_UP, 0.5).normalize();
     const headFwd = fwd.clone().addScaledVector(headUp, -fwd.dot(headUp)).normalize();
     this.basis.makeBasis(new THREE.Vector3().crossVectors(headUp, headFwd), headUp, headFwd);
     this.head.quaternion.setFromRotationMatrix(this.basis);

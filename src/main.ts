@@ -1,7 +1,8 @@
 import { ChaseCamera } from './camera/chaseCamera';
 import { DebugPanel } from './debug/debugPanel';
 import { Input } from './input/input';
-import { Player } from './player/player';
+import { Game, type StateName } from './game/game';
+import { Hud } from './hud/hud';
 import { Stage } from './render/scene';
 import { Spray } from './render/spray';
 import { Surfer } from './render/surfer';
@@ -9,12 +10,11 @@ import { Trail } from './render/trail';
 import { WaveMesh } from './render/waveMesh';
 import { Whitewater } from './render/whitewater';
 import { tuning } from './tuning';
-import { Wave } from './wave/wave';
 
 // --- Simulation: knows nothing about graphics.
 const input = new Input();
-const wave = new Wave();
-const player = new Player(wave);
+const game = new Game();
+const { wave, player } = game;
 
 // --- Presentation: reads the simulation, never changes it.
 const stage = new Stage();
@@ -24,13 +24,13 @@ const surfer = new Surfer(wave, player);
 const spray = new Spray(wave, player);
 const trail = new Trail(wave, player);
 const chase = new ChaseCamera(player, wave);
-stage.scene.add(waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, spray.mesh);
+stage.world.add(waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, spray.mesh);
 
-const debug = new DebugPanel(player, () => {
-  player.reset();
-  trail.reset();
-  chase.reset();
-});
+const debug = new DebugPanel(game, () => game.restart());
+const hud = new Hud(game);
+
+let shownWave = 0;
+let shownState: StateName = game.state;
 
 function resize() {
   stage.resize(window.innerWidth, window.innerHeight);
@@ -48,17 +48,33 @@ stage.renderer.setAnimationLoop((now: number) => {
   // Cut the frame into small equal physics steps, so the ride feels the same
   // at 30, 60 or 144 frames per second.
   const steps = Math.max(1, Math.ceil(dt / tuning.maxStep));
+  let action = input.takeAction();
   for (let i = 0; i < steps; i++) {
-    wave.update(dt / steps);
-    player.ride(input.carve, dt / steps);
+    // On a left the picture is mirrored, so the steering has to be too: the key
+    // for "towards the wave" is always the side of the screen the wave is on.
+    game.update({ steer: input.carve * wave.spec.dir, paddle: input.paddle, action }, dt / steps);
+    action = false; // one press, one step
   }
+
+  // Things that happen once, when something changes.
+  if (game.waveCount !== shownWave) {
+    shownWave = game.waveCount;
+    trail.reset();
+    chase.reset();
+  }
+  if (game.state !== shownState) {
+    shownState = game.state;
+    if (game.state === 'wipeout') chase.startShake();
+  }
+  const riding = game.state === 'riding';
 
   waveMesh.update(player.z);
   whitewater.update();
   surfer.update(dt);
-  trail.update(dt);
-  spray.update(dt);
-  chase.update(dt);
+  trail.update(dt, riding || game.state === 'popup');
+  spray.update(dt, riding);
+  chase.update(dt, game.state === 'paddling' || (game.state === 'rideEnd' && game.endReason === 'missed'));
+  hud.update();
   debug.update(realDt);
-  stage.render(chase.camera);
+  stage.render(chase.camera, wave.spec.dir);
 });

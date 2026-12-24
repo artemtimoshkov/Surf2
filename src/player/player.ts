@@ -14,10 +14,23 @@ const DEG = Math.PI / 180;
  *           -90  = straight down, towards the beach
  *   Beyond +-90 you are heading back at the whitewater: a cutback.
  *
- * Milestone 1 has a single state, "riding". The full state machine (paddle,
- * pop-up, air, wipeout...) arrives in milestones 2 and 3; `ride` below will
- * become its Riding state.
+ * This class knows HOW to move in each situation: `paddle`, `popUp`, `ride`,
+ * `tumble` and `coast`, exactly one of which runs per step. It does not decide
+ * WHICH: that is the state machine's job, in game/game.ts.
  */
+
+/** Something loose in the air or water during a wipeout. */
+export interface Floater {
+  u: number; y: number; z: number;
+  vu: number; vy: number; vz: number;
+  spin: number; // how far it has rotated
+  spinRate: number;
+}
+const makeFloater = (): Floater => ({ u: 0, y: 0, z: 0, vu: 0, vy: 0, vz: 0, spin: 0, spinRate: 0 });
+
+/** Where and how big a splash should be. Collected here, drawn by spray.ts. */
+export interface Splash { u: number; z: number; size: number }
+
 export class Player {
   // --- Where we are and where we are going
   u = 0; // distance in front of the crest
@@ -41,24 +54,176 @@ export class Player {
   /** Slope of the water under the board. */
   slope = { du: 0, dz: 0 };
 
-  constructor(private wave: Wave) {
-    this.reset();
+  /** 0..1 paddling effort, for the arms. */
+  effort = 0;
+  /** 0 = lying on the board, 1 = standing. */
+  stand = 0;
+  /** 0..1 losing balance: arms windmill, steering goes vague. */
+  wobble = 0;
+  /** True from the moment you fall until you are back on the board. */
+  tumbling = false;
+  body = makeFloater();
+  board = makeFloater();
+  splashes: Splash[] = [];
+
+  // --- The two ways to lose. Each fills from 0 to 1, and at 1 the ride is over.
+  /** Whitewater has got hold of you. */
+  foamDanger = 0;
+  /** You have outrun the power and the wave is slipping away. */
+  loseDanger = 0;
+
+  /** Speed towards the beach gained from the wave picking us up while paddling. */
+  private surge = 0;
+  private hitWater = false;
+
+  constructor(private wave: Wave) {}
+
+  /** Lie down in flat water, ready for a new wave. */
+  startPaddling() {
+    const pd = tuning.paddle;
+    this.u = pd.startDistance;
+    this.heading = pd.startHeadingDeg * DEG;
+    this.speed = 0;
+    this.surge = 0;
+    this.steer = this.carve = this.lipHit = this.foam = 0;
+    this.effort = this.stand = this.wobble = 0;
+    this.foamDanger = this.loseDanger = 0;
+    this.tumbling = false;
+    this.updatePlace();
   }
 
-  reset() {
-    this.u = tuning.wave.faceWidth * tuning.speed.startHeight;
-    this.z = this.wave.pocketZ + tuning.speed.startAhead;
-    this.heading = 0;
-    this.speed = tuning.speed.start;
-    this.steer = 0;
+  /**
+   * PADDLING. The wave comes from behind, faster than anyone can paddle. As it
+   * lifts you, its slope pulls you along: that is `surge`. Paddling plus surge
+   * has to match the wave's own speed before the crest slips underneath.
+   *
+   * Returns 'caught', 'missed', or null while still trying.
+   */
+  paddle(input: number, holding: boolean, dt: number): 'caught' | 'missed' | null {
+    const pd = tuning.paddle;
+    const waveSpeed = tuning.wave.travelSpeed;
+
+    this.steer = lerp(this.steer, input, damp(tuning.steering.attack, dt));
+    this.heading = clamp(this.heading + this.steer * pd.turnRate * dt, pd.minHeadingDeg * DEG, pd.maxHeadingDeg * DEG);
+
+    this.effort = lerp(this.effort, holding ? 1 : 0, damp(6, dt));
+    this.speed += holding ? pd.accel * dt : -pd.drag * this.speed * dt;
+    this.speed = clamp(this.speed, 0, pd.maxSpeed);
+
+    this.wave.gradient(this.u, this.z, this.slope);
+    const downhill = Math.max(0, -this.slope.du); // > 0 on the front of the wave
+    this.surge += downhill * pd.catchPull * dt;
+
+    // In the wave's frame, standing still means being swept back at waveSpeed.
+    const towardsBeach = -Math.sin(this.heading) * this.speed + this.surge;
+    this.u += (towardsBeach - waveSpeed) * dt;
+    this.z += Math.cos(this.heading) * this.speed * dt;
+    this.z = clamp(this.z, this.wave.pocketZ + pd.minAhead, this.wave.pocketZ + pd.maxAhead);
+    this.updatePlace();
+
+    if (towardsBeach >= waveSpeed) return 'caught';
+    if (this.u < tuning.bounds.lipMin) return 'missed';
+    return null;
   }
 
-  /** `input` is -1 for A/left, +1 for D/right, 0 for neither. */
+  /** POP-UP. Caught it, still lying down: slide into the face while the timing bar runs. */
+  popUp(dt: number) {
+    const pu = tuning.popup;
+    this.effort = lerp(this.effort, 0, damp(6, dt));
+    this.steer = lerp(this.steer, 0, damp(tuning.steering.release, dt));
+    this.u = lerp(this.u, this.wave.faceWidth * pu.dropTo, damp(pu.dropRate, dt));
+    this.heading = lerp(this.heading, pu.headingDeg * DEG, damp(pu.dropRate, dt));
+    this.z += this.wave.peelSpeed * dt; // keep pace with the pocket
+    this.wave.gradient(this.u, this.z, this.slope);
+    this.updatePlace();
+  }
+
+  /** On your feet. `speed` and `wobble` depend on how well you timed it. */
+  startRiding(speed: number, wobble: number) {
+    this.speed = speed;
+    this.wobble = wobble;
+  }
+
+  /** RIDING. `input` is -1 to drop down the face, +1 to climb it, 0 for neither. */
   ride(input: number, dt: number) {
     this.turn(input, dt);
     this.accelerate(dt);
     this.move(dt);
     this.keepOnWave(dt);
+    this.updateDanger(dt);
+    this.stand = lerp(this.stand, 1, damp(tuning.popup.standRate, dt));
+  }
+
+  /** WIPEOUT begins: body and board fly off separately. */
+  startTumble() {
+    const w = tuning.wipeout;
+    const y = this.wave.height(this.u, this.z);
+    const alongZ = Math.cos(this.heading) * this.speed * w.keepSpeed;
+    Object.assign(this.body, {
+      u: this.u, y: y + 0.6, z: this.z,
+      vu: w.launchOut, vy: w.launchUp, vz: alongZ,
+      spin: 0, spinRate: w.spin,
+    });
+    Object.assign(this.board, {
+      u: this.u, y: y + 0.2, z: this.z,
+      vu: w.launchOut + w.boardSide, vy: w.boardUp, vz: alongZ + w.boardSide,
+      spin: 0, spinRate: -w.spin * 1.6,
+    });
+    this.tumbling = true;
+    this.hitWater = false;
+    this.steer = this.carve = this.lipHit = 0;
+    this.splashes.push({ u: this.u, z: this.z, size: 0.7 });
+  }
+
+  /** WIPEOUT. Two objects on simple arcs that bounce once and then float. */
+  tumble(dt: number) {
+    const before = this.body.vy;
+    this.fly(this.body, dt);
+    this.fly(this.board, dt);
+    if (!this.hitWater && before < 0 && this.body.vy >= 0) {
+      this.hitWater = true;
+      this.splashes.push({ u: this.body.u, z: this.body.z, size: 1 });
+    }
+    this.u = this.body.u; // the camera follows the body
+    this.z = this.body.z;
+    this.speed *= 1 - damp(tuning.wipeout.waterDrag, dt);
+    this.updatePlace();
+  }
+
+  private fly(f: Floater, dt: number) {
+    const w = tuning.wipeout;
+    f.vy -= w.gravity * dt;
+    f.u += f.vu * dt;
+    f.y += f.vy * dt;
+    f.z += f.vz * dt;
+    f.spin += f.spinRate * dt;
+    const water = this.wave.height(f.u, f.z);
+    if (f.y > water) return;
+    f.y = water;
+    f.vy = Math.abs(f.vy) * w.bounce;
+    // Contact with water kills the slide and the spin a little each step.
+    const slow = 1 - damp(w.waterDrag * 4, dt);
+    f.vu *= slow;
+    f.vz *= slow;
+    f.spinRate *= slow;
+  }
+
+  /**
+   * RIDE OVER. Sit back down and glide to a stop. If the wave left without us
+   * (`left behind`) the crest rolls on, which in its frame means we drift back.
+   */
+  coast(leftBehind: boolean, dt: number) {
+    const slow = damp(tuning.rideEnd.coastDrag, dt);
+    this.steer = lerp(this.steer, 0, slow);
+    this.carve = this.lipHit = this.effort = 0;
+    this.wobble *= 1 - slow;
+    this.speed *= 1 - slow;
+    this.heading = lerp(this.heading, 0, slow);
+    this.stand = lerp(this.stand, 0, damp(3, dt));
+    this.z += Math.cos(this.heading) * this.speed * dt;
+    if (leftBehind) this.u -= Math.max(0, tuning.wave.travelSpeed - this.speed * 0.5) * dt;
+    this.wave.gradient(this.u, this.z, this.slope);
+    this.updatePlace();
   }
 
   /** 1. Steering: rotate the heading. */
@@ -71,7 +236,8 @@ export class Player {
     // Sluggish when crawling, sharp at cruising speed, a bit stiff flat out.
     const awake = lerp(st.slowTurnFactor, 1, smoothstep(0, st.fullTurnSpeed, this.speed));
     const stiff = 1 - st.fastStiffness * smoothstep(st.fullTurnSpeed, tuning.speed.max, this.speed);
-    const turnRate = this.steer * st.turnRate * awake * stiff;
+    const steady = 1 - tuning.danger.wobbleSteer * this.wobble;
+    const turnRate = this.steer * st.turnRate * awake * stiff * steady;
     this.heading += turnRate * dt;
 
     // Hands off: settle back to pointing down the line.
@@ -131,7 +297,7 @@ export class Player {
     this.z += sin * slip;
   }
 
-  /** 4. Soft walls. Milestone 2 turns two of these into real danger. */
+  /** 4. Soft walls. The real danger is counted in `updateDanger` below. */
   private keepOnWave(dt: number) {
     const b = tuning.bounds;
 
@@ -144,11 +310,11 @@ export class Player {
 
     // BOTTOM: out on the flat the wave rolls in underneath and picks you up again.
     this.u -= this.onFlat() * b.flatReturn * dt;
-    this.u = Math.min(this.u, tuning.wave.faceWidth + b.flatMax);
+    this.u = Math.min(this.u, this.wave.faceWidth + b.flatMax);
 
-    // BEHIND: the whitewater shoves you back out in front.
+    // BEHIND: the whitewater shoves you forwards. A light brush can be escaped.
     this.ahead = this.z - this.wave.pocketZ;
-    this.foam = 1 - smoothstep(-b.foamMax, 0, this.ahead);
+    this.foam = (1 - smoothstep(-b.foamMax, 0, this.ahead)) * this.wave.breaking * this.wave.amount;
     this.z += this.foam * b.foamPush * dt;
     this.heading = lerp(this.heading, 0, damp(b.foamStraighten * this.foam, dt));
     if (this.speed < b.foamSpeed) {
@@ -156,11 +322,31 @@ export class Player {
     }
     this.z = Math.max(this.z, this.wave.pocketZ - b.foamMax);
 
-    // AHEAD needs no wall: the shoulder has so little push that you slow down
-    // below the peel speed and the pocket catches you up by itself.
+    // AHEAD has no wall: the shoulder has so little push that you slow down by
+    // yourself, and if you stay out there you lose the wave.
+    this.updatePlace();
+  }
 
+  /** 5. Fill or drain the two danger meters. */
+  private updateDanger(dt: number) {
+    const d = tuning.danger;
+
+    // Deeper foam fills the meter faster. Any clean water drains it.
+    this.foamDanger += this.foam > 0 ? (this.foam / d.foamTime) * dt : -dt / d.foamRecover;
+    this.foamDanger = clamp(this.foamDanger, 0, 1);
+
+    const tooFar = Math.max(smoothstep(d.loseStart, d.loseFull, this.ahead), this.onFlat() * d.flatWeight);
+    this.loseDanger += tooFar > 0.02 ? (tooFar / d.loseTime) * dt : -dt / d.loseRecover;
+    this.loseDanger = clamp(this.loseDanger, 0, 1);
+
+    // Being in trouble makes you wobble, and a wobble fades by itself.
+    this.wobble = Math.max(this.wobble - dt / d.wobbleTime, this.foamDanger);
+  }
+
+  /** Recalculate where we are relative to the pocket. */
+  private updatePlace() {
     this.ahead = this.z - this.wave.pocketZ;
-    this.pocket = this.wave.pocketness(this.ahead);
+    this.pocket = this.wave.pocketness(this.ahead) * this.wave.breaking;
   }
 
   /** Metres gained per horizontal metre along our heading. Positive = uphill. */
@@ -170,7 +356,7 @@ export class Player {
 
   /** 0 on the face, 1 once fully out on the flat water in front. */
   private onFlat() {
-    const w = tuning.wave.faceWidth;
+    const w = this.wave.faceWidth;
     return smoothstep(w * tuning.bounds.flatStart, w * tuning.bounds.flatFull, this.u);
   }
 }

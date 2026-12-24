@@ -87,8 +87,8 @@ export class Whitewater {
         // that arc has happened yet at this slice.
         const t = (c / LIP_SEGMENTS) * progress;
         const jitter = (hash(Math.round(z) * 9 + c) - 0.5) * 0.35 * t;
-        pos[i] = t * tuning.wave.lipThrow + jitter;
-        pos[i + 1] = sl.crest * (1 + 0.2 * t - 1.15 * t * t) + 0.05;
+        pos[i] = t * wave.lipThrow + jitter;
+        pos[i + 1] = sl.crest * (1 + 0.2 * t - 1.15 * t * t) + 0.05 - (1 - wave.amount); // sinks away with a dying wave
         pos[i + 2] = z - first;
         const white = smoothstep(0.35, 0.95, c / LIP_SEGMENTS + sl.foam * 0.5);
         this.tint.lerpColors(palette.waterCrest, palette.foam, white).toArray(col, i);
@@ -108,8 +108,8 @@ export class Whitewater {
       const z = cell * PUFF_ROW;
       const s = z - wave.pocketZ;
       const sl = wave.slice(s, this.slice);
-      const age = -s / tuning.wave.peelSpeed; // seconds since the wave broke here
-      const grow = smoothstep(0.05, 0.5, age) * (1 - smoothstep(20, 50, -s));
+      const age = -s / (tuning.wave.peelSpeed * wave.spec.pace); // seconds since the wave broke here
+      const grow = smoothstep(0.05, 0.5, age) * (1 - smoothstep(20, 50, -s)) * wave.breaking * wave.amount * wave.spec.size;
       for (let k = 0; k < PUFFS_PER_ROW; k++) {
         const rnd = hash(cell * PUFFS_PER_ROW + k);
         const rnd2 = hash(cell * 31 + k * 7 + 5);

@@ -38,8 +38,10 @@ export class Spray {
     }
   }
 
-  update(dt: number) {
-    this.emitFromBoard(dt);
+  update(dt: number, riding: boolean) {
+    if (riding) this.emitFromBoard(dt);
+    for (const s of this.player.splashes) this.splash(s.u, s.z, s.size);
+    this.player.splashes.length = 0;
     this.emitFromLip(dt);
     this.simulate(dt);
   }
@@ -88,14 +90,26 @@ export class Spray {
     }
   }
 
+  /** A ring of water thrown up and out by something falling in. */
+  private splash(u: number, z: number, size: number) {
+    const sp = tuning.spray;
+    const y = this.wave.height(u, z);
+    for (let i = 0; i < sp.splashDrops * size; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const out = sp.splashSpeed * size * (0.15 + Math.random() * 0.6);
+      const up = sp.splashSpeed * size * (0.5 + Math.random());
+      this.spawn(u, y + 0.1, z, Math.cos(angle) * out, up, Math.sin(angle) * out);
+    }
+  }
+
   /** Mist exploding where the thrown lip hits the trough. */
   private emitFromLip(dt: number) {
     const sp = tuning.spray;
-    this.owed.foam += sp.foamRate * dt;
+    this.owed.foam += sp.foamRate * this.wave.breaking * this.wave.amount * dt;
     while (this.owed.foam >= 1) {
       this.owed.foam--;
       const z = this.wave.pocketZ - 3 - Math.random() * 7;
-      const u = tuning.wave.lipThrow + (Math.random() - 0.3) * 1.5;
+      const u = this.wave.lipThrow + (Math.random() - 0.3) * 1.5;
       this.spawn(u, this.wave.height(u, z) + 0.2, z, 1 + Math.random() * 4, 3 + Math.random() * 5, Math.random() * 6);
     }
   }

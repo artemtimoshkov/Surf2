@@ -54,9 +54,9 @@ export class Trail {
     this.points.length = 0;
   }
 
-  update(dt: number) {
-    const { trailLife, trailDrift, trailWidth, trailSpread } = tuning.spray;
-    const p = this.player;
+  /** `drawing` is false when the board is not cutting the water: the old wake just fades. */
+  update(dt: number, drawing: boolean) {
+    const { trailLife, trailDrift } = tuning.spray;
 
     for (const pt of this.points) {
       pt.age += dt;
@@ -64,7 +64,14 @@ export class Trail {
     }
     while (this.points.length && this.points[this.points.length - 1].age > trailLife) this.points.pop();
 
-    // The newest point is glued to the tail. Every so often we leave it behind.
+    if (drawing) this.extend(dt);
+    this.drape();
+  }
+
+  /** The newest point is glued to the tail. Every so often we leave it behind. */
+  private extend(dt: number) {
+    const { trailLife } = tuning.spray;
+    const p = this.player;
     const sin = Math.sin(p.heading);
     const cos = Math.cos(p.heading);
     this.sinceLast += dt;
@@ -80,7 +87,11 @@ export class Trail {
     head.sideZ = sin;
     head.age = 0;
     head.strength = clamp(0.5 + p.carve * 0.6, 0, 1);
+  }
 
+  private drape() {
+    const { trailLife, trailWidth, trailSpread } = tuning.spray;
+    const p = this.player;
     const pos = this.position.array as Float32Array;
     const col = this.color.array as Float32Array;
     this.mesh.position.z = p.z;

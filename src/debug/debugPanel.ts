@@ -1,12 +1,17 @@
 import GUI from 'lil-gui';
 import { isTyping } from '../input/input';
 import { tuning } from '../tuning';
-import type { Player } from '../player/player';
+import type { Game } from '../game/game';
 
 type Range = [min: number, max: number, step: number];
 
 /** The sliders worth having. Anything not listed can still be edited in tuning.ts. */
 const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tuning)[G], Range>> } = {
+  paddle: { maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1], startDistance: [8, 40, 0.5] },
+  popup: { duration: [0.4, 3, 0.05], okMargin: [0, 0.4, 0.01], perfectSpeed: [5, 27, 0.5], badSpeed: [4, 20, 0.5] },
+  danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
+  sets: { minSize: [0.3, 1.5, 0.01], maxSize: [0.5, 2, 0.01], bigSize: [0.5, 2.5, 0.01] },
+  wipeout: { duration: [0.4, 3, 0.1], launchUp: [0, 20, 0.5], launchOut: [-5, 15, 0.5], spin: [0, 25, 0.5] },
   wave: {
     height: [2, 12, 0.1], peelSpeed: [4, 22, 0.1], travelSpeed: [0, 20, 0.1], faceWidth: [6, 16, 0.1],
     faceCurve: [1, 3.5, 0.05], lipThrow: [0, 9, 0.1], shoulderEnd: [30, 150, 1],
@@ -42,7 +47,7 @@ export class DebugPanel {
   private elapsed = 0;
 
   constructor(
-    private player: Player,
+    private game: Game,
     onRestart: () => void,
   ) {
     for (const [group, sliders] of Object.entries(SLIDERS)) {
@@ -58,7 +63,7 @@ export class DebugPanel {
       copy: () => void navigator.clipboard.writeText(JSON.stringify(tuning, null, 2)),
       defaults: () => void this.gui.reset(),
     };
-    this.gui.add(actions, 'restart').name('Restart ride');
+    this.gui.add(actions, 'restart').name('Restart from wave 1');
     this.gui.add(actions, 'copy').name('Copy values');
     this.gui.add(actions, 'defaults').name('Back to defaults');
 
@@ -82,13 +87,17 @@ export class DebugPanel {
     this.elapsed += realDt;
     if (this.elapsed < 0.25) return;
     if (this.visible) {
-      const p = this.player;
+      const p = this.game.player;
       const zone = p.ahead < 0 ? 'WHITEWATER' : p.pocket > 0.7 ? 'IN THE POCKET' : 'shoulder';
+      const { size, pace } = this.game.wave.spec;
       this.readout.textContent = [
+        `state   ${this.game.state}`,
+        `wave    size ${size.toFixed(2)} pace ${pace.toFixed(2)}`,
         `fps     ${Math.round(this.frames / this.elapsed)}`,
         `speed   ${p.speed.toFixed(1)} m/s`,
         `ahead   ${p.ahead.toFixed(1)} m  ${zone}`,
         `power   ${Math.round(p.pocket * 100)}%`,
+        `danger  foam ${Math.round(p.foamDanger * 100)}% lose ${Math.round(p.loseDanger * 100)}%`,
         `heading ${Math.round((p.heading * 180) / Math.PI)} deg`,
       ].join('\n');
     }

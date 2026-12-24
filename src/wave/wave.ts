@@ -1,5 +1,6 @@
 import { tuning } from '../tuning';
 import { clamp, lerp, smoothstep } from '../utils/math';
+import type { WaveSpec } from './sets';
 
 /**
  * THE WAVE
@@ -27,7 +28,20 @@ import { clamp, lerp, smoothstep } from '../utils/math';
  *     as water texture streaming up the face.
  *   - `pocketZ`: the breaking point has run this far down the line. This is the
  *     thing you race against.
+ *
+ * One Wave object is reused for every wave. `begin` gives it a new character
+ * (size, pace...) and it then lives through three phases:
+ *
+ *   swell    -> rising out of flat water, not broken yet. You paddle for it.
+ *   breaking -> started by `startBreaking` when you catch it. The lip pitches and
+ *               the pocket starts running.
+ *   dying    -> its time is up, it shrinks back to nothing.
+ *
+ * LEFT AND RIGHT: all this maths only knows waves that peel towards +Z, which
+ * the surfer sees as a right. For a left we mirror the picture and the steering
+ * keys (see main.ts), so no code in here has to care.
  */
+export type WavePhase = 'swell' | 'breaking' | 'dying';
 
 /** Everything about one cross-section of the wave. Shared by all points with the same s. */
 export interface WaveSlice {
@@ -43,13 +57,56 @@ export class Wave {
   travelled = 0;
   pocketZ = 0;
 
+  spec: WaveSpec = { size: 1, pace: 1, dir: 1, duration: 30, set: 1, indexInSet: 1 };
+  phase: WavePhase = 'swell';
+  /** 0..1 how much of its full height the wave has right now. */
+  amount = 0;
+  /** 0..1 how far it has gone from clean swell to properly breaking. */
+  breaking = 0;
+  private age = 0; // seconds since it started breaking
+
   // Scratch slices so sampling does not create garbage every frame.
   private a = makeSlice();
   private b = makeSlice();
 
+  // This wave's own numbers: the tuning values scaled by its spec.
+  get height0() { return tuning.wave.height * this.spec.size; }
+  private get widthScale() { return Math.pow(this.spec.size, tuning.sets.widthWithSize); }
+  get faceWidth() { return tuning.wave.faceWidth * this.widthScale; }
+  get lipThrow() { return tuning.wave.lipThrow * this.widthScale; }
+  /** How fast the pocket is moving right now. */
+  get peelSpeed() { return tuning.wave.peelSpeed * this.spec.pace * this.breaking; }
+
+  /** Start a fresh swell whose breaking point will be at `pocketZ`. */
+  begin(spec: WaveSpec, pocketZ: number) {
+    this.spec = spec;
+    this.pocketZ = pocketZ;
+    this.phase = 'swell';
+    this.amount = 0;
+    this.breaking = 0;
+    this.age = 0;
+  }
+
+  startBreaking() {
+    this.phase = 'breaking';
+    this.age = 0;
+  }
+
   update(dt: number) {
+    const life = tuning.waveLife;
     this.travelled += tuning.wave.travelSpeed * dt;
-    this.pocketZ += tuning.wave.peelSpeed * dt;
+
+    if (this.phase === 'dying') {
+      this.amount = Math.max(0, this.amount - dt / life.dieTime);
+    } else {
+      this.amount = Math.min(1, this.amount + dt / life.riseTime);
+    }
+    if (this.phase !== 'swell') {
+      this.breaking = Math.min(1, this.breaking + dt / life.breakTime);
+      this.age += dt;
+      if (this.age > this.spec.duration) this.phase = 'dying';
+    }
+    this.pocketZ += this.peelSpeed * dt;
   }
 
   /** Step 1 of the height function: how does the wave look at this s? */
@@ -58,12 +115,15 @@ export class Wave {
     // 0 in the pocket, growing to 1 far out on the shoulder.
     const shoulder = smoothstep(w.shoulderStart, w.shoulderEnd, s);
     // 0 on the clean face, growing to 1 once the wave has collapsed.
-    const foam = 1 - smoothstep(-w.breakLength, 0, s);
+    const foam = (1 - smoothstep(-w.breakLength, 0, s)) * this.breaking;
     // Whitewater eventually dies away far behind.
     const alive = smoothstep(-w.foamFadeEnd, -w.foamFadeStart, s);
 
-    out.crest = w.height * lerp(1, w.shoulderHeight, shoulder) * lerp(1, w.foamHeight, foam) * alive;
-    out.width = lerp(w.faceWidth, w.shoulderWidth, shoulder);
+    // Ease the growth so swells rise smoothly out of flat water.
+    const size = this.height0 * smoothstep(0, 1, this.amount);
+
+    out.crest = size * lerp(1, w.shoulderHeight, shoulder) * lerp(1, w.foamHeight, foam) * alive;
+    out.width = lerp(w.faceWidth, w.shoulderWidth, shoulder) * this.widthScale;
     out.steep = (1 - shoulder) * (1 - foam);
     out.foam = foam;
     return out;
@@ -123,13 +183,13 @@ export class Wave {
     const sl = this.slice(s, this.a);
     const heightFraction = sl.crest > 0.01 ? this.heightInSlice(u, sl) / sl.crest : 0;
     const high = lerp(sp.troughPower, 1, Math.pow(clamp(heightFraction, 0, 1), sp.powerHeightCurve));
-    return lerp(sp.shoulderPower, sp.pocketPower, this.pocketness(s)) * high;
+    return lerp(sp.shoulderPower, sp.pocketPower, this.pocketness(s)) * high * this.amount;
   }
 
   /** How far the pitching lip has fallen: 0 = not started, 1 = landed in the trough. */
   lipProgress(s: number): number {
     const w = tuning.wave;
-    return 1 - smoothstep(-w.breakLength * 0.6, w.lipStart, s);
+    return (1 - smoothstep(-w.breakLength * 0.6, w.lipStart, s)) * this.breaking * this.amount;
   }
 
   /**
