@@ -1,0 +1,60 @@
+import * as THREE from 'three';
+import { palette } from './palette';
+
+/** Renderer, lights, sky and fog. Nothing here affects gameplay. */
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  private sky = new THREE.Group();
+
+  constructor() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    // Phones report 3x or more: capping saves a lot of pixels nobody can see.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(this.renderer.domElement);
+
+    this.scene.fog = new THREE.Fog(palette.skyHorizon, 70, 480);
+
+    const sunDir = new THREE.Vector3(0.55, 0.42, 0.8).normalize();
+    // Cheat: the light comes from over the camera's shoulder rather than from the
+    // visible sun, otherwise the surfer is a dark silhouette the whole ride.
+    const sunLight = new THREE.DirectionalLight('#fff4dc', 2.2);
+    sunLight.position.set(0.75, 0.8, -0.45);
+    this.scene.add(sunLight, new THREE.HemisphereLight('#f2fcff', '#7cc4cc', 1.75));
+
+    // Gradient sky: a big sphere coloured by how high each vertex is.
+    const dome = new THREE.SphereGeometry(1500, 24, 24);
+    const pos = dome.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.pow(Math.max(0, pos.getY(i) / 1500), 0.6);
+      c.lerpColors(palette.skyHorizon, palette.skyTop, t).toArray(colors, i * 3);
+    }
+    dome.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const skyMat = { side: THREE.BackSide, fog: false, depthWrite: false };
+    this.sky.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ ...skyMat, vertexColors: true })));
+
+    // Big soft sun: a disc with two fainter halos.
+    for (const [radius, opacity] of [[190, 0.18], [135, 0.3], [90, 1]]) {
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 32),
+        new THREE.MeshBasicMaterial({ color: palette.sun, transparent: true, opacity, fog: false, depthWrite: false }),
+      );
+      disc.position.copy(sunDir).multiplyScalar(1300);
+      disc.lookAt(0, 0, 0);
+      this.sky.add(disc);
+    }
+    this.sky.renderOrder = -1;
+    this.scene.add(this.sky);
+  }
+
+  resize(width: number, height: number) {
+    this.renderer.setSize(width, height);
+  }
+
+  render(camera: THREE.Camera) {
+    this.sky.position.copy(camera.position); // the sky is infinitely far away
+    this.renderer.render(this.scene, camera);
+  }
+}

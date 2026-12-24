@@ -1,0 +1,103 @@
+import GUI from 'lil-gui';
+import { isTyping } from '../input/input';
+import { tuning } from '../tuning';
+import type { Player } from '../player/player';
+
+type Range = [min: number, max: number, step: number];
+
+/** The sliders worth having. Anything not listed can still be edited in tuning.ts. */
+const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tuning)[G], Range>> } = {
+  wave: {
+    height: [2, 12, 0.1], peelSpeed: [4, 22, 0.1], travelSpeed: [0, 20, 0.1], faceWidth: [6, 16, 0.1],
+    faceCurve: [1, 3.5, 0.05], lipThrow: [0, 9, 0.1], shoulderEnd: [30, 150, 1],
+  },
+  pocket: { center: [0, 20, 0.1], reachAhead: [4, 50, 0.5], reachBehind: [2, 20, 0.5] },
+  speed: {
+    max: [15, 45, 0.5], gravity: [0, 30, 0.1], pocketPower: [0, 60, 0.5], shoulderPower: [0, 20, 0.1],
+    troughPower: [0, 1, 0.01], drag: [0.01, 0.12, 0.001], carveDrag: [0, 1, 0.01], flatDrag: [0, 3, 0.05],
+  },
+  steering: {
+    turnRate: [0.5, 6, 0.05], attack: [1, 25, 0.5], release: [1, 25, 0.5], fastStiffness: [0, 0.9, 0.01],
+    trimRate: [0, 5, 0.05], slip: [0, 8, 0.1], maxHeadingDeg: [60, 170, 1],
+  },
+  bounds: { lipZone: [0.6, 5, 0.1], lipTurnRate: [0, 20, 0.5], flatReturn: [0, 15, 0.1], foamPush: [0, 20, 0.5] },
+  camera: {
+    distance: [3, 18, 0.1], height: [0.5, 10, 0.1], side: [-5, 10, 0.1], faceBiasDeg: [-20, 45, 1], lookAhead: [0, 30, 0.5],
+    yawFollow: [0, 1, 0.01], crossFollow: [0, 1, 0.01], heightFollow: [0, 1, 0.01], followRate: [0.5, 20, 0.1],
+    yawRate: [0.5, 20, 0.1], fov: [40, 100, 1], fovSpeedKick: [0, 45, 1], rollDeg: [0, 25, 0.5],
+  },
+  spray: {
+    carveRate: [0, 700, 5], cruiseRate: [0, 200, 1], fan: [0, 15, 0.1], lift: [0, 15, 0.1],
+    size: [0.03, 0.5, 0.01], life: [0.2, 2.5, 0.05], trailLife: [0.3, 6, 0.1],
+  },
+  pose: { boardBankDeg: [0, 60, 1], bodyLean: [0, 1.4, 0.01], upright: [0, 1, 0.01] },
+};
+
+/** Press T to show or hide. Visible from the start in dev, hidden in production. */
+export class DebugPanel {
+  private gui = new GUI({ title: 'Tuning (T to hide)' });
+  private readout = document.createElement('div');
+  private visible = import.meta.env.DEV;
+  private frames = 0;
+  private elapsed = 0;
+
+  constructor(
+    private player: Player,
+    onRestart: () => void,
+  ) {
+    for (const [group, sliders] of Object.entries(SLIDERS)) {
+      const folder = this.gui.addFolder(group);
+      const target = tuning[group as keyof typeof tuning] as Record<string, number>;
+      for (const [key, [min, max, step]] of Object.entries(sliders as Record<string, Range>)) {
+        folder.add(target, key, min, max, step);
+      }
+      if (group !== 'speed' && group !== 'steering') folder.close();
+    }
+    const actions = {
+      restart: onRestart,
+      copy: () => void navigator.clipboard.writeText(JSON.stringify(tuning, null, 2)),
+      defaults: () => void this.gui.reset(),
+    };
+    this.gui.add(actions, 'restart').name('Restart ride');
+    this.gui.add(actions, 'copy').name('Copy values');
+    this.gui.add(actions, 'defaults').name('Back to defaults');
+
+    this.readout.id = 'readout';
+    document.body.appendChild(this.readout);
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code !== 'KeyT' || e.repeat || isTyping(e)) return;
+        this.visible = !this.visible;
+        this.applyVisibility();
+      },
+      { capture: true }, // see the note in input.ts
+    );
+    this.applyVisibility();
+  }
+
+  /** `realDt` is the true frame time, so the FPS number is honest. */
+  update(realDt: number) {
+    this.frames++;
+    this.elapsed += realDt;
+    if (this.elapsed < 0.25) return;
+    if (this.visible) {
+      const p = this.player;
+      const zone = p.ahead < 0 ? 'WHITEWATER' : p.pocket > 0.7 ? 'IN THE POCKET' : 'shoulder';
+      this.readout.textContent = [
+        `fps     ${Math.round(this.frames / this.elapsed)}`,
+        `speed   ${p.speed.toFixed(1)} m/s`,
+        `ahead   ${p.ahead.toFixed(1)} m  ${zone}`,
+        `power   ${Math.round(p.pocket * 100)}%`,
+        `heading ${Math.round((p.heading * 180) / Math.PI)} deg`,
+      ].join('\n');
+    }
+    this.frames = 0;
+    this.elapsed = 0;
+  }
+
+  private applyVisibility() {
+    this.gui.show(this.visible);
+    this.readout.style.display = this.visible ? 'block' : 'none';
+  }
+}
