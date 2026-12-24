@@ -24,7 +24,7 @@ const surfer = new Surfer(wave, player);
 const spray = new Spray(wave, player);
 const trail = new Trail(wave, player);
 const chase = new ChaseCamera(player, wave);
-stage.world.add(waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, spray.mesh);
+stage.world.add(waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const debug = new DebugPanel(game, () => game.restart());
 const hud = new Hud(game);
@@ -52,7 +52,8 @@ stage.renderer.setAnimationLoop((now: number) => {
   for (let i = 0; i < steps; i++) {
     // On a left the picture is mirrored, so the steering has to be too: the key
     // for "towards the wave" is always the side of the screen the wave is on.
-    game.update({ steer: input.carve * wave.spec.dir, paddle: input.paddle, action }, dt / steps);
+    const { up, down, grab } = input;
+    game.update({ steer: input.carve * wave.spec.dir, up, down, grab, action }, dt / steps);
     action = false; // one press, one step
   }
 
@@ -69,7 +70,7 @@ stage.renderer.setAnimationLoop((now: number) => {
   const riding = game.state === 'riding';
 
   waveMesh.update(player.z);
-  whitewater.update();
+  whitewater.update(dt, chase.tube);
   surfer.update(dt);
   trail.update(dt, riding || game.state === 'popup');
   spray.update(dt, riding);

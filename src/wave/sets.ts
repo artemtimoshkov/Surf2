@@ -7,6 +7,7 @@ export interface WaveSpec {
   pace: number; // multiplies peel speed
   /** Which way it peels, seen from the surfer: 1 = right, -1 = left. */
   dir: 1 | -1;
+  barrelGap: number; // seconds between barrel sections
   duration: number; // seconds of breaking before it dies out
   set: number; // 1, 2, 3...
   indexInSet: number; // 1..wavesPerSet
@@ -48,6 +49,7 @@ export class SetList {
       size: lerp(t.minSize, t.maxSize, build) + (first ? 0 : random(-t.sizeJitter, t.sizeJitter)),
       pace: first ? t.minPace : random(t.minPace, t.maxPace),
       dir,
+      barrelGap: lerp(t.barrelGapSmall, t.barrelGapBig, build),
       duration: random(t.minDuration, t.maxDuration),
       set,
       indexInSet: i + 1,

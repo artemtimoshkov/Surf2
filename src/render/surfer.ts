@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp } from '../utils/math';
-import type { Player } from '../player/player';
+import type { Grab, Player } from '../player/player';
 import type { Wave } from '../wave/wave';
 import { palette } from './palette';
 
 const SCALE = 1.3; // toy proportions: bigger than life so you read well from the camera
 const DEG = Math.PI / 180;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const FACE = new THREE.Vector3(0, 0, 1); // the way a flat circle faces
+/** Angle left over after removing whole turns. */
+const offTurn = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
 const JOINTS = [
   'hip', 'chest', 'head', 'frontShoulder', 'backShoulder', 'frontHand', 'backHand', 'frontFoot', 'backFoot',
@@ -24,6 +27,11 @@ const makeJoints = () => Object.fromEntries(JOINTS.map((name) => [name, new THRE
  */
 export class Surfer {
   readonly group = new THREE.Group();
+  /** Dark spot on the water under an airborne surfer, showing where you will land. */
+  readonly shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.1, 20),
+    new THREE.MeshBasicMaterial({ color: '#04384a', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+  );
   private board: THREE.Group;
   private limbs = {
     frontThigh: limb(0.12, palette.shorts), frontShin: limb(0.095, palette.skin),
@@ -41,6 +49,10 @@ export class Surfer {
   private crouch = 0;
   private armSwing = 0;
   private time = 0;
+  private twist = 0; // spin and flip still to be straightened out, radians
+  private pitch = 0;
+  private grab: Grab = 0; // last grab, kept while its pose fades out
+  private grabbing = 0; // 0..1 how far into the grab pose
   private strokes = 0; // paddling cycle, radians
 
   // Reused vectors: the board's own axes.
@@ -72,9 +84,25 @@ export class Surfer {
 
     this.lean = lerp(this.lean, p.steer * lerp(0.35, 1, p.carve) * p.stand, damp(ps.leanRate, dt));
     this.armSwing = lerp(this.armSwing, this.lean, damp(ps.leanRate * 0.45, dt)); // arms lag the body
-    const wantCrouch = ps.crouchSpeed * (p.speed / tuning.speed.max) + ps.crouchCarve * p.carve;
+    const tuck = p.airborne || p.inBarrel ? ps.tuck : 0;
+    const wantCrouch = ps.crouchSpeed * (p.speed / tuning.speed.max) + ps.crouchCarve * p.carve + p.absorb + tuck;
     this.crouch = lerp(this.crouch, clamp(wantCrouch, 0, 1), damp(ps.leanRate, dt));
     this.strokes += p.effort * dt * ps.strokeRate;
+
+    // In the air the board shows the real rotation. After landing, whatever was
+    // left over swings smoothly straight instead of snapping.
+    if (p.airborne) {
+      this.twist = p.spin;
+      this.pitch = p.flip;
+    } else {
+      this.twist = lerp(offTurn(this.twist), 0, damp(9, dt));
+      this.pitch = lerp(offTurn(this.pitch), 0, damp(12, dt));
+    }
+    if (p.grab && p.airborne) this.grab = p.grab;
+    this.grabbing = lerp(this.grabbing, p.grab && p.airborne ? 1 : 0, damp(14, dt));
+
+    this.shadow.visible = p.airborne;
+    if (p.airborne) this.dropShadow();
 
     if (p.tumbling) {
       this.poseTumbling();
@@ -82,9 +110,11 @@ export class Surfer {
     }
 
     const bob = Math.sin(this.time * 2.6) * 0.05 * (1 - p.stand);
-    this.group.position.set(p.u, this.wave.surface(p.u, p.z) + 0.06 + bob, p.z);
+    const y = p.airborne ? p.y : this.wave.surface(p.u, p.z);
+    this.group.position.set(p.u, y + 0.06 + bob, p.z);
     this.aimBoard();
     this.standing(this.jointsA);
+    if (this.grabbing > 0.01) this.reachForGrab(this.jointsA);
     if (p.stand < 0.995) {
       // The pop-up is simply a blend from the lying pose to the standing one.
       this.lying(this.jointsB);
@@ -99,9 +129,15 @@ export class Surfer {
     const p = this.player;
     const { fwd, up, right, left, body } = this;
     const { du, dz } = p.slope;
-    up.set(-du, 1, -dz).normalize();
-    fwd.set(-Math.sin(p.heading), 0, Math.cos(p.heading));
+    if (p.airborne) up.copy(WORLD_UP);
+    else up.set(-du, 1, -dz).normalize();
+    const facing = p.heading + this.twist;
+    fwd.set(-Math.sin(facing), 0, Math.cos(facing));
     fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    // Flips turn everything about the board's sideways axis: nose over tail.
+    left.crossVectors(up, fwd);
+    fwd.applyAxisAngle(left, this.pitch);
+    up.applyAxisAngle(left, this.pitch);
     body.copy(up); // remember the un-banked surface direction
     const rock = Math.sin(this.time * 13) * 0.22 * p.wobble;
     up.applyAxisAngle(fwd, this.lean * tuning.pose.boardBankDeg * DEG + rock);
@@ -113,7 +149,9 @@ export class Surfer {
 
     // Spine: between "square to the face" and "upright", tipped into the turn.
     const sway = Math.sin(this.time * 9) * 0.3 * p.wobble;
-    body.lerp(WORLD_UP, tuning.pose.upright).normalize().applyAxisAngle(fwd, this.lean * tuning.pose.bodyLean + sway);
+    // In the air there is no upright: the body goes round with the board.
+    if (!p.airborne) body.lerp(WORLD_UP, tuning.pose.upright);
+    body.normalize().applyAxisAngle(fwd, this.lean * tuning.pose.bodyLean + sway);
   }
 
   /** Set a point from the board's centre: (forward, up the spine, towards the wave). */
@@ -140,6 +178,9 @@ export class Surfer {
     this.at(j.frontHand, 0.5, 0.02 + swing * 0.28 + jiggle, 0.2 + Math.abs(swing) * 0.12, j.frontShoulder);
     this.at(j.backHand, -0.45, 0.22 - swing * 0.32 - jiggle, 0.02 + swing * 0.2, j.backShoulder);
 
+    // In the barrel, trail a hand along the wave. Of course.
+    if (p.inBarrel) this.at(j.backHand, -0.25, -0.05, 0.55, j.backShoulder);
+
     // Losing it: both arms windmill, half a turn apart.
     if (p.wobble > 0.01) {
       const spin = this.time * 15;
@@ -149,12 +190,55 @@ export class Surfer {
     }
   }
 
+  /** Like `at`, but "up" is straight off the deck instead of up the spine. */
+  private fromDeck = (out: THREE.Vector3, f: number, u: number, r: number) =>
+    out.set(0, 0, 0).addScaledVector(this.fwd, f).addScaledVector(this.up, u).addScaledVector(this.right, r);
+
+  /** Bend the standing pose towards the current grab. */
+  private reachForGrab(j: Joints) {
+    const g = this.grabbing;
+    const move = (name: keyof Joints, f: number, u: number, r: number) => j[name].lerp(this.fromDeck(this.tmp, f, u, r), g);
+    if (this.grab === 1) {
+      // Nose grab: fold forward, front hand on the nose, back arm flung up behind.
+      move('chest', 0.35, 0.72, 0.1);
+      move('head', 0.55, 1.02, 0.1);
+      move('frontShoulder', 0.5, 0.7, 0);
+      move('backShoulder', 0.18, 0.8, 0);
+      move('frontHand', 1.02, 0.28, 0);
+      move('backHand', -0.35, 1.25, 0);
+    } else if (this.grab === 2) {
+      // Indy: back hand on the rail between the feet, front arm to the sky.
+      move('chest', 0.02, 0.72, 0.28);
+      move('head', 0.12, 1.08, 0.3);
+      move('frontShoulder', 0.2, 0.76, 0.26);
+      move('backShoulder', -0.16, 0.66, 0.28);
+      move('backHand', -0.05, 0.14, 0.34);
+      move('frontHand', 0.5, 1.35, 0.1);
+    } else {
+      // Superman: hold the board out front and fly behind it.
+      move('hip', -0.75, 0.72, 0);
+      move('chest', -0.22, 0.8, 0);
+      move('head', 0.08, 1.05, 0);
+      move('frontShoulder', -0.12, 0.76, -0.22);
+      move('backShoulder', -0.12, 0.76, 0.22);
+      move('frontHand', 0.25, 0.2, -0.3);
+      move('backHand', 0.25, 0.2, 0.3);
+      move('frontFoot', -1.6, 0.85, -0.2);
+      move('backFoot', -1.6, 0.85, 0.2);
+    }
+  }
+
+  /** Lay the shadow flat on the wave directly below. */
+  private dropShadow() {
+    const p = this.player;
+    const { du, dz } = p.slope;
+    this.shadow.position.set(p.u, this.wave.surface(p.u, p.z) + 0.12, p.z);
+    this.shadow.quaternion.setFromUnitVectors(FACE, this.tmp.set(-du, 1, -dz).normalize());
+  }
+
   /** Flat on the board, arms reaching over in turn like front crawl. */
   private lying(j: Joints) {
-    // Here "up" is off the deck, not up the spine, so measure from the board.
-    const { fwd, up, right } = this;
-    const put = (out: THREE.Vector3, f: number, u: number, r: number) =>
-      out.set(0, 0, 0).addScaledVector(fwd, f).addScaledVector(up, u).addScaledVector(right, r);
+    const put = this.fromDeck;
     const effort = this.player.effort;
     put(j.hip, -0.3, 0.32, 0);
     put(j.chest, 0.22, 0.46, 0);
@@ -225,7 +309,7 @@ export class Surfer {
     // Head looks where the board is going and stays fairly level.
     this.head.position.copy(j.head);
     const headUp = body.clone();
-    if (!this.player.tumbling) headUp.lerp(WORLD_UP, 0.5).normalize();
+    if (!this.player.tumbling && !this.player.airborne) headUp.lerp(WORLD_UP, 0.5).normalize();
     const headFwd = fwd.clone().addScaledVector(headUp, -fwd.dot(headUp)).normalize();
     this.basis.makeBasis(new THREE.Vector3().crossVectors(headUp, headFwd), headUp, headFwd);
     this.head.quaternion.setFromRotationMatrix(this.basis);

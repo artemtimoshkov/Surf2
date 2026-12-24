@@ -26,6 +26,9 @@ export class ChaseCamera {
   private snap = true;
   private wide = 1; // 1 = pulled back for paddling, 0 = riding
   private shake = 0; // seconds of shaking left
+  private air = 0; // 1 = airborne
+  /** 0 = outside, 1 = under the lip with the surfer. */
+  tube = 0;
 
   constructor(
     private player: Player,
@@ -54,11 +57,15 @@ export class ChaseCamera {
     const ease = (rate: number) => (this.snap ? 1 : damp(rate, dt));
 
     // 1. Smooth everything we follow.
-    const surferY = this.wave.height(p.u, p.z);
-    this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, this.wide)), ease(c.followRate));
-    this.focusY = lerp(this.focusY, surferY * c.heightFollow, ease(c.followRate));
+    const surferY = p.airborne ? p.y : this.wave.height(p.u, p.z);
+    this.air = lerp(this.air, p.airborne ? 1 : 0, ease(c.airRate));
+    this.tube = lerp(this.tube, p.inBarrel || p.enteringBarrel ? 1 : 0, ease(c.barrelRate));
+    const { tube } = this;
+    const close = Math.max(this.wide, tube); // follow the surfer exactly
+    this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, close)), ease(c.followRate));
+    this.focusY = lerp(this.focusY, surferY * lerp(c.heightFollow, 1, tube), ease(c.followRate));
     this.wide = lerp(this.wide, wideShot ? 1 : 0, ease(c.paddleRate));
-    const bias = (c.faceBiasDeg + c.paddleBiasDeg * this.wide) * DEG;
+    const bias = (c.faceBiasDeg * (1 - tube) + c.paddleBiasDeg * this.wide) * DEG;
     this.yaw = lerp(this.yaw, p.heading * c.yawFollow * (1 - this.wide) + bias, ease(c.yawRate));
     this.roll = lerp(this.roll, -p.steer * p.carve * c.rollDeg * DEG, ease(c.rollRate));
     const speed01 = clamp((p.speed - tuning.steering.fullTurnSpeed) / (tuning.speed.max - tuning.steering.fullTurnSpeed), 0, 1);
@@ -67,37 +74,44 @@ export class ChaseCamera {
     // 2. Ideal spot: behind, above, and a little to the beach side.
     const dirX = -Math.sin(this.yaw); // the way the camera faces, flattened
     const dirZ = Math.cos(this.yaw);
-    const back = c.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance;
-    let x = this.focusU - dirX * back + c.side;
+    const openBack = c.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance + this.air * c.airDistance;
+    const back = lerp(openBack, c.barrelDistance, tube);
+    let x = this.focusU - dirX * back + lerp(c.side, c.barrelSide, tube);
     const z = p.z - dirZ * back;
-    let y = this.focusY + c.height + this.wide * c.paddleHeight;
+    let y = this.focusY + lerp(c.height + this.wide * c.paddleHeight, c.barrelHeight, tube);
 
-    // 3. Stay in front of the falling lip, never behind that curtain of water.
+    // 3. Stay in front of the falling lip, never behind that curtain of water...
+    // unless we are in the barrel, where behind the curtain is the whole point.
     const lipReach = this.wave.lipThrow * Math.min(1, this.wave.lipProgress(z - this.wave.pocketZ) * 2);
-    if (lipReach > 0 && p.u > 0) x = Math.max(x, lipReach + c.lipClearance);
+    if (lipReach > 0 && p.u > 0) x = lerp(Math.max(x, lipReach + c.lipClearance), x, tube);
 
     // 4. Stay above the water, both at the camera and along the view to the surfer.
+    const clearance = lerp(c.clearance, c.barrelClearance, tube);
     let need = 0;
     for (let i = 0; i <= 4; i++) {
       const t = i / 5; // 0 = camera, towards 1 = surfer
       const px = lerp(x, p.u, t);
       const pz = lerp(z, p.z, t);
       const lineY = lerp(y, surferY + c.lookHeight, t);
-      const margin = c.clearance * (1 - t * 0.7);
+      const margin = clearance * (1 - t * 0.7);
       // Lifting the camera only lifts this point by (1 - t), hence the divide.
       need = Math.max(need, (this.wave.surface(px, pz) + margin - lineY) / (1 - t));
     }
     this.lift = lerp(this.lift, need, ease(c.followRate * 2));
     y += this.lift;
     // Smoothing could lag behind a rising wave, so this last rule is absolute.
-    y = Math.max(y, this.wave.surface(x, z) + c.clearance * 0.6);
+    const floor = this.wave.surface(x, z) + clearance * 0.6;
+    y = Math.max(y, floor);
+    // Under the lip there is a ceiling too. In a tight squeeze, stay above water.
+    if (tube > 0.5) y = Math.max(floor, Math.min(y, this.wave.roof(x, z) - clearance));
     this.camera.position.set(x, y, z);
 
     // 5. Look past the surfer, down the line.
+    const look = lerp(c.lookAhead, c.barrelLook, tube);
     this.target.set(
-      lerp(this.focusU, p.u, 0.5) + dirX * c.lookAhead,
+      lerp(this.focusU, p.u, 0.5) + dirX * look,
       lerp(this.focusY, surferY, 0.5) + c.lookHeight,
-      p.z + dirZ * c.lookAhead,
+      p.z + dirZ * look,
     );
     this.camera.lookAt(this.target);
     this.camera.rotateZ(this.roll);

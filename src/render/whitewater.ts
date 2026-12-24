@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { hash, smoothstep } from '../utils/math';
+import { damp, hash, lerp, smoothstep } from '../utils/math';
 import type { Player } from '../player/player';
 import { makeSlice, type Wave } from '../wave/wave';
 import { palette } from './palette';
 
 const LIP_ROW = 1; // metres between slices of the lip
-const LIP_ROWS = 20;
+const LIP_ROWS = 26;
 const LIP_SEGMENTS = 8;
 
 const PUFF_ROW = 1.5;
@@ -20,6 +20,7 @@ const PUFFS_PER_ROW = 5;
  */
 export class Whitewater {
   readonly group = new THREE.Group();
+  private lipMaterial: THREE.MeshLambertMaterial;
   private lipPos: THREE.BufferAttribute;
   private lipCol: THREE.BufferAttribute;
   private puffs: THREE.InstancedMesh;
@@ -45,13 +46,12 @@ export class Whitewater {
       }
     }
     geo.setIndex(index);
-    const lip = new THREE.Mesh(
-      geo,
-      new THREE.MeshLambertMaterial({
+    this.lipMaterial = new THREE.MeshLambertMaterial({
         vertexColors: true, flatShading: true, side: THREE.DoubleSide,
-        emissive: palette.waterFace, emissiveIntensity: 0.4, // light glowing through, so the underside is not black
-      }),
-    );
+        emissive: palette.waterFace, emissiveIntensity: 0.22, // light glowing through, so the underside is not black
+        transparent: true,
+      });
+    const lip = new THREE.Mesh(geo, this.lipMaterial);
     lip.frustumCulled = false;
 
     this.puffs = new THREE.InstancedMesh(
@@ -63,7 +63,13 @@ export class Whitewater {
     this.group.add(lip, this.puffs);
   }
 
-  update() {
+  /** `cameraInside` is 0..1: whether we are looking from under the lip or from outside. */
+  update(dt: number, cameraInside: number) {
+    // Seen from outside, a surfer behind the curtain would vanish. Turn it to glass.
+    const p = this.player;
+    const hidden = !p.airborne && this.wave.tube > 0 && p.u < this.wave.lipThrow && p.ahead < this.wave.lipStart;
+    const opacity = hidden && cameraInside < 0.8 ? 0.35 : 1;
+    this.lipMaterial.opacity = lerp(this.lipMaterial.opacity, opacity, damp(10, dt));
     this.updateLip();
     this.updatePuffs();
   }
@@ -72,7 +78,7 @@ export class Whitewater {
     const { wave } = this;
     const pos = this.lipPos.array as Float32Array;
     const col = this.lipCol.array as Float32Array;
-    const first = Math.ceil((wave.pocketZ + tuning.wave.lipStart) / LIP_ROW) * LIP_ROW;
+    const first = Math.ceil((wave.pocketZ + wave.lipStart) / LIP_ROW) * LIP_ROW;
     this.group.position.z = first; // keeps vertex numbers small
 
     let i = 0;
@@ -82,16 +88,16 @@ export class Whitewater {
       const sl = wave.slice(s, this.slice);
       const progress = wave.lipProgress(s);
       for (let c = 0; c <= LIP_SEGMENTS; c++) {
-        // A thrown sheet follows the same arc as a thrown ball: steady
-        // forwards, faster and faster downwards. `progress` is how much of
-        // that arc has happened yet at this slice.
+        // `progress` is how much of the arc has happened yet at this slice.
         const t = (c / LIP_SEGMENTS) * progress;
         const jitter = (hash(Math.round(z) * 9 + c) - 0.5) * 0.35 * t;
         pos[i] = t * wave.lipThrow + jitter;
-        pos[i + 1] = sl.crest * (1 + 0.2 * t - 1.15 * t * t) + 0.05 - (1 - wave.amount); // sinks away with a dying wave
+        pos[i + 1] = wave.sheetHeight(t, sl.crest) + 0.05 - (1 - wave.amount); // sinks away with a dying wave
         pos[i + 2] = z - first;
-        const white = smoothstep(0.35, 0.95, c / LIP_SEGMENTS + sl.foam * 0.5);
-        this.tint.lerpColors(palette.waterCrest, palette.foam, white).toArray(col, i);
+        const white = smoothstep(0.5, 1, c / LIP_SEGMENTS + sl.foam * 0.5);
+        // Streaks down the sheet, pinned to the water so they rush past.
+        const streak = 0.8 + 0.2 * hash(Math.round(z) * 17);
+        this.tint.lerpColors(palette.waterFace, palette.foamBall, 0.25 + white * 0.75).multiplyScalar(streak).toArray(col, i);
         i += 3;
       }
     }

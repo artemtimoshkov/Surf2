@@ -1,3 +1,5 @@
+import type { Grab } from '../player/player';
+
 /** True while the user is typing a number into the tuning panel. */
 export const isTyping = (e: Event) => e.target instanceof HTMLInputElement;
 
@@ -34,8 +36,20 @@ export class Input {
     window.addEventListener('blur', () => this.held.clear());
   }
 
-  get paddle(): boolean {
+  get up(): boolean {
     return this.held.has('KeyW') || this.held.has('ArrowUp');
+  }
+
+  get down(): boolean {
+    return this.held.has('KeyS') || this.held.has('ArrowDown');
+  }
+
+  /** Which grab key is held, or 0. */
+  get grab(): Grab {
+    if (this.held.has('Digit1') || this.held.has('Numpad1')) return 1;
+    if (this.held.has('Digit2') || this.held.has('Numpad2')) return 2;
+    if (this.held.has('Digit3') || this.held.has('Numpad3')) return 3;
+    return 0;
   }
 
   /** True once per press of Space. Reading it clears it. */

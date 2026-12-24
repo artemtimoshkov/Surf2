@@ -40,6 +40,7 @@ export class Spray {
 
   update(dt: number, riding: boolean) {
     if (riding) this.emitFromBoard(dt);
+    if (riding && this.player.stalling) this.owed.board += tuning.spray.stallRate * dt;
     for (const s of this.player.splashes) this.splash(s.u, s.z, s.size);
     this.player.splashes.length = 0;
     this.emitFromLip(dt);
@@ -105,10 +106,11 @@ export class Spray {
   /** Mist exploding where the thrown lip hits the trough. */
   private emitFromLip(dt: number) {
     const sp = tuning.spray;
-    this.owed.foam += sp.foamRate * this.wave.breaking * this.wave.amount * dt;
+    const { tube } = this.wave;
+    this.owed.foam += sp.foamRate * (1 + 2 * tube) * this.wave.breaking * this.wave.amount * dt;
     while (this.owed.foam >= 1) {
       this.owed.foam--;
-      const z = this.wave.pocketZ - 3 - Math.random() * 7;
+      const z = this.wave.pocketZ - 8 + Math.random() * (5 + tube * (3 + tuning.barrel.fullReach));
       const u = this.wave.lipThrow + (Math.random() - 0.3) * 1.5;
       this.spawn(u, this.wave.height(u, z) + 0.2, z, 1 + Math.random() * 4, 3 + Math.random() * 5, Math.random() * 6);
     }

@@ -10,6 +10,17 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
   paddle: { maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1], startDistance: [8, 40, 0.5] },
   popup: { duration: [0.4, 3, 0.05], okMargin: [0, 0.4, 0.01], perfectSpeed: [5, 27, 0.5], badSpeed: [4, 20, 0.5] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
+  air: {
+    minUpSpeed: [0, 15, 0.1], baseLift: [0, 12, 0.1], speedLift: [0, 1.5, 0.01], jumpLift: [0, 8, 0.1],
+    gravity: [3, 30, 0.1], spinRate: [1, 14, 0.1], flipRate: [1, 14, 0.1], alignAssist: [0, 10, 0.1],
+    cleanDeg: [5, 90, 1], sketchyDeg: [10, 170, 1], keepUp: [0.3, 1.3, 0.01],
+  },
+  barrel: {
+    formTime: [0.3, 4, 0.1], openTime: [1, 12, 0.1], closeTime: [0.3, 4, 0.1], closeSurge: [1, 2.5, 0.01],
+    throwScale: [0.8, 2, 0.01], clipTime: [0.05, 2, 0.01],
+  },
+  stall: { drag: [0, 6, 0.1], spill: [0, 1, 0.01], grip: [0, 1, 0.01] },
+  pump: { boost: [0, 8, 0.1], rest: [0.1, 2, 0.05] },
   sets: { minSize: [0.3, 1.5, 0.01], maxSize: [0.5, 2, 0.01], bigSize: [0.5, 2.5, 0.01] },
   wipeout: { duration: [0.4, 3, 0.1], launchUp: [0, 20, 0.5], launchOut: [-5, 15, 0.5], spin: [0, 25, 0.5] },
   wave: {
@@ -29,7 +40,7 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
   camera: {
     distance: [3, 18, 0.1], height: [0.5, 10, 0.1], side: [-5, 10, 0.1], faceBiasDeg: [-20, 45, 1], lookAhead: [0, 30, 0.5],
     yawFollow: [0, 1, 0.01], crossFollow: [0, 1, 0.01], heightFollow: [0, 1, 0.01], followRate: [0.5, 20, 0.1],
-    yawRate: [0.5, 20, 0.1], fov: [40, 100, 1], fovSpeedKick: [0, 45, 1], rollDeg: [0, 25, 0.5],
+    yawRate: [0.5, 20, 0.1], airDistance: [0, 10, 0.1], barrelDistance: [1.5, 9, 0.1], barrelHeight: [0, 3, 0.05], barrelSide: [-3, 3, 0.1], fov: [40, 100, 1], fovSpeedKick: [0, 45, 1], rollDeg: [0, 25, 0.5],
   },
   spray: {
     carveRate: [0, 700, 5], cruiseRate: [0, 200, 1], fan: [0, 15, 0.1], lift: [0, 15, 0.1],
@@ -92,6 +103,7 @@ export class DebugPanel {
       const { size, pace } = this.game.wave.spec;
       this.readout.textContent = [
         `state   ${this.game.state}`,
+        `barrel  ${this.game.wave.barrelPhase} ${p.inBarrel ? 'INSIDE' : ''}`,
         `wave    size ${size.toFixed(2)} pace ${pace.toFixed(2)}`,
         `fps     ${Math.round(this.frames / this.elapsed)}`,
         `speed   ${p.speed.toFixed(1)} m/s`,

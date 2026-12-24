@@ -56,6 +56,83 @@ export const tuning = {
     maxDuration: 32,
     bigSize: 1.1, // at or above this a wave counts as BIG: a botched pop-up wipes you out
     smallSize: 0.88, // at or below this it is called MELLOW
+    barrelGapSmall: 11, // seconds between barrels on the smallest waves
+    barrelGapBig: 6.5, // and on the biggest
+  },
+
+  /** Barrel sections: for a few seconds the lip pitches much further ahead. */
+  barrel: {
+    firstDelay: 5, // seconds of riding before the first one
+    formTime: 1.6, // your warning
+    openTime: 4.6,
+    closeTime: 1.4,
+    reach: 13, // the lip starts pitching this far ahead of the break
+    fullReach: 7.5, // and has come all the way down by here
+    throwScale: 1.35, // a barrel throws this much wider than a normal lip
+    closeSurge: 1.25, // the pocket speeds up this much while closing. Get out!
+    landing: 0.93, // where the curtain meets the face (fraction of the throw)
+    coveredAt: 0.85, // lip progress that counts as a roof over your head
+    curtain: 0.45, // half-thickness of the falling water, m
+    clipTime: 0.28, // seconds inside the curtain before it knocks you off
+    line: 0.5, // hands off, you settle this far down inside the tube (0 crest, 1 curtain)
+    lineAssist: 5, // how firmly
+    minTime: 0.5, // shorter visits do not count
+  },
+
+  /** S to stall, W to pump. */
+  stall: {
+    drag: 1.5, // how hard S brakes
+    spill: 0.7, // fraction of the wave's push you give up while stalling
+    speed: 6.5, // S will not take you below this
+    grip: 0.8, // how much stalling stops you sliding down the face (0..1)
+  },
+  pump: {
+    boost: 2.4, // m/s for a well-spaced pump
+    rest: 0.85, // seconds to recharge. Pumping sooner gives much less
+    maxSpeed: 19, // no help above this
+  },
+
+  /** Leaving the lip. */
+  air: {
+    minUpSpeed: 6.5, // climbing slower than this at the lip does not launch
+    jumpZone: 4, // Space jumps within this distance of the crest
+    jumpBuffer: 0.25, // seconds an early press of Space is remembered
+    baseLift: 3.8, // upward speed of the smallest launch
+    speedLift: 0.55, // plus this fraction of your climbing speed
+    jumpLift: 2.2, // plus this for using Space
+    maxLift: 14,
+    gravity: 11.5, // lower = floatier
+    landAt: 0.5, // you are guided back to here on the face (0 crest, 1 trough)
+    keepUp: 0.84, // least speed down the line, as a fraction of the pocket's. Below 1, airs cost you ground
+    spinRate: 6.6, // rad/s
+    flipRate: 5.6,
+    rotateResponse: 9, // how quickly rotation starts and stops
+    alignAssist: 2.4, // hands off, you straighten up this fast, rad/s
+    cleanDeg: 40, // landing this straight is clean
+    sketchyDeg: 78, // up to here you survive, wobbling. Beyond = wipeout
+    foamCrash: 0.3, // landing in whitewater deeper than this = wipeout
+    cleanSpeed: 17, // you leave a clean landing at least this fast
+    sketchySpeed: 10,
+    sketchyWobble: 0.8,
+    landHeadingDeg: -24,
+    kickOutTime: 0.15, // hold climb + S this long at the lip to leave over the back
+  },
+
+  /** Points. All of them go into the ride's pot, multiplied when you bank it. */
+  score: {
+    perSecond: 10,
+    perMetre: 1,
+    pocketPerSecond: 25,
+    barrelPerSecond: 400, // doubled at the deepest point
+    barrelExit: 500,
+    airPerSecond: 100,
+    spin360: 300,
+    flip: 450,
+    grabPerSecond: 220,
+    cleanLanding: 100,
+    sketchyFactor: 0.5, // fraction of a trick's points kept on a sketchy landing
+    repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
+    maxMultiplier: 10,
   },
 
   /** Paddling in. */
@@ -194,6 +271,16 @@ export const tuning = {
     fovSpeedKick: 17, // extra degrees at max speed
     fovRate: 3,
     speedPullback: 2.2, // drops back this far at max speed
+    // In the air: back a little to show the whole trick
+    airDistance: 2.6,
+    airRate: 3,
+    // In the barrel: tucked in close behind the surfer, under the lip
+    barrelDistance: 4.2,
+    barrelHeight: 0.75,
+    barrelSide: 0.5,
+    barrelLook: 6,
+    barrelRate: 4.5,
+    barrelClearance: 0.45, // from the water below and the roof above
     // Pulled back while paddling, turned to show the wave coming
     paddleDistance: 3.5, // extra metres back
     paddleHeight: 1.6, // extra metres up
@@ -213,6 +300,7 @@ export const tuning = {
     carveRate: 260, // drops per second in a full-power carve
     cruiseRate: 26, // drops per second just riding fast
     pocketBoost: 0.9, // extra spray in the sweet spot
+    stallRate: 110, // drops per second while stalling
     lipHitRate: 260, // drops per second while smacking the lip
     foamRate: 60, // mist thrown up where the lip lands
     fan: 5.5, // sideways throw
@@ -238,6 +326,8 @@ export const tuning = {
     crouchSpeed: 0.45, // crouch from speed
     crouchCarve: 0.5, // crouch from turning
     strokeRate: 8, // paddling arm speed
+    tuck: 0.6, // crouch in the air and in the barrel
+    absorbRate: 4, // how fast the knees recover after a landing or a pump
   },
 
   /** Physics is cut into steps no longer than this, so feel is the same at any FPS. */

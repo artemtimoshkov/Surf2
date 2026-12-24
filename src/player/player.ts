@@ -15,9 +15,18 @@ const DEG = Math.PI / 180;
  *   Beyond +-90 you are heading back at the whitewater: a cutback.
  *
  * This class knows HOW to move in each situation: `paddle`, `popUp`, `ride`,
- * `tumble` and `coast`, exactly one of which runs per step. It does not decide
+ * `fly`, `tumble` and `coast`, exactly one of which runs per step. It does not decide
  * WHICH: that is the state machine's job, in game/game.ts.
  */
+
+/** What `ride` reports back: something that ends or interrupts riding. */
+export type RideEvent = 'launch' | 'kickout' | null;
+export type Landing = 'clean' | 'sketchy' | 'crash';
+export type Grab = 0 | 1 | 2 | 3;
+
+const TURN = Math.PI * 2;
+/** How far an angle is from the nearest full turn, signed. */
+const offTurn = (angle: number) => angle - Math.round(angle / TURN) * TURN;
 
 /** Something loose in the air or water during a wipeout. */
 export interface Floater {
@@ -72,6 +81,33 @@ export class Player {
   /** You have outrun the power and the wave is slipping away. */
   loseDanger = 0;
 
+  // --- Air. Rotations are totals since launch, so 2 PI = one full turn.
+  airborne = false;
+  y = 0; // height, only meaningful in the air
+  airTime = 0;
+  spin = 0; // + = same way as steering up the face
+  flip = 0; // + = front flip
+  grab: Grab = 0;
+  private vy = 0;
+  private vu = 0;
+  private vz = 0;
+  private spinRate = 0;
+  private flipRate = 0;
+
+  // --- Barrel and tricks of the trade
+  inBarrel = false;
+  /** 0 = at the mouth of the barrel, 1 = as deep as it goes. */
+  barrelDepth = 0;
+  /** Touching the falling curtain. */
+  clipped = false;
+  stalling = false;
+  /** 0..1 knees bent from a landing or pump. Looks only. */
+  absorb = 0;
+  private sincePump = 10;
+  private upWasHeld = false;
+  private jumpWanted = 0; // seconds left of a remembered Space press
+  private kickOut = 0; // seconds spent holding on at the lip
+
   /** Speed towards the beach gained from the wave picking us up while paddling. */
   private surge = 0;
   private hitWater = false;
@@ -88,7 +124,8 @@ export class Player {
     this.steer = this.carve = this.lipHit = this.foam = 0;
     this.effort = this.stand = this.wobble = 0;
     this.foamDanger = this.loseDanger = 0;
-    this.tumbling = false;
+    this.tumbling = this.airborne = this.inBarrel = this.clipped = this.stalling = false;
+    this.absorb = this.jumpWanted = this.kickOut = 0;
     this.updatePlace();
   }
 
@@ -144,20 +181,178 @@ export class Player {
     this.wobble = wobble;
   }
 
-  /** RIDING. `input` is -1 to drop down the face, +1 to climb it, 0 for neither. */
-  ride(input: number, dt: number) {
+  /**
+   * RIDING. `input` is -1 to drop down the face, +1 to climb it, 0 for neither.
+   * `up` pumps, `down` stalls, `jump` is Space.
+   */
+  ride(input: number, up: boolean, down: boolean, jump: boolean, dt: number): RideEvent {
     this.turn(input, dt);
     this.accelerate(dt);
+    this.pumpAndStall(up, down, dt);
     this.move(dt);
-    this.keepOnWave(dt);
+    this.keepOnWave(input, dt);
+    this.updateBarrel();
     this.updateDanger(dt);
     this.stand = lerp(this.stand, 1, damp(tuning.popup.standRate, dt));
+    this.absorb = Math.max(0, this.absorb - tuning.pose.absorbRate * dt);
+    return this.checkLip(input, jump, dt);
+  }
+
+  /** W gives a little kick, best in rhythm. S digs the tail in to slow down. */
+  private pumpAndStall(up: boolean, down: boolean, dt: number) {
+    const { pump, stall } = tuning;
+    this.sincePump += dt;
+    if (up && !this.upWasHeld) {
+      // Squared, so mashing twice as fast gives a quarter of the boost each time.
+      const charge = Math.pow(clamp(this.sincePump / pump.rest, 0, 1), 2);
+      if (this.speed < pump.maxSpeed) this.speed += pump.boost * charge;
+      this.absorb = Math.max(this.absorb, charge * 0.8);
+      this.sincePump = 0;
+    }
+    this.upWasHeld = up;
+
+    this.stalling = down;
+    if (down && this.speed > stall.speed) this.speed = lerp(this.speed, stall.speed, damp(stall.drag, dt));
+  }
+
+  /** At the crest there are three ways to go: launch (hold climb), ease over the back (climb + S), or turn back down. */
+  private checkLip(input: number, jump: boolean, dt: number): RideEvent {
+    const a = tuning.air;
+    this.jumpWanted = jump ? a.jumpBuffer : Math.max(0, this.jumpWanted - dt);
+    if (this.jumpWanted > 0 && this.canJump) {
+      this.launch(true);
+      return 'launch';
+    }
+    const atLip = this.u <= tuning.bounds.lipMin + 0.05;
+    if (!atLip || input <= 0 || this.inBarrel) {
+      this.kickOut = 0;
+      return null;
+    }
+    if (this.stalling) {
+      this.kickOut += dt;
+      return this.kickOut >= a.kickOutTime ? 'kickout' : null;
+    }
+    this.kickOut = 0;
+    if (this.speed * Math.sin(this.heading) < a.minUpSpeed) return null;
+    this.launch(false);
+    return 'launch';
+  }
+
+  /** Lined up for a barrel and braking for it: the camera uses this to get in first. */
+  get enteringBarrel() {
+    const { wave } = this;
+    return this.stalling && wave.tube > 0.3 && this.ahead < wave.lipStart && this.u < wave.curtainU;
+  }
+
+  /** Stalling digs the tail in, which holds you up on the face. */
+  private get grip() {
+    return this.stalling ? tuning.stall.grip : 0;
+  }
+
+  /** Easing up to the crest with the brakes on: about to leave over the back. */
+  get kickingOut() {
+    return this.stalling && this.steer > 0.3 && this.u <= tuning.air.jumpZone && !this.inBarrel;
+  }
+
+  /** Close enough to the lip for Space to work? */
+  get canJump() {
+    return this.u <= tuning.air.jumpZone && !this.inBarrel && this.foam < tuning.air.foamCrash;
+  }
+
+  /**
+   * AIR begins. We work out how long the flight will last, then pick the
+   * sideways speed that brings us back to a nice spot on the face in exactly
+   * that time. So you never have to aim: the skill is all in the rotation.
+   */
+  private launch(jumped: boolean) {
+    const a = tuning.air;
+    const climbing = Math.max(0, this.speed * Math.sin(this.heading));
+    this.vy = Math.min(a.maxLift, a.baseLift + climbing * a.speedLift + (jumped ? a.jumpLift : 0));
+    this.y = this.wave.height(this.u, this.z);
+
+    const target = this.wave.faceWidth * a.landAt;
+    const drop = Math.max(0, this.y - this.wave.height(target, this.z));
+    // Solve  y + vy*t - g*t*t/2 = landing height  for t.
+    const flight = (this.vy + Math.sqrt(this.vy * this.vy + 2 * a.gravity * drop)) / a.gravity;
+    this.vu = (target - this.u) / flight;
+    this.vz = Math.max(Math.cos(this.heading) * this.speed, tuning.wave.peelSpeed * this.wave.spec.pace * a.keepUp);
+
+    this.airborne = true;
+    this.airTime = this.spin = this.flip = this.spinRate = this.flipRate = 0;
+    this.grab = 0;
+    this.carve = this.lipHit = this.jumpWanted = this.kickOut = 0;
+    this.splashes.push({ u: this.u, z: this.z, size: 0.45 });
+  }
+
+  /** AIR. Returns how the landing went on the step we touch down, else null. */
+  fly(spinInput: number, flipInput: number, grab: Grab, dt: number): Landing | null {
+    const a = tuning.air;
+    this.airTime += dt;
+    this.vy -= a.gravity * dt;
+    this.y += this.vy * dt;
+    this.u += this.vu * dt;
+    this.z += this.vz * dt;
+
+    this.spinRate = lerp(this.spinRate, spinInput * a.spinRate, damp(a.rotateResponse, dt));
+    this.flipRate = lerp(this.flipRate, flipInput * a.flipRate, damp(a.rotateResponse, dt));
+    this.spin += this.spinRate * dt;
+    this.flip += this.flipRate * dt;
+    // Hands off an axis: drift towards the nearest straight landing.
+    if (spinInput === 0) this.spin -= clamp(offTurn(this.spin), -a.alignAssist * dt, a.alignAssist * dt);
+    if (flipInput === 0) this.flip -= clamp(offTurn(this.flip), -a.alignAssist * dt, a.alignAssist * dt);
+
+    this.grab = grab;
+    this.steer = lerp(this.steer, 0, damp(tuning.steering.release, dt));
+    this.heading = lerp(this.heading, a.landHeadingDeg * DEG, damp(2, dt));
+    this.wave.gradient(this.u, this.z, this.slope);
+    this.updatePlace();
+    this.foam = this.foamAt(this.ahead);
+
+    if (this.vy > 0 || this.y > this.wave.height(this.u, this.z)) return null;
+    return this.touchDown();
+  }
+
+  /** How would it go if we landed right now? Also drives the HUD hint. */
+  judge(): Landing {
+    const a = tuning.air;
+    const off = Math.max(Math.abs(offTurn(this.spin)), Math.abs(offTurn(this.flip))) / DEG;
+    if (off > a.sketchyDeg || this.foam > a.foamCrash) return 'crash';
+    // Still holding a grab means no hands for balance.
+    return off > a.cleanDeg || this.grab ? 'sketchy' : 'clean';
+  }
+
+  private touchDown(): Landing {
+    const a = tuning.air;
+    const result = this.judge();
+    this.airborne = false;
+    this.absorb = 1;
+    this.splashes.push({ u: this.u, z: this.z, size: result === 'clean' ? 0.6 : 0.8 });
+    this.heading = a.landHeadingDeg * DEG;
+    if (result === 'clean') this.speed = Math.max(this.speed, a.cleanSpeed);
+    if (result === 'sketchy') {
+      this.speed = a.sketchySpeed;
+      this.wobble = a.sketchyWobble;
+    }
+    return result;
+  }
+
+  /** Are we under the roof, or touching the curtain? */
+  private updateBarrel() {
+    const b = tuning.barrel;
+    const covered = this.wave.covered(this.ahead);
+    const curtain = this.wave.curtainU;
+    this.clipped = covered && Math.abs(this.u - curtain) < b.curtain;
+    // Once inside, brushing the curtain does not count as leaving.
+    this.inBarrel = covered && this.u < curtain + (this.inBarrel ? b.curtain : -b.curtain);
+    if (this.inBarrel) {
+      this.barrelDepth = clamp(1 - this.ahead / b.fullReach, 0, 1);
+    }
   }
 
   /** WIPEOUT begins: body and board fly off separately. */
   startTumble() {
     const w = tuning.wipeout;
-    const y = this.wave.height(this.u, this.z);
+    const y = Math.max(this.y, this.wave.height(this.u, this.z));
     const alongZ = Math.cos(this.heading) * this.speed * w.keepSpeed;
     Object.assign(this.body, {
       u: this.u, y: y + 0.6, z: this.z,
@@ -170,6 +365,7 @@ export class Player {
       spin: 0, spinRate: -w.spin * 1.6,
     });
     this.tumbling = true;
+    this.airborne = this.inBarrel = this.clipped = this.stalling = false;
     this.hitWater = false;
     this.steer = this.carve = this.lipHit = 0;
     this.splashes.push({ u: this.u, z: this.z, size: 0.7 });
@@ -178,8 +374,8 @@ export class Player {
   /** WIPEOUT. Two objects on simple arcs that bounce once and then float. */
   tumble(dt: number) {
     const before = this.body.vy;
-    this.fly(this.body, dt);
-    this.fly(this.board, dt);
+    this.drift(this.body, dt);
+    this.drift(this.board, dt);
     if (!this.hitWater && before < 0 && this.body.vy >= 0) {
       this.hitWater = true;
       this.splashes.push({ u: this.body.u, z: this.body.z, size: 1 });
@@ -190,7 +386,7 @@ export class Player {
     this.updatePlace();
   }
 
-  private fly(f: Floater, dt: number) {
+  private drift(f: Floater, dt: number) {
     const w = tuning.wipeout;
     f.vy -= w.gravity * dt;
     f.u += f.vu * dt;
@@ -215,7 +411,8 @@ export class Player {
   coast(leftBehind: boolean, dt: number) {
     const slow = damp(tuning.rideEnd.coastDrag, dt);
     this.steer = lerp(this.steer, 0, slow);
-    this.carve = this.lipHit = this.effort = 0;
+    this.carve = this.lipHit = this.effort = this.absorb = 0;
+    this.inBarrel = this.clipped = this.stalling = false;
     this.wobble *= 1 - slow;
     this.speed *= 1 - slow;
     this.heading = lerp(this.heading, 0, slow);
@@ -240,13 +437,20 @@ export class Player {
     const turnRate = this.steer * st.turnRate * awake * stiff * steady;
     this.heading += turnRate * dt;
 
-    // Hands off: settle back to pointing down the line.
-    if (input === 0) this.heading = lerp(this.heading, 0, damp(st.trimRate, dt));
+    // Hands off: settle back to pointing down the line. In a barrel, or stalling
+    // for one, also steer gently for the middle of the tube.
+    if (input === 0) {
+      const b = tuning.barrel;
+      const tubeRiding = this.inBarrel || (this.stalling && this.wave.tube > 0);
+      const offLine = tubeRiding ? (this.u - this.wave.curtainU * b.line) / this.wave.faceWidth : 0;
+      const rate = tubeRiding ? b.lineAssist : st.trimRate;
+      this.heading = lerp(this.heading, clamp(offLine * 4, -0.6, 0.6), damp(rate, dt));
+    }
 
     // Climbing too slowly: the nose falls away, so you can never get stuck up high.
     if (this.heading > 0) {
       const stalled = 1 - smoothstep(tuning.speed.min, st.noseDropSpeed, this.speed);
-      this.heading -= stalled * st.noseDropRate * dt;
+      this.heading -= stalled * st.noseDropRate * (1 - this.grip) * dt;
     }
 
     const limit = st.maxHeadingDeg * DEG;
@@ -265,7 +469,8 @@ export class Player {
     const gravity = -sp.gravity * (climb / Math.sqrt(1 + climb * climb));
 
     // The wave's push: strongest high on the face, close to the pocket.
-    const push = this.wave.power(this.u, this.z);
+    // Stalling spills most of it, which is what lets a barrel catch you up.
+    const push = this.wave.power(this.u, this.z) * (this.stalling ? 1 - tuning.stall.spill : 1);
 
     // Drag grows with speed squared, so every spot has a natural top speed.
     const drag =
@@ -292,20 +497,21 @@ export class Player {
     // down the face. This is why you must keep working to stay up high.
     const { du, dz } = this.slope;
     const sideways = -(du * cos + dz * sin) / Math.sqrt(1 + du * du + dz * dz);
-    const slip = sideways * tuning.steering.slip * dt;
+    const slip = sideways * tuning.steering.slip * (1 - this.grip) * dt;
     this.u += cos * slip;
     this.z += sin * slip;
   }
 
   /** 4. Soft walls. The real danger is counted in `updateDanger` below. */
-  private keepOnWave(dt: number) {
+  private keepOnWave(input: number, dt: number) {
     const b = tuning.bounds;
 
     // TOP: near the crest while climbing, get whipped back down: a free top turn.
+    // Holding climb means you want to go over it, so then we let you.
     const nearLip = 1 - smoothstep(b.lipMin, b.lipZone, this.u);
     const rising = Math.max(0, Math.sin(this.heading));
     this.lipHit = nearLip * rising * clamp(this.speed / tuning.steering.fullTurnSpeed, 0, 1);
-    this.heading -= nearLip * rising * b.lipTurnRate * dt;
+    if (input <= 0) this.heading -= nearLip * rising * b.lipTurnRate * dt;
     this.u = Math.max(this.u, b.lipMin);
 
     // BOTTOM: out on the flat the wave rolls in underneath and picks you up again.
@@ -314,7 +520,7 @@ export class Player {
 
     // BEHIND: the whitewater shoves you forwards. A light brush can be escaped.
     this.ahead = this.z - this.wave.pocketZ;
-    this.foam = (1 - smoothstep(-b.foamMax, 0, this.ahead)) * this.wave.breaking * this.wave.amount;
+    this.foam = this.foamAt(this.ahead);
     this.z += this.foam * b.foamPush * dt;
     this.heading = lerp(this.heading, 0, damp(b.foamStraighten * this.foam, dt));
     if (this.speed < b.foamSpeed) {
@@ -332,7 +538,9 @@ export class Player {
     const d = tuning.danger;
 
     // Deeper foam fills the meter faster. Any clean water drains it.
-    this.foamDanger += this.foam > 0 ? (this.foam / d.foamTime) * dt : -dt / d.foamRecover;
+    // Standing in the falling curtain of a barrel counts too, and is much quicker.
+    const rate = this.foam / d.foamTime + (this.clipped ? 1 / tuning.barrel.clipTime : 0);
+    this.foamDanger += (rate > 0 ? rate : -1 / d.foamRecover) * dt;
     this.foamDanger = clamp(this.foamDanger, 0, 1);
 
     const tooFar = Math.max(smoothstep(d.loseStart, d.loseFull, this.ahead), this.onFlat() * d.flatWeight);
@@ -341,6 +549,11 @@ export class Player {
 
     // Being in trouble makes you wobble, and a wobble fades by itself.
     this.wobble = Math.max(this.wobble - dt / d.wobbleTime, this.foamDanger);
+  }
+
+  /** 0..1 depth of whitewater at this distance from the breaking point. */
+  private foamAt(s: number) {
+    return (1 - smoothstep(-tuning.bounds.foamMax, 0, s)) * this.wave.breaking * this.wave.amount;
   }
 
   /** Recalculate where we are relative to the pocket. */
