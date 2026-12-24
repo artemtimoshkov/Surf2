@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp } from '../utils/math';
-import type { Grab, Player } from '../player/player';
+import type { Player } from '../player/player';
 import type { Wave } from '../wave/wave';
 import { palette } from './palette';
 
 const SCALE = 1.3; // toy proportions: bigger than life so you read well from the camera
 const DEG = Math.PI / 180;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const OUT_TO_SEA = new THREE.Vector3(-1, 0, 0.35);
 const FACE = new THREE.Vector3(0, 0, 1); // the way a flat circle faces
 /** Angle left over after removing whole turns. */
 const offTurn = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
@@ -51,8 +52,6 @@ export class Surfer {
   private time = 0;
   private twist = 0; // spin and flip still to be straightened out, radians
   private pitch = 0;
-  private grab: Grab = 0; // last grab, kept while its pose fades out
-  private grabbing = 0; // 0..1 how far into the grab pose
   private strokes = 0; // paddling cycle, radians
 
   // Reused vectors: the board's own axes.
@@ -66,6 +65,7 @@ export class Surfer {
   private tmp = new THREE.Vector3();
   private jointsA = makeJoints();
   private jointsB = makeJoints();
+  private jointsC = makeJoints();
 
   constructor(
     private wave: Wave,
@@ -98,8 +98,6 @@ export class Surfer {
       this.twist = lerp(offTurn(this.twist), 0, damp(9, dt));
       this.pitch = lerp(offTurn(this.pitch), 0, damp(12, dt));
     }
-    if (p.grab && p.airborne) this.grab = p.grab;
-    this.grabbing = lerp(this.grabbing, p.grab && p.airborne ? 1 : 0, damp(14, dt));
 
     this.shadow.visible = p.airborne;
     if (p.airborne) this.dropShadow();
@@ -114,10 +112,13 @@ export class Surfer {
     this.group.position.set(p.u, y + 0.06 + bob, p.z);
     this.aimBoard();
     this.standing(this.jointsA);
-    if (this.grabbing > 0.01) this.reachForGrab(this.jointsA);
     if (p.stand < 0.995) {
       // The pop-up is simply a blend from the lying pose to the standing one.
       this.lying(this.jointsB);
+      if (p.sit > 0.005) {
+        this.sitting(this.jointsC);
+        for (const name of JOINTS) this.jointsB[name].lerp(this.jointsC[name], p.sit);
+      }
       const t = p.stand * p.stand * (3 - 2 * p.stand);
       for (const name of JOINTS) this.jointsA[name].lerpVectors(this.jointsB[name], this.jointsA[name], t);
     }
@@ -194,46 +195,27 @@ export class Surfer {
   private fromDeck = (out: THREE.Vector3, f: number, u: number, r: number) =>
     out.set(0, 0, 0).addScaledVector(this.fwd, f).addScaledVector(this.up, u).addScaledVector(this.right, r);
 
-  /** Bend the standing pose towards the current grab. */
-  private reachForGrab(j: Joints) {
-    const g = this.grabbing;
-    const move = (name: keyof Joints, f: number, u: number, r: number) => j[name].lerp(this.fromDeck(this.tmp, f, u, r), g);
-    if (this.grab === 1) {
-      // Nose grab: fold forward, front hand on the nose, back arm flung up behind.
-      move('chest', 0.35, 0.72, 0.1);
-      move('head', 0.55, 1.02, 0.1);
-      move('frontShoulder', 0.5, 0.7, 0);
-      move('backShoulder', 0.18, 0.8, 0);
-      move('frontHand', 1.02, 0.28, 0);
-      move('backHand', -0.35, 1.25, 0);
-    } else if (this.grab === 2) {
-      // Indy: back hand on the rail between the feet, front arm to the sky.
-      move('chest', 0.02, 0.72, 0.28);
-      move('head', 0.12, 1.08, 0.3);
-      move('frontShoulder', 0.2, 0.76, 0.26);
-      move('backShoulder', -0.16, 0.66, 0.28);
-      move('backHand', -0.05, 0.14, 0.34);
-      move('frontHand', 0.5, 1.35, 0.1);
-    } else {
-      // Superman: hold the board out front and fly behind it.
-      move('hip', -0.75, 0.72, 0);
-      move('chest', -0.22, 0.8, 0);
-      move('head', 0.08, 1.05, 0);
-      move('frontShoulder', -0.12, 0.76, -0.22);
-      move('backShoulder', -0.12, 0.76, 0.22);
-      move('frontHand', 0.25, 0.2, -0.3);
-      move('backHand', 0.25, 0.2, 0.3);
-      move('frontFoot', -1.6, 0.85, -0.2);
-      move('backFoot', -1.6, 0.85, 0.2);
-    }
-  }
-
   /** Lay the shadow flat on the wave directly below. */
   private dropShadow() {
     const p = this.player;
     const { du, dz } = p.slope;
     this.shadow.position.set(p.u, this.wave.surface(p.u, p.z) + 0.12, p.z);
     this.shadow.quaternion.setFromUnitVectors(FACE, this.tmp.set(-du, 1, -dz).normalize());
+  }
+
+  /** Waiting: astride the board, legs in the water, hands on knees. */
+  private sitting(j: Joints) {
+    const put = this.fromDeck;
+    const sway = Math.sin(this.time * 1.7) * 0.03;
+    put(j.hip, -0.3, 0.3, 0);
+    put(j.chest, -0.22 + sway, 0.8, sway);
+    put(j.head, -0.16 + sway, 1.2, sway);
+    put(j.frontShoulder, -0.2, 0.82, -0.23);
+    put(j.backShoulder, -0.2, 0.82, 0.23);
+    put(j.frontHand, 0.12, 0.42, -0.32);
+    put(j.backHand, 0.12, 0.42, 0.32);
+    put(j.frontFoot, 0.12 + sway, -0.35, -0.5);
+    put(j.backFoot, 0.12 - sway, -0.35, 0.5);
   }
 
   /** Flat on the board, arms reaching over in turn like front crawl. */
@@ -310,7 +292,9 @@ export class Surfer {
     this.head.position.copy(j.head);
     const headUp = body.clone();
     if (!this.player.tumbling && !this.player.airborne) headUp.lerp(WORLD_UP, 0.5).normalize();
-    const headFwd = fwd.clone().addScaledVector(headUp, -fwd.dot(headUp)).normalize();
+    // Sitting, they look over their shoulder for the wave.
+    const gaze = fwd.clone().lerp(OUT_TO_SEA, this.player.sit * 0.75);
+    const headFwd = gaze.addScaledVector(headUp, -gaze.dot(headUp)).normalize();
     this.basis.makeBasis(new THREE.Vector3().crossVectors(headUp, headFwd), headUp, headFwd);
     this.head.quaternion.setFromRotationMatrix(this.basis);
   }

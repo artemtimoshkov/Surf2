@@ -4,6 +4,7 @@ import { Input } from './input/input';
 import { Game, type StateName } from './game/game';
 import { Hud } from './hud/hud';
 import { Stage } from './render/scene';
+import { Scenery } from './render/scenery';
 import { Spray } from './render/spray';
 import { Surfer } from './render/surfer';
 import { Trail } from './render/trail';
@@ -18,13 +19,14 @@ const { wave, player } = game;
 
 // --- Presentation: reads the simulation, never changes it.
 const stage = new Stage();
+const scenery = new Scenery();
 const waveMesh = new WaveMesh(wave);
 const whitewater = new Whitewater(wave, player);
 const surfer = new Surfer(wave, player);
 const spray = new Spray(wave, player);
 const trail = new Trail(wave, player);
 const chase = new ChaseCamera(player, wave);
-stage.world.add(waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+stage.world.add(scenery.group, waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const debug = new DebugPanel(game, () => game.restart());
 const hud = new Hud(game);
@@ -49,12 +51,14 @@ stage.renderer.setAnimationLoop((now: number) => {
   // at 30, 60 or 144 frames per second.
   const steps = Math.max(1, Math.ceil(dt / tuning.maxStep));
   let action = input.takeAction();
+  let strokes = input.takeStrokes();
   for (let i = 0; i < steps; i++) {
     // On a left the picture is mirrored, so the steering has to be too: the key
     // for "towards the wave" is always the side of the screen the wave is on.
-    const { up, down, grab } = input;
-    game.update({ steer: input.carve * wave.spec.dir, up, down, grab, action }, dt / steps);
+    const { up, down } = input;
+    game.update({ steer: input.carve * wave.spec.dir, up, down, action, stroke: strokes > 0 }, dt / steps);
     action = false; // one press, one step
+    strokes--;
   }
 
   // Things that happen once, when something changes.
@@ -74,7 +78,9 @@ stage.renderer.setAnimationLoop((now: number) => {
   surfer.update(dt);
   trail.update(dt, riding || game.state === 'popup');
   spray.update(dt, riding);
-  chase.update(dt, game.state === 'paddling' || (game.state === 'rideEnd' && game.endReason === 'missed'));
+  const inTheWater = game.state === 'waiting' || game.state === 'paddling' || (game.state === 'rideEnd' && game.endReason !== 'finished');
+  chase.update(dt, inTheWater);
+  scenery.update(chase.camera.position.x * wave.spec.dir, chase.camera.position.z);
   hud.update();
   debug.update(realDt);
   stage.render(chase.camera, wave.spec.dir);

@@ -8,10 +8,10 @@
 export const tuning = {
   /** Shape and motion of the wave. */
   wave: {
-    height: 6.2, // crest height at the pocket
+    height: 7.6, // crest height at the pocket
     peelSpeed: 10.5, // how fast the breaking point runs down the line. THE difficulty knob
     travelSpeed: 8, // how fast the wave rolls to the beach (seen as water streaming up the face)
-    faceWidth: 10, // crest-to-trough distance at the pocket. Smaller = steeper
+    faceWidth: 11.8, // crest-to-trough distance at the pocket. Smaller = steeper
     faceCurve: 2.1, // 1 = straight ramp, 2+ = steep top and mellow bottom
     backLength: 11, // how gently the back of the wave falls away
 
@@ -19,7 +19,7 @@ export const tuning = {
     shoulderStart: 12, // where the face starts to fade
     shoulderEnd: 85, // where it has fully faded
     shoulderHeight: 0.22, // height left out there (fraction of `height`)
-    shoulderWidth: 17, // the face is wider, so gentler, out there
+    shoulderWidth: 19, // the face is wider, so gentler, out there
 
     // Behind the breaking point: whitewater
     breakLength: 9, // metres for the face to collapse into foam
@@ -29,7 +29,7 @@ export const tuning = {
 
     // The visible throwing lip
     lipStart: 3.5, // starts pitching this far ahead of the break
-    lipThrow: 5.6, // how far out it lands
+    lipThrow: 6.6, // how far out it lands
 
     chopFlat: 0.16, // small ripples on flat water
     chopFace: 0.05, // and on the face
@@ -37,27 +37,58 @@ export const tuning = {
 
   /** The life of one wave: swell -> breaking -> dying. */
   waveLife: {
-    riseTime: 1.1, // seconds for a new swell to stand up
+    riseTime: 2.5, // seconds for a new swell to stand up
     breakTime: 1.3, // seconds from catching it to it breaking at full power
     dieTime: 3.2, // seconds to fade away at the end
     endHeight: 0.4, // the ride is over once it has shrunk to this fraction
   },
 
-  /** Every wave is different. These scale the numbers in `wave` above. */
-  sets: {
-    wavesPerSet: 4, // each set builds from the smallest to the biggest
-    minSize: 0.72,
-    maxSize: 1.3,
-    sizeJitter: 0.07,
+  /** Every wave is a little different. These scale the numbers in `wave` above. */
+  variety: {
+    minSize: 0.85,
+    maxSize: 1.22,
     widthWithSize: 0.55, // 1 = big waves are just scaled up, 0 = big waves are much steeper
     minPace: 0.92, // multiplies peelSpeed
     maxPace: 1.08,
-    minDuration: 22, // seconds before the wave dies out
-    maxDuration: 32,
-    bigSize: 1.1, // at or above this a wave counts as BIG: a botched pop-up wipes you out
-    smallSize: 0.88, // at or below this it is called MELLOW
+    minDuration: 24, // seconds before the wave dies out
+    maxDuration: 34,
+    bigSize: 1.1, // at or above this it is announced as a big one
+    leftChance: 0, // chance of a wave peeling the other way, which also swaps climb and drop. 0 = never
     barrelGapSmall: 11, // seconds between barrels on the smallest waves
     barrelGapBig: 6.5, // and on the biggest
+  },
+
+  /** The wait between waves, sitting on your board. */
+  waiting: {
+    minTime: 7, // seconds before you need to paddle
+    maxTime: 11,
+    firstTime: 6, // shorter for the very first wave
+    retryTime: 5, // and when you just missed one
+    readyTime: 3, // seconds of "get ready" at the end
+  },
+
+  /** Other swells rolling in around yours. Scenery: they lift you but never break on you. */
+  ocean: {
+    // Each is [metres in front of your wave (minus = behind), height, thickness]
+    swells: [[-62, 4.6, 9], [-115, 5.2, 10], [-180, 6, 12], [48, 2.1, 6], [88, 2.9, 6.5]],
+    patchLength: 0.021, // how quickly they rise and fall along their length
+  },
+
+  /**
+   * Building speed: every time you drop down the face and swing back up you gain
+   * some `drive`. Drive makes you faster near the pocket, and above all it is what
+   * turns a hop into a huge air (see `air.driveLift`).
+   */
+  drive: {
+    perTurn: 0.27, // gained by each full down-and-up. 1 = maximum
+    downDeg: 18, // you must have been pointing at least this far down
+    upDeg: 14, // and then this far up
+    minDepth: 0.38, // the turn must be at least this far down the face (0 crest, 1 trough)
+    rhythm: 3.2, // seconds you have to make the next swing before drive starts to fade
+    fade: 0.35, // lost per second once you break the rhythm
+    keptAfterAir: 0.55, // fraction left after a jump
+    dragCut: 0.4, // drag removed at full drive, in the pocket. Fades on the shoulder, or you would outrun the wave
+    climbHelp: 0.3, // climbing costs this much less at full drive
   },
 
   /** Barrel sections: for a few seconds the lip pitches much further ahead. */
@@ -79,39 +110,38 @@ export const tuning = {
     minTime: 0.5, // shorter visits do not count
   },
 
-  /** S to stall, W to pump. */
+  /** S to stall. */
   stall: {
     drag: 1.5, // how hard S brakes
     spill: 0.7, // fraction of the wave's push you give up while stalling
     speed: 6.5, // S will not take you below this
     grip: 0.8, // how much stalling stops you sliding down the face (0..1)
   },
-  pump: {
-    boost: 2.4, // m/s for a well-spaced pump
-    rest: 0.85, // seconds to recharge. Pumping sooner gives much less
-    maxSpeed: 19, // no help above this
-  },
 
   /** Leaving the lip. */
   air: {
-    minUpSpeed: 6.5, // climbing slower than this at the lip does not launch
+    minUpSpeed: 4.5, // climbing slower than this at the lip does not launch
     jumpZone: 4, // Space jumps within this distance of the crest
     jumpBuffer: 0.25, // seconds an early press of Space is remembered
-    baseLift: 3.8, // upward speed of the smallest launch
-    speedLift: 0.55, // plus this fraction of your climbing speed
-    jumpLift: 2.2, // plus this for using Space
-    maxLift: 14,
+    // Upward launch speed = baseLift + (climbing speed squared) x (speedLift + driveLift x drive).
+    // So arriving cold is a hop, and arriving after a few good swings is enormous.
+    baseLift: 1.8,
+    speedLift: 0.018,
+    driveLift: 0.075,
+    jumpLift: 1.2, // plus this for using Space
+    maxLift: 15,
     gravity: 11.5, // lower = floatier
-    landAt: 0.5, // you are guided back to here on the face (0 crest, 1 trough)
+    landSmall: 0.14, // a tiny hop brings you back to here on the face (0 crest, 1 trough)
+    landBig: 0.55, // and the biggest jump to here
     keepUp: 0.84, // least speed down the line, as a fraction of the pocket's. Below 1, airs cost you ground
-    spinRate: 6.6, // rad/s
-    flipRate: 5.6,
+    spinRate: 6, // rad/s
+    flipRate: 5.2,
     rotateResponse: 9, // how quickly rotation starts and stops
-    alignAssist: 2.4, // hands off, you straighten up this fast, rad/s
-    cleanDeg: 40, // landing this straight is clean
-    sketchyDeg: 78, // up to here you survive, wobbling. Beyond = wipeout
+    alignAssist: 1.9, // hands off, you straighten up this fast, rad/s
+    cleanDeg: 35, // landing this straight is clean
+    sketchyDeg: 70, // up to here you survive, wobbling. Beyond = wipeout
     foamCrash: 0.3, // landing in whitewater deeper than this = wipeout
-    cleanSpeed: 17, // you leave a clean landing at least this fast
+    cleanSpeed: 14, // you leave a clean landing at least this fast
     sketchySpeed: 10,
     sketchyWobble: 0.8,
     landHeadingDeg: -24,
@@ -128,7 +158,6 @@ export const tuning = {
     airPerSecond: 100,
     spin360: 300,
     flip: 450,
-    grabPerSecond: 220,
     cleanLanding: 100,
     sketchyFactor: 0.5, // fraction of a trick's points kept on a sketchy landing
     repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
@@ -137,31 +166,31 @@ export const tuning = {
 
   /** Paddling in. */
   paddle: {
-    startDistance: 14.5, // metres in front of the crest when the wave shows up
+    startDistance: 17, // metres in front of the crest when it is time to paddle
     startAhead: 10, // metres down the line from where it will break
     minAhead: 5, // how close to the peak you may paddle
     maxAhead: 20, // and how far from it
-    maxSpeed: 4.6,
-    accel: 4.5, // while holding W
-    drag: 1.2, // slowing when you stop
+    stroke: 0.88, // speed gained by each tap of W
+    maxSpeed: 5.2,
+    drag: 1.35, // how quickly you slow down between strokes
     startHeadingDeg: -62, // -90 = straight at the beach, 0 = down the line
     minHeadingDeg: -90,
     maxHeadingDeg: -15,
     turnRate: 1.6,
-    catchPull: 3.1, // how hard the face pulls you along. Higher = easier to catch
+    catchPull: 3, // how hard the face pulls you along. Higher = easier to catch
   },
 
-  /** The pop-up. Timing is a fraction of `duration`: 0 = just caught it, 1 = too late. */
+  /**
+   * The pop-up. Hit the green or the wave rolls on without you. Timing is a
+   * fraction of `duration`: 0 = just caught it, 1 = too late.
+   */
   popup: {
-    duration: 1.15, // seconds
-    sweetStart: 0.46,
-    sweetEnd: 0.66,
-    okMargin: 0.17, // still fine this far either side of the sweet zone
+    duration: 1.25, // seconds for the marker to cross the bar
+    sweetStart: 0.5, // the green zone. 0.15 wide = about a fifth of a second
+    sweetEnd: 0.65,
     dropTo: 0.5, // how far down the face you slide meanwhile (0 crest, 1 trough)
     dropRate: 1.6,
-    perfectSpeed: 21,
-    okSpeed: 14.5,
-    badSpeed: 8.5,
+    speed: 18, // you stand up going this fast
     headingDeg: -28, // pointing down the face as you stand
     standRate: 9, // animation speed
   },
@@ -177,7 +206,7 @@ export const tuning = {
     loseRecover: 1.2, // seconds back on the power to recover fully
     warnAt: 0.3, // warn the player once a meter passes this
     wobbleSteer: 0.45, // steering lost while wobbling
-    wobbleTime: 1.2, // seconds a bad pop-up wobbles for
+    wobbleTime: 1.2, // seconds a full wobble takes to settle
   },
 
   wipeout: {
@@ -195,7 +224,7 @@ export const tuning = {
 
   rideEnd: {
     duration: 1.8, // seconds before the next wave comes by itself
-    missedDuration: 0.8, // quicker if you never caught it
+    missedDuration: 2.2, // if you never stood up: long enough to watch it roll away
     coastDrag: 1.4,
   },
   /** Seconds before Space can skip a wipeout or ride summary. */
@@ -213,7 +242,7 @@ export const tuning = {
   /** What makes the board go. */
   speed: {
     min: 4,
-    max: 27,
+    max: 30,
     gravity: 14, // strength of the height <-> speed trade
     pocketPower: 25, // wave push in the sweet spot (acceleration)
     shoulderPower: 4, // wave push out on the shoulder
@@ -327,7 +356,7 @@ export const tuning = {
     crouchCarve: 0.5, // crouch from turning
     strokeRate: 8, // paddling arm speed
     tuck: 0.6, // crouch in the air and in the barrel
-    absorbRate: 4, // how fast the knees recover after a landing or a pump
+    absorbRate: 4, // how fast the knees recover after a landing or a driving turn
   },
 
   /** Physics is cut into steps no longer than this, so feel is the same at any FPS. */

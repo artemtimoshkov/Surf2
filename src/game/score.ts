@@ -75,10 +75,8 @@ export class Score {
   }
 }
 
-export const GRAB_NAMES = ['', 'NOSE GRAB', 'INDY', 'SUPERMAN'] as const;
-
-/** "720 SPIN + BACKFLIP + INDY", and what it is worth before the landing is judged. */
-export function describeTrick(spin: number, flip: number, grabTimes: readonly number[], airTime: number) {
+/** "720 SPIN + BACKFLIP", and what it is worth before the landing is judged. */
+export function describeTrick(spin: number, flip: number, airTime: number) {
   const s = tuning.score;
   const turns = Math.round(Math.abs(spin) / (Math.PI * 2));
   const flips = Math.round(Math.abs(flip) / (Math.PI * 2));
@@ -93,10 +91,5 @@ export function describeTrick(spin: number, flip: number, grabTimes: readonly nu
     parts.push(count + (flip > 0 ? 'FRONTFLIP' : 'BACKFLIP'));
     points += flips * s.flip;
   }
-  grabTimes.forEach((time, i) => {
-    if (time < 0.15) return; // a tap is not a grab
-    parts.push(GRAB_NAMES[i]);
-    points += time * s.grabPerSecond;
-  });
   return { name: parts.join(' + ') || 'AIR', points, isTrick: parts.length > 0 };
 }

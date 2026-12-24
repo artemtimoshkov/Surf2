@@ -31,7 +31,6 @@
   overflow: hidden;
 }
 #hud [data-part='timing'] i { position: absolute; top: 0; bottom: 0; }
-#hud [data-part='ok'] { background: #ffd21f; }
 #hud [data-part='sweet'] { background: #37e07b; }
 #hud [data-part='marker'] {
   position: absolute; top: 0; bottom: 0; width: 8px; margin-left: -4px;
@@ -111,3 +110,14 @@
   transition: opacity 0.35s;
   background: radial-gradient(ellipse at 50% 48%, transparent 38%, rgba(2, 50, 70, 0.72) 100%);
 }
+#hud [data-part='meter'] {
+  bottom: calc(15% + clamp(46px, 7.5vmin, 66px));
+  width: min(260px, 50vw);
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 14px;
+  background: rgba(6, 60, 84, 0.55);
+  overflow: hidden;
+}
+#hud [data-part='fill'] { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #37e07b, #ffd21f 60%, #ff5a36); }
+#hud [data-part='meter'] span { position: relative; font-size: 11px; line-height: 12px; vertical-align: top; letter-spacing: 1px; }

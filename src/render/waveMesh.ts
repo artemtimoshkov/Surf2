@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tuning } from '../tuning';
 import { clamp, hash, smoothstep } from '../utils/math';
 import { makeSlice, type Wave } from '../wave/wave';
 import { palette } from './palette';
@@ -9,11 +10,32 @@ const ROWS_BEHIND = 40;
 const ROWS_AHEAD = 90;
 
 /** Grid lines across the wave: fine on the face, coarse on the flat. */
-const COLUMNS = [
+const BASE_COLUMNS = [
   -900, -300, -120, -60, -38, -28, -21, -16, -12, -9, -6.5, -4.5, -3, -1.8, -0.9, -0.3,
   0, 0.35, 0.75, 1.2, 1.7, 2.25, 2.85, 3.5, 4.2, 4.95, 5.75, 6.6, 7.5, 8.45, 9.45, 10.5, 11.6, 12.8, 14.1, 15.5, 17,
   19, 21.5, 24.5, 28, 33, 40, 50, 65, 90, 140, 260, 900,
 ];
+
+/** The far swells never move across the grid, so give each one just the lines it needs. */
+const SWELL_LINES = [-2.4, -1.5, -0.95, -0.45, 0, 0.45, 0.95, 1.5, 2.4];
+const COLUMNS = (() => {
+  const extra = tuning.ocean.swells.flatMap(([at, , thickness]) => SWELL_LINES.map((l) => at + l * thickness));
+  const near = (u: number) => extra.some((e) => Math.abs(e - u) < 2);
+  return [...BASE_COLUMNS.filter((u) => !near(u)), ...extra].sort((a, b) => a - b);
+})();
+
+/**
+ * Swells sit still on the grid, so which one passes through a column, and how
+ * high up its side we are (0..1), can be worked out once instead of every frame.
+ */
+const COLUMN_SWELLS = COLUMNS.map((u) =>
+  tuning.ocean.swells
+    .map(([at, height, thickness], swell) => ({ swell, height, rise: Math.exp(-(((u - at) / thickness) ** 2)) }))
+    .filter(({ rise }) => rise > 0.0005),
+);
+/** Beyond these our own wave is too flat to see, so only the swells need drawing. */
+const WAVE_FROM = -45;
+const WAVE_TO = 45;
 
 /** Cells the foam-fleck noise repeats after. Lets the scroll wrap without a jump. */
 const NOISE_PERIOD = 256;
@@ -32,6 +54,7 @@ export class WaveMesh {
   private position: THREE.BufferAttribute;
   private color: THREE.BufferAttribute;
   private slice = makeSlice();
+  private patches = tuning.ocean.swells.map(() => 0); // how tall each swell is in the current row
   private tint = new THREE.Color();
   private flow = { value: new THREE.Vector2() };
 
@@ -81,9 +104,17 @@ export class WaveMesh {
       const glow = wave.pocketness(s) * (1 - sl.foam) * wave.breaking * wave.amount;
 
       const rowId = Math.round(z / ROW);
+      this.patches.forEach((_, n) => (this.patches[n] = wave.swellPatch(tuning.ocean.swells[n][0], z)));
       for (let c = 0; c < COLUMNS.length; c++) {
         const u = COLUMNS[c];
-        const h = wave.heightInSlice(u, sl);
+        let swell = 0;
+        let crest = 0; // 0..1, 1 = the very top of the tallest part of a swell
+        for (const s of COLUMN_SWELLS[c]) {
+          const share = this.patches[s.swell] * s.rise;
+          swell += s.height * share;
+          if (s.rise > 0.78) crest = share * 1.15;
+        }
+        const h = (u > WAVE_FROM && u < WAVE_TO ? wave.heightInSlice(u, sl) : 0) + swell;
         // Ripples fade out where the grid gets too coarse to show them.
         const near = 1 - smoothstep(35, 60, Math.abs(u));
         pos[i] = u;
@@ -91,14 +122,16 @@ export class WaveMesh {
         pos[i + 2] = row;
 
         // Colour: deep in the trough, bright at the crest, minty in the pocket, white when broken.
-        const high = clamp(h / wave.height0, 0, 1);
+        const high = clamp((h + swell) / wave.height0, 0, 1); // counted twice, so small swells catch the light too
         const t = this.tint.lerpColors(palette.waterDeep, palette.waterFace, smoothstep(0, 0.35, high));
         t.lerp(palette.waterCrest, smoothstep(0.35, 1, high) * 0.8);
         if (u > 0) t.lerp(palette.pocketGlow, glow * smoothstep(0.05, 0.6, high) * 0.45);
         const white = sl.foam * smoothstep(0.02, 0.2, high);
         // A line of foam feathering along the crest near the pocket.
         const feather = Math.abs(u) < 0.5 ? glow * 0.9 : 0;
-        t.lerp(palette.foam, Math.max(white * 0.85, feather));
+        // The other swells get broken white caps where they stand tallest.
+        const cap = swell > 1 ? smoothstep(0.72, 0.92, crest) * (hash(rowId * 7.7 + c) > 0.35 ? 0.85 : 0.2) : 0;
+        t.lerp(palette.foam, Math.max(white * 0.85, feather, cap));
         // Patchy brightness, fixed to the water, for the chunky low-poly look.
         t.multiplyScalar(0.92 + 0.14 * hash(rowId * 61 + c));
         col[i] = t.r;

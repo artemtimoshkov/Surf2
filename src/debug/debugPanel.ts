@@ -7,11 +7,12 @@ type Range = [min: number, max: number, step: number];
 
 /** The sliders worth having. Anything not listed can still be edited in tuning.ts. */
 const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tuning)[G], Range>> } = {
-  paddle: { maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1], startDistance: [8, 40, 0.5] },
-  popup: { duration: [0.4, 3, 0.05], okMargin: [0, 0.4, 0.01], perfectSpeed: [5, 27, 0.5], badSpeed: [4, 20, 0.5] },
+  paddle: { stroke: [0.2, 3, 0.01], drag: [0, 4, 0.05], maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1] },
+  popup: { duration: [0.4, 3, 0.05], sweetStart: [0, 1, 0.01], sweetEnd: [0, 1, 0.01], speed: [5, 27, 0.5] },
+  waiting: { minTime: [0, 30, 0.5], maxTime: [0, 40, 0.5], retryTime: [0, 20, 0.5] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
   air: {
-    minUpSpeed: [0, 15, 0.1], baseLift: [0, 12, 0.1], speedLift: [0, 1.5, 0.01], jumpLift: [0, 8, 0.1],
+    minUpSpeed: [0, 15, 0.1], baseLift: [0, 12, 0.1], speedLift: [0, 0.15, 0.001], driveLift: [0, 0.2, 0.001], jumpLift: [0, 8, 0.1],
     gravity: [3, 30, 0.1], spinRate: [1, 14, 0.1], flipRate: [1, 14, 0.1], alignAssist: [0, 10, 0.1],
     cleanDeg: [5, 90, 1], sketchyDeg: [10, 170, 1], keepUp: [0.3, 1.3, 0.01],
   },
@@ -20,8 +21,8 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
     throwScale: [0.8, 2, 0.01], clipTime: [0.05, 2, 0.01],
   },
   stall: { drag: [0, 6, 0.1], spill: [0, 1, 0.01], grip: [0, 1, 0.01] },
-  pump: { boost: [0, 8, 0.1], rest: [0.1, 2, 0.05] },
-  sets: { minSize: [0.3, 1.5, 0.01], maxSize: [0.5, 2, 0.01], bigSize: [0.5, 2.5, 0.01] },
+  drive: { perTurn: [0, 1, 0.01], rhythm: [0.5, 8, 0.1], fade: [0, 2, 0.01], keptAfterAir: [0, 1, 0.01], dragCut: [0, 0.9, 0.01] },
+  variety: { minSize: [0.3, 1.5, 0.01], maxSize: [0.5, 2, 0.01], leftChance: [0, 1, 0.05] },
   wipeout: { duration: [0.4, 3, 0.1], launchUp: [0, 20, 0.5], launchOut: [-5, 15, 0.5], spin: [0, 25, 0.5] },
   wave: {
     height: [2, 12, 0.1], peelSpeed: [4, 22, 0.1], travelSpeed: [0, 20, 0.1], faceWidth: [6, 16, 0.1],
@@ -106,7 +107,7 @@ export class DebugPanel {
         `barrel  ${this.game.wave.barrelPhase} ${p.inBarrel ? 'INSIDE' : ''}`,
         `wave    size ${size.toFixed(2)} pace ${pace.toFixed(2)}`,
         `fps     ${Math.round(this.frames / this.elapsed)}`,
-        `speed   ${p.speed.toFixed(1)} m/s`,
+        `speed   ${p.speed.toFixed(1)} m/s  drive ${Math.round(p.drive * 100)}%`,
         `ahead   ${p.ahead.toFixed(1)} m  ${zone}`,
         `power   ${Math.round(p.pocket * 100)}%`,
         `danger  foam ${Math.round(p.foamDanger * 100)}% lose ${Math.round(p.loseDanger * 100)}%`,

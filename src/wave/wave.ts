@@ -1,6 +1,6 @@
 import { tuning } from '../tuning';
 import { clamp, lerp, smoothstep } from '../utils/math';
-import type { WaveSpec } from './sets';
+import type { WaveSpec } from './nextWave';
 
 /**
  * THE WAVE
@@ -67,7 +67,7 @@ export class Wave {
   travelled = 0;
   pocketZ = 0;
 
-  spec: WaveSpec = { size: 1, pace: 1, dir: 1, barrelGap: 9, duration: 30, set: 1, indexInSet: 1 };
+  spec: WaveSpec = { size: 1, pace: 1, dir: 1, barrelGap: 9, duration: 30 };
   phase: WavePhase = 'swell';
   /** 0..1 how much of its full height the wave has right now. */
   amount = 0;
@@ -86,7 +86,7 @@ export class Wave {
 
   // This wave's own numbers: the tuning values scaled by its spec.
   get height0() { return tuning.wave.height * this.spec.size; }
-  private get widthScale() { return Math.pow(this.spec.size, tuning.sets.widthWithSize); }
+  private get widthScale() { return Math.pow(this.spec.size, tuning.variety.widthWithSize); }
   get faceWidth() { return tuning.wave.faceWidth * this.widthScale; }
   get lipThrow() { return tuning.wave.lipThrow * this.widthScale * lerp(1, tuning.barrel.throwScale, this.tube); }
   /** How fast the pocket is moving right now. */
@@ -291,9 +291,29 @@ export class Wave {
     );
   }
 
+  /**
+   * The other swells of the ocean. Same speed as our wave, so in this frame they
+   * stand still too. Not part of `height`, so they never affect the ride.
+   */
+  swell(u: number, z: number): number {
+    let total = 0;
+    for (const [at, height, thickness] of tuning.ocean.swells) {
+      const d = (u - at) / thickness;
+      if (d > 3 || d < -3) continue; // too far away to matter
+      total += height * this.swellPatch(at, z) * Math.exp(-d * d);
+    }
+    return total;
+  }
+
+  /** 0.25..1: swells are taller in some places along their length than others. */
+  swellPatch(at: number, z: number): number {
+    const k = tuning.ocean.patchLength;
+    return 0.62 + 0.38 * Math.sin(z * k + at) * Math.cos(z * k * 0.37 + at * 2);
+  }
+
   /** What you see: height plus ripples. Used to place anything that floats. */
   surface(u: number, z: number): number {
     const sl = this.slice(z - this.pocketZ, this.a);
-    return this.heightInSlice(u, sl) + this.chop(u, z, sl);
+    return this.heightInSlice(u, sl) + this.swell(u, z) + this.chop(u, z, sl);
   }
 }

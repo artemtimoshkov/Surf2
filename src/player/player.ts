@@ -22,7 +22,6 @@ const DEG = Math.PI / 180;
 /** What `ride` reports back: something that ends or interrupts riding. */
 export type RideEvent = 'launch' | 'kickout' | null;
 export type Landing = 'clean' | 'sketchy' | 'crash';
-export type Grab = 0 | 1 | 2 | 3;
 
 const TURN = Math.PI * 2;
 /** How far an angle is from the nearest full turn, signed. */
@@ -65,6 +64,8 @@ export class Player {
 
   /** 0..1 paddling effort, for the arms. */
   effort = 0;
+  /** 1 = sitting up, waiting for a wave. */
+  sit = 0;
   /** 0 = lying on the board, 1 = standing. */
   stand = 0;
   /** 0..1 losing balance: arms windmill, steering goes vague. */
@@ -87,24 +88,27 @@ export class Player {
   airTime = 0;
   spin = 0; // + = same way as steering up the face
   flip = 0; // + = front flip
-  grab: Grab = 0;
   private vy = 0;
   private vu = 0;
   private vz = 0;
   private spinRate = 0;
   private flipRate = 0;
 
-  // --- Barrel and tricks of the trade
+  // --- Building speed
+  /** 0..1 speed built up by swinging down and up the face. */
+  drive = 0;
+  private wentDown = false; // have we dropped since the last swing up?
+  private sinceSwing = 0; // seconds since drive was last gained
+
+  // --- Barrel and stalling
   inBarrel = false;
   /** 0 = at the mouth of the barrel, 1 = as deep as it goes. */
   barrelDepth = 0;
   /** Touching the falling curtain. */
   clipped = false;
   stalling = false;
-  /** 0..1 knees bent from a landing or pump. Looks only. */
+  /** 0..1 knees bent from a landing or a driving turn. Looks only. */
   absorb = 0;
-  private sincePump = 10;
-  private upWasHeld = false;
   private jumpWanted = 0; // seconds left of a remembered Space press
   private kickOut = 0; // seconds spent holding on at the lip
 
@@ -114,10 +118,13 @@ export class Player {
 
   constructor(private wave: Wave) {}
 
-  /** Lie down in flat water, ready for a new wave. */
-  startPaddling() {
+  /** Sit on the board in flat water, `seconds` ahead of the next wave. */
+  startWaiting(seconds: number) {
     const pd = tuning.paddle;
-    this.u = pd.startDistance;
+    this.u = pd.startDistance + seconds * tuning.wave.travelSpeed;
+    this.sit = 1;
+    this.drive = 0;
+    this.wentDown = false;
     this.heading = pd.startHeadingDeg * DEG;
     this.speed = 0;
     this.surge = 0;
@@ -129,23 +136,41 @@ export class Player {
     this.updatePlace();
   }
 
+  /** WAITING. Sit still while the ocean, and the wave, roll towards us. True once it is time to paddle. */
+  wait(dt: number): boolean {
+    this.u -= tuning.wave.travelSpeed * dt;
+    // Tilt with whatever swell is passing underneath.
+    const e = 0.5;
+    this.slope.du = (this.wave.surface(this.u + e, this.z) - this.wave.surface(this.u - e, this.z)) / (2 * e);
+    this.slope.dz = 0;
+    this.updatePlace();
+    return this.u <= tuning.paddle.startDistance;
+  }
+
   /**
    * PADDLING. The wave comes from behind, faster than anyone can paddle. As it
    * lifts you, its slope pulls you along: that is `surge`. Paddling plus surge
    * has to match the wave's own speed before the crest slips underneath.
    *
+   * Holding W does nothing: every fresh tap is one stroke, and the board slows
+   * down between strokes. So it is all about tapping fast.
+   *
    * Returns 'caught', 'missed', or null while still trying.
    */
-  paddle(input: number, holding: boolean, dt: number): 'caught' | 'missed' | null {
+  paddle(input: number, stroke: boolean, dt: number): 'caught' | 'missed' | null {
     const pd = tuning.paddle;
     const waveSpeed = tuning.wave.travelSpeed;
 
+    this.sit = lerp(this.sit, 0, damp(5, dt));
     this.steer = lerp(this.steer, input, damp(tuning.steering.attack, dt));
     this.heading = clamp(this.heading + this.steer * pd.turnRate * dt, pd.minHeadingDeg * DEG, pd.maxHeadingDeg * DEG);
 
-    this.effort = lerp(this.effort, holding ? 1 : 0, damp(6, dt));
-    this.speed += holding ? pd.accel * dt : -pd.drag * this.speed * dt;
-    this.speed = clamp(this.speed, 0, pd.maxSpeed);
+    this.speed *= 1 - damp(pd.drag, dt);
+    if (stroke) {
+      this.speed = Math.min(pd.maxSpeed, this.speed + pd.stroke);
+      this.splashes.push({ u: this.u, z: this.z, size: 0.12 });
+    }
+    this.effort = lerp(this.effort, this.speed / pd.maxSpeed, damp(6, dt));
 
     this.wave.gradient(this.u, this.z, this.slope);
     const downhill = Math.max(0, -this.slope.du); // > 0 on the front of the wave
@@ -175,20 +200,21 @@ export class Player {
     this.updatePlace();
   }
 
-  /** On your feet. `speed` and `wobble` depend on how well you timed it. */
-  startRiding(speed: number, wobble: number) {
-    this.speed = speed;
-    this.wobble = wobble;
+  /** On your feet. */
+  startRiding() {
+    this.speed = tuning.popup.speed;
+    this.sinceSwing = 0;
   }
 
   /**
    * RIDING. `input` is -1 to drop down the face, +1 to climb it, 0 for neither.
-   * `up` pumps, `down` stalls, `jump` is Space.
+   * `down` stalls, `jump` is Space.
    */
-  ride(input: number, up: boolean, down: boolean, jump: boolean, dt: number): RideEvent {
+  ride(input: number, down: boolean, jump: boolean, dt: number): RideEvent {
     this.turn(input, dt);
     this.accelerate(dt);
-    this.pumpAndStall(up, down, dt);
+    this.buildDrive(dt);
+    this.stall(down, dt);
     this.move(dt);
     this.keepOnWave(input, dt);
     this.updateBarrel();
@@ -198,19 +224,26 @@ export class Player {
     return this.checkLip(input, jump, dt);
   }
 
-  /** W gives a little kick, best in rhythm. S digs the tail in to slow down. */
-  private pumpAndStall(up: boolean, down: boolean, dt: number) {
-    const { pump, stall } = tuning;
-    this.sincePump += dt;
-    if (up && !this.upWasHeld) {
-      // Squared, so mashing twice as fast gives a quarter of the boost each time.
-      const charge = Math.pow(clamp(this.sincePump / pump.rest, 0, 1), 2);
-      if (this.speed < pump.maxSpeed) this.speed += pump.boost * charge;
-      this.absorb = Math.max(this.absorb, charge * 0.8);
-      this.sincePump = 0;
+  /**
+   * PUMPING, as surfers call it: drop down the face, swing back up, repeat. Each
+   * full swing adds drive. Break the rhythm and it leaks away.
+   */
+  private buildDrive(dt: number) {
+    const d = tuning.drive;
+    this.sinceSwing += dt;
+    if (this.heading < -d.downDeg * DEG) this.wentDown = true;
+    if (this.wentDown && this.heading > d.upDeg * DEG && this.u > this.wave.faceWidth * d.minDepth) {
+      this.wentDown = false;
+      this.sinceSwing = 0;
+      this.drive = Math.min(1, this.drive + d.perTurn);
+      this.absorb = Math.max(this.absorb, 0.7);
     }
-    this.upWasHeld = up;
+    if (this.sinceSwing > d.rhythm) this.drive = Math.max(0, this.drive - d.fade * dt);
+  }
 
+  /** S digs the tail in to slow down. */
+  private stall(down: boolean, dt: number) {
+    const { stall } = tuning;
     this.stalling = down;
     if (down && this.speed > stall.speed) this.speed = lerp(this.speed, stall.speed, damp(stall.drag, dt));
   }
@@ -267,10 +300,11 @@ export class Player {
   private launch(jumped: boolean) {
     const a = tuning.air;
     const climbing = Math.max(0, this.speed * Math.sin(this.heading));
-    this.vy = Math.min(a.maxLift, a.baseLift + climbing * a.speedLift + (jumped ? a.jumpLift : 0));
+    this.vy = Math.min(a.maxLift, a.baseLift + climbing * climbing * (a.speedLift + a.driveLift * this.drive) + (jumped ? a.jumpLift : 0));
     this.y = this.wave.height(this.u, this.z);
 
-    const target = this.wave.faceWidth * a.landAt;
+    const big = clamp((this.vy - a.baseLift) / (a.maxLift - a.baseLift), 0, 1);
+    const target = Math.max(this.u, this.wave.faceWidth * lerp(a.landSmall, a.landBig, big));
     const drop = Math.max(0, this.y - this.wave.height(target, this.z));
     // Solve  y + vy*t - g*t*t/2 = landing height  for t.
     const flight = (this.vy + Math.sqrt(this.vy * this.vy + 2 * a.gravity * drop)) / a.gravity;
@@ -279,13 +313,12 @@ export class Player {
 
     this.airborne = true;
     this.airTime = this.spin = this.flip = this.spinRate = this.flipRate = 0;
-    this.grab = 0;
     this.carve = this.lipHit = this.jumpWanted = this.kickOut = 0;
     this.splashes.push({ u: this.u, z: this.z, size: 0.45 });
   }
 
   /** AIR. Returns how the landing went on the step we touch down, else null. */
-  fly(spinInput: number, flipInput: number, grab: Grab, dt: number): Landing | null {
+  fly(spinInput: number, flipInput: number, dt: number): Landing | null {
     const a = tuning.air;
     this.airTime += dt;
     this.vy -= a.gravity * dt;
@@ -301,7 +334,6 @@ export class Player {
     if (spinInput === 0) this.spin -= clamp(offTurn(this.spin), -a.alignAssist * dt, a.alignAssist * dt);
     if (flipInput === 0) this.flip -= clamp(offTurn(this.flip), -a.alignAssist * dt, a.alignAssist * dt);
 
-    this.grab = grab;
     this.steer = lerp(this.steer, 0, damp(tuning.steering.release, dt));
     this.heading = lerp(this.heading, a.landHeadingDeg * DEG, damp(2, dt));
     this.wave.gradient(this.u, this.z, this.slope);
@@ -317,8 +349,7 @@ export class Player {
     const a = tuning.air;
     const off = Math.max(Math.abs(offTurn(this.spin)), Math.abs(offTurn(this.flip))) / DEG;
     if (off > a.sketchyDeg || this.foam > a.foamCrash) return 'crash';
-    // Still holding a grab means no hands for balance.
-    return off > a.cleanDeg || this.grab ? 'sketchy' : 'clean';
+    return off > a.cleanDeg ? 'sketchy' : 'clean';
   }
 
   private touchDown(): Landing {
@@ -326,6 +357,9 @@ export class Player {
     const result = this.judge();
     this.airborne = false;
     this.absorb = 1;
+    this.wentDown = false;
+    this.sinceSwing = 0; // time in the air does not count against you
+    this.drive *= tuning.drive.keptAfterAir;
     this.splashes.push({ u: this.u, z: this.z, size: result === 'clean' ? 0.6 : 0.8 });
     this.heading = a.landHeadingDeg * DEG;
     if (result === 'clean') this.speed = Math.max(this.speed, a.cleanSpeed);
@@ -466,7 +500,8 @@ export class Player {
 
     // Gravity along our path. Uphill (climb > 0) costs speed, downhill gives it back.
     const climb = this.climb();
-    const gravity = -sp.gravity * (climb / Math.sqrt(1 + climb * climb));
+    const help = climb > 0 ? 1 - tuning.drive.climbHelp * this.drive : 1;
+    const gravity = -sp.gravity * help * (climb / Math.sqrt(1 + climb * climb));
 
     // The wave's push: strongest high on the face, close to the pocket.
     // Stalling spills most of it, which is what lets a barrel catch you up.
@@ -474,7 +509,7 @@ export class Player {
 
     // Drag grows with speed squared, so every spot has a natural top speed.
     const drag =
-      sp.drag * this.speed * this.speed +
+      sp.drag * (1 - tuning.drive.dragCut * this.drive * this.pocket) * this.speed * this.speed +
       sp.carveDrag * this.carve * this.speed +
       sp.flatDrag * this.onFlat() * this.speed;
 

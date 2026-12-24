@@ -1,5 +1,3 @@
-import type { Grab } from '../player/player';
-
 /** True while the user is typing a number into the tuning panel. */
 export const isTyping = (e: Event) => e.target instanceof HTMLInputElement;
 
@@ -7,6 +5,7 @@ export const isTyping = (e: Event) => e.target instanceof HTMLInputElement;
 export class Input {
   private held = new Set<string>();
   private spaceQueued = false;
+  private strokes = 0; // taps of W not yet used
 
   constructor() {
     // `capture` lets us see keys before the tuning panel, which would otherwise
@@ -20,6 +19,7 @@ export class Input {
           e.preventDefault(); // no scrolling, no re-clicking a focused panel button
           if (!e.repeat) this.spaceQueued = true;
         }
+        if (!e.repeat && (e.code === 'KeyW' || e.code === 'ArrowUp')) this.strokes++;
         this.held.add(e.code);
       },
       { capture: true },
@@ -44,19 +44,18 @@ export class Input {
     return this.held.has('KeyS') || this.held.has('ArrowDown');
   }
 
-  /** Which grab key is held, or 0. */
-  get grab(): Grab {
-    if (this.held.has('Digit1') || this.held.has('Numpad1')) return 1;
-    if (this.held.has('Digit2') || this.held.has('Numpad2')) return 2;
-    if (this.held.has('Digit3') || this.held.has('Numpad3')) return 3;
-    return 0;
-  }
-
   /** True once per press of Space. Reading it clears it. */
   takeAction(): boolean {
     const pressed = this.spaceQueued;
     this.spaceQueued = false;
     return pressed;
+  }
+
+  /** How many times W went down since last asked. Counting presses means none get lost between frames. */
+  takeStrokes(): number {
+    const taps = this.strokes;
+    this.strokes = 0;
+    return taps;
   }
 
   /** -1 = carve left, +1 = carve right, 0 = neither or both. */
