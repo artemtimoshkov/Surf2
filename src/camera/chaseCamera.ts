@@ -40,6 +40,15 @@ export class ChaseCamera {
     this.snap = true;
   }
 
+  private view = 0;
+  get viewName() {
+    return tuning.camera.views[this.view].name;
+  }
+  /** C: near or far. */
+  nextView() {
+    this.view = (this.view + 1) % tuning.camera.views.length;
+  }
+
   resize(aspect: number) {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
@@ -76,11 +85,12 @@ export class ChaseCamera {
     // 2. Ideal spot: behind, above, and a little to the beach side.
     const dirX = -Math.sin(this.yaw); // the way the camera faces, flattened
     const dirZ = Math.cos(this.yaw);
-    const openBack = c.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance + this.air * c.airDistance;
+    const view = c.views[this.view];
+    const openBack = c.distance * view.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance + this.air * c.airDistance;
     const back = lerp(openBack, c.barrelDistance, tube);
     let x = this.focusU - dirX * back + lerp(c.side, c.barrelSide, tube) * (1 - over);
     const z = p.z - dirZ * back;
-    let y = this.focusY + lerp(c.height + this.wide * c.paddleHeight, c.barrelHeight, tube);
+    let y = this.focusY + lerp(c.height * view.height + this.wide * c.paddleHeight, c.barrelHeight, tube);
 
     // 3. Stay in front of the falling lip, never behind that curtain of water...
     // unless we are in the barrel, where behind the curtain is the whole point.
@@ -131,7 +141,10 @@ export class ChaseCamera {
       this.camera.quaternion.z *= -1;
     }
 
-    const fov = c.fov + this.kick * c.fovSpeedKick;
+    // `fov` is top to bottom. On a phone held upright that leaves the sides very
+    // narrow, so open up until we see at least `minWideFov` across.
+    const tall = (2 * Math.atan(Math.tan((c.minWideFov * DEG) / 2) / this.camera.aspect)) / DEG;
+    const fov = Math.min(c.maxFov, Math.max(c.fov, tall) + this.kick * c.fovSpeedKick);
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

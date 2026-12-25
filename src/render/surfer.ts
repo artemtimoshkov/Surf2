@@ -52,6 +52,8 @@ export class Surfer {
   private time = 0;
   private twist = 0; // spin and flip still to be straightened out, radians
   private pitch = 0;
+  private squash = 0; // + = squashed flat, - = stretched tall
+  private squashRate = 0;
   private strokes = 0; // paddling cycle, radians
 
   // Reused vectors: the board's own axes.
@@ -98,6 +100,13 @@ export class Surfer {
       this.twist = lerp(offTurn(this.twist), 0, damp(9, dt));
       this.pitch = lerp(offTurn(this.pitch), 0, damp(12, dt));
     }
+
+    // Squash and stretch: a spring that `absorb` keeps pushing down.
+    const step = Math.min(dt, 1 / 30); // a long frame would make the spring explode
+    this.squashRate += ((p.absorb - this.squash) * ps.squashSpring - this.squashRate * ps.squashDamping) * step;
+    this.squash += this.squashRate * step;
+    const flat = p.tumbling ? 0 : clamp(this.squash, -1, 1) * ps.squash;
+    this.group.scale.set(SCALE * (1 + flat * 0.5), SCALE * (1 - flat), SCALE * (1 + flat * 0.5));
 
     this.shadow.visible = p.airborne;
     if (p.airborne) this.dropShadow();

@@ -148,6 +148,50 @@ export const tuning = {
     kickOutTime: 0.15, // hold climb + S this long at the lip to leave over the back
   },
 
+  /** One run of the game. */
+  session: {
+    seconds: 180,
+    clockWhileWaiting: false, // does the clock run while you sit waiting for a wave?
+    lastSeconds: 10, // the clock turns red and ticks
+    overPause: 0.7, // seconds before Space works on the end screen
+  },
+
+  /** Things to dodge, bonk and jump through. Radii in metres. */
+  toys: {
+    firstAfter: 30, // metres of wave before the first one appears
+    gapMin: 42, // metres of wave between one group and the next
+    gapMax: 66,
+    spawnAhead: 95, // how far ahead of the pocket they appear
+    swallowedAt: -1, // the whitewater eats them this far ahead of the break
+    turtlesFrom: 2, // first wave of a run with turtles
+    surfersFrom: 3, // and with other surfers
+    // How often each one comes up, relative to the others
+    weights: { balls: 3, slalom: 2.5, ring: 3, turtle: 2, surfer: 1.8 },
+    laneMin: 0.22, // lanes on the face: 0 = crest, 1 = trough
+    laneMax: 0.8,
+    slalomHigh: 0.25,
+    slalomLow: 0.72,
+    buoyGap: 17,
+    ballGap: 6,
+    hitRadius: { buoy: 1.1, ball: 1.9, turtle: 1.4, surfer: 1.5 },
+    nearRadius: { buoy: 3.4, ball: 0, turtle: 3.4, surfer: 3.6 }, // passing this close is a near miss
+    ringRadius: 2.3,
+    ringForgive: 0.9, // you may be this far outside it and still count
+    ringHeight: 2.4, // above the crest
+    ringOut: 2.2, // in front of the crest
+    surferPace: 0.55, // fraction of the wave's speed they manage
+    surferWander: 0.14, // how far they drift up and down, in lanes
+    turtleWander: 0.08,
+    warnDistance: 34, // shout about a hazard from here
+    warnWidth: 5,
+    buoySlow: 0.72, // clipping a buoy leaves you this much of your speed
+    buoyWobble: 0.7,
+    kickUp: 11, // how things fly when hit
+    kickOut: 6,
+    gravity: 15,
+    flyTime: 2.5, // seconds before a hit toy disappears
+  },
+
   /** Points. All of them go into the ride's pot, multiplied when you bank it. */
   score: {
     perSecond: 10,
@@ -162,6 +206,11 @@ export const tuning = {
     sketchyFactor: 0.5, // fraction of a trick's points kept on a sketchy landing
     repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
     maxMultiplier: 10,
+    buoy: 60, // first buoy, then double, then triple
+    slalom: 300,
+    ball: 80,
+    ring: 400,
+    nearMiss: 200,
   },
 
   /** Paddling in. */
@@ -297,6 +346,10 @@ export const tuning = {
     followRate: 5.5, // position smoothing. Lower = lazier
     yawRate: 3.2, // turn smoothing
     fov: 62,
+    minWideFov: 58, // tall, narrow screens zoom out until they see at least this wide
+    maxFov: 96,
+    /** C switches between these. They multiply distance and height. */
+    views: [{ name: 'near', distance: 1, height: 1 }, { name: 'far', distance: 1.75, height: 2 }],
     fovSpeedKick: 17, // extra degrees at max speed
     fovRate: 3,
     speedPullback: 2.2, // drops back this far at max speed
@@ -321,6 +374,26 @@ export const tuning = {
     rollRate: 4.5,
     clearance: 1.1, // never closer to the water than this
     lipClearance: 1.6, // stay this far in front of the falling lip
+  },
+
+  /** Touch controls. */
+  touch: {
+    swipeDistance: 42, // pixels upwards that count as a swipe
+    swipeTime: 0.4, // and it must happen within this many seconds
+    newButtonDelay: 0.25, // a button that just appeared ignores you this long, so paddling taps cannot press it
+  },
+
+  /** Volumes, 0 to 1. */
+  audio: {
+    master: 0.8,
+    ocean: 0.34,
+    roar: 0.4,
+    hiss: 0.22,
+    whoosh: 0.5,
+    effects: 0.6,
+    menuVolume: 0.35, // the wave behind the menus
+    openHz: 18000, // everything passes this filter...
+    muffledHz: 480, // ...which closes to here inside a barrel
   },
 
   /** Spray and trail. */
@@ -355,6 +428,9 @@ export const tuning = {
     crouchSpeed: 0.45, // crouch from speed
     crouchCarve: 0.5, // crouch from turning
     strokeRate: 8, // paddling arm speed
+    squash: 0.2, // squash and stretch on pop-ups and landings
+    squashSpring: 190, // how fast it springs back
+    squashDamping: 11, // how soon it settles
     tuck: 0.6, // crouch in the air and in the barrel
     absorbRate: 4, // how fast the knees recover after a landing or a driving turn
   },

@@ -30,8 +30,12 @@ export class Score {
   isNewBest = false;
   popups: Popup[] = [];
 
+  /** Records for the end screen. */
+  longestBarrel = 0; // seconds
+  biggestAir = 0; // metres
+
   reset() {
-    this.total = this.best = 0;
+    this.total = this.best = this.longestBarrel = this.biggestAir = 0;
     this.startRide();
   }
 

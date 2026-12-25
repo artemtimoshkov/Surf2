@@ -86,6 +86,9 @@ export class Player {
   airborne = false;
   y = 0; // height, only meaningful in the air
   airTime = 0;
+  /** Highest point of this air above where it left the lip, m. */
+  airHeight = 0;
+  private launchY = 0;
   spin = 0; // + = same way as steering up the face
   flip = 0; // + = front flip
   private vy = 0;
@@ -203,6 +206,7 @@ export class Player {
   /** On your feet. */
   startRiding() {
     this.speed = tuning.popup.speed;
+    this.absorb = 1; // spring up out of a crouch
     this.sinceSwing = 0;
   }
 
@@ -312,6 +316,8 @@ export class Player {
     this.vz = Math.max(Math.cos(this.heading) * this.speed, tuning.wave.peelSpeed * this.wave.spec.pace * a.keepUp);
 
     this.airborne = true;
+    this.launchY = this.y;
+    this.airHeight = 0;
     this.airTime = this.spin = this.flip = this.spinRate = this.flipRate = 0;
     this.carve = this.lipHit = this.jumpWanted = this.kickOut = 0;
     this.splashes.push({ u: this.u, z: this.z, size: 0.45 });
@@ -323,6 +329,7 @@ export class Player {
     this.airTime += dt;
     this.vy -= a.gravity * dt;
     this.y += this.vy * dt;
+    this.airHeight = Math.max(this.airHeight, this.y - this.launchY);
     this.u += this.vu * dt;
     this.z += this.vz * dt;
 
@@ -381,6 +388,24 @@ export class Player {
     if (this.inBarrel) {
       this.barrelDepth = clamp(1 - this.ahead / b.fullReach, 0, 1);
     }
+  }
+
+  /** Clipped something solid: lose speed and balance, but stay on. */
+  bump(speedKept: number, wobble: number) {
+    this.speed *= speedKept;
+    this.wobble = Math.max(this.wobble, wobble);
+  }
+
+  /** Skip straight to surfing. Used behind the menus. */
+  startMidRide(ahead: number) {
+    this.startWaiting(0);
+    this.sit = 0;
+    this.stand = 1;
+    this.u = this.wave.faceWidth * tuning.popup.dropTo;
+    this.z = this.wave.pocketZ + ahead;
+    this.heading = 0;
+    this.startRiding();
+    this.updatePlace();
   }
 
   /** WIPEOUT begins: body and board fly off separately. */

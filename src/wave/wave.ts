@@ -107,6 +107,14 @@ export class Wave {
     this.setBarrel('none');
   }
 
+  /** Skip the build-up: a wave already in full swing. Used behind the menus. */
+  beginMidRide(spec: WaveSpec) {
+    this.begin(spec, 0);
+    this.amount = 1;
+    this.startBreaking();
+    this.breaking = 1;
+  }
+
   startBreaking() {
     this.phase = 'breaking';
     this.age = 0;

@@ -9,6 +9,9 @@ type Range = [min: number, max: number, step: number];
 const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tuning)[G], Range>> } = {
   paddle: { stroke: [0.2, 3, 0.01], drag: [0, 4, 0.05], maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1] },
   popup: { duration: [0.4, 3, 0.05], sweetStart: [0, 1, 0.01], sweetEnd: [0, 1, 0.01], speed: [5, 27, 0.5] },
+  session: { seconds: [10, 600, 5] },
+  toys: { gapMin: [10, 200, 1], gapMax: [10, 300, 1], ringHeight: [0, 8, 0.1], ringForgive: [0, 3, 0.1], surferPace: [0, 1, 0.01] },
+  audio: { master: [0, 1, 0.01], ocean: [0, 1, 0.01], roar: [0, 1, 0.01], hiss: [0, 1, 0.01], effects: [0, 1, 0.01] },
   waiting: { minTime: [0, 30, 0.5], maxTime: [0, 40, 0.5], retryTime: [0, 20, 0.5] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
   air: {
@@ -75,7 +78,7 @@ export class DebugPanel {
       copy: () => void navigator.clipboard.writeText(JSON.stringify(tuning, null, 2)),
       defaults: () => void this.gui.reset(),
     };
-    this.gui.add(actions, 'restart').name('Restart from wave 1');
+    this.gui.add(actions, 'restart').name('Restart the run');
     this.gui.add(actions, 'copy').name('Copy values');
     this.gui.add(actions, 'defaults').name('Back to defaults');
 

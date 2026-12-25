@@ -1,0 +1,38 @@
+#touch { position: fixed; inset: 0; display: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-family: var(--font); font-weight: 800; }
+#touch button {
+  position: absolute;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  width: clamp(84px, 22vmin, 118px);
+  height: clamp(84px, 22vmin, 118px);
+  border: 4px solid #fff;
+  border-radius: 50%;
+  font: inherit;
+  font-size: clamp(15px, 4vmin, 20px);
+  line-height: 1.05;
+  color: #083b4d;
+  background: rgba(255, 210, 31, 0.92);
+  visibility: hidden;
+}
+#touch .down { left: calc(18px + env(safe-area-inset-left)); background: rgba(164, 255, 217, 0.92); }
+#touch .action { right: calc(18px + env(safe-area-inset-right)); }
+#touch .dim { opacity: 0.4; }
+#touch button:active { transform: scale(0.93); }
+#touch .steer {
+  position: absolute;
+  bottom: calc(40px + clamp(84px, 22vmin, 118px) + env(safe-area-inset-bottom));
+  width: clamp(84px, 22vmin, 118px);
+  text-align: center;
+  color: #fff;
+  font-size: 15px;
+  opacity: 0.85;
+  text-shadow: 0 2px 6px rgba(4, 50, 72, 0.9);
+  visibility: hidden;
+}
+#touch .left { left: calc(18px + env(safe-area-inset-left)); }
+#touch .right { right: calc(18px + env(safe-area-inset-right)); }
+#touch .left::before { content: '◀ '; }
+#touch .right::after { content: ' ▶'; }
+/* Thumbs replace key hints, and need the bottom corners. */
+.touching #hud [data-part='keys'] { display: none; }
+.touching #hud [data-part='status'] { bottom: calc(22px + env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * clamp(84px, 22vmin, 118px) - 56px); white-space: normal; line-height: 1.1; }
+.touching #hud [data-part='meter'] { bottom: calc(100px + env(safe-area-inset-bottom)); width: min(220px, calc(100vw - 2 * clamp(84px, 22vmin, 118px) - 60px)); }
