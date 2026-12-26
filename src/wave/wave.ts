@@ -214,6 +214,11 @@ export class Wave {
     }
   }
 
+  /** `s` for somebody at any spot along the coast: metres ahead of the breaking point nearest to them. */
+  fold(s: number): number {
+    return this.wrap(s);
+  }
+
   /** The shape repeats at every spot, so fold `s` back to the nearest one. */
   private wrap(s: number): number {
     const gap = tuning.coast.spotGap;

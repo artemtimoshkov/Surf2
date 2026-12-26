@@ -90,6 +90,9 @@ export class Hud {
       case 'paddling':
         title = 'Paddle!';
         sub = touch ? 'Hold the screen' : 'Hold W';
+        if (game.shove === 'shoved') [title, sub] = ['You shoved them out!', touch ? 'Keep holding' : 'Keep holding W'];
+        else if (game.shove === 'shovedYou') title = 'They shoved you!';
+        else if (game.crowd.rival) [title, sub] = ['They want your wave!', touch ? 'Hold, and drag towards them to shove' : 'Hold W, and steer into them to shove'];
         keys = hint('paddle', 'W') + hint('aim', 'A', 'D');
         break;
       case 'popup':
@@ -164,6 +167,7 @@ export class Hud {
     if (game.isWaiting) {
       const next = game.nextWave;
       if (!next || next.seconds > tuning.paddle.readyTime) return ['', 'Waiting for a wave...'];
+      if (game.crowd.rival) return ['They want your wave!', touch ? 'Hold the screen to paddle' : 'Hold W to paddle'];
       return [next.big ? 'Big one coming!' : 'Here comes your wave', touch ? 'Hold the screen to paddle' : 'Hold W to paddle'];
     }
     if (game.inLineup) return ['', touch ? 'Let go and wait here for a wave' : 'Stop and wait here for a wave'];
@@ -187,12 +191,14 @@ export class Hud {
     const { player, wave } = this.game;
     const { warnAt } = tuning.danger;
     if (player.foamDanger > warnAt) return ['Whitewater! Go straight!', 'bad'];
+    if (this.game.crowd.inTheWay) return ['Surfer ahead!', 'bad'];
     if (player.inBarrel) {
       if (wave.barrelPhase === 'closing') return [this.isTouch() ? 'Closing! Let go!' : 'Closing! Let go of S!', 'bad'];
       return ['In the barrel!', 'good'];
     }
     if (player.canEnterBarrel) return ['', '']; // the big title says it all
     if (player.kickingOut) return ['Kicking out, bank it!', 'good'];
+    if (this.game.crowd.sharing(wave)) return ["They're on your wave! Knock them off", 'warn'];
     if (wave.phase === 'dying') return ['Ride it to the beach!', 'good'];
     if (player.loseDanger > warnAt) return ['Losing the wave! Get back to the foam', 'warn'];
     if (player.pocket > 0.75 && player.foam === 0) return ['In the pocket', 'good'];

@@ -63,9 +63,10 @@ export const tuning = {
     lineupTo: 4,
     lineupWide: 42, // metres each way along the coast
     lineupMiddle: -30,
-    crowdX: -40, // the other surfers float from here...
-    crowdDeep: 14, // ...to this much further out
-    crowdWide: 34, // and this far each way along the coast
+    crowdX: -38, // the other surfers float from here...
+    crowdDeep: 15, // ...to this much further out
+    crowdFrom: -14, // and from here to there along the coast, measured from the middle of the spot
+    crowdTo: 38,
     demoAt: 40, // where the wave behind the title screen breaks
   },
 
@@ -100,6 +101,59 @@ export const tuning = {
     warnTime: 2.6, // "wave coming" this long before it hits...
     diveNow: 0.9, // ...and "dive!" from here
     firstWave: 20, // when you start, the nearest wave is this far out from you, so the next one is a while off
+  },
+
+  /** The other surfers. */
+  crowd: {
+    perSpot: 8,
+    swimSpeed: 5,
+    walkSpeed: 4,
+    diveTime: 1.5, // seconds under a wall of whitewater
+    // Who gets which wave
+    decideAt: -88, // decided when the wave is here, some 6 seconds before it arrives
+    takes: 0.95, // chance that somebody takes a wave you are not waiting for
+    joins: 0.4, // chance that a second one joins them
+    rivals: 0.4, // chance that somebody wants yours
+    rivalFrom: 34, // only from this close by, m
+    rivalGap: 6, // they paddle in this far down the line from you...
+    rivalClose: 1.3, // ...and come closer at this speed, m/s
+    shoveLean: 0.25, // steer at least this hard towards them to win the shove
+    shovedSpeed: 0.55, // speed you have left when they shove you
+    lookFrom: 6, // they pull back from here if you are already up
+    standAt: 3.2, // metres in front of the crest where they pop up
+    // Paddling out right across your line while you ride
+    crossGapMin: 10, // seconds of riding between one and the next
+    crossGapMax: 28,
+    crossTime: 8, // they set off this many seconds before you get there
+    crossSpeed: 2.5, // tired arms. Slower also keeps them more in front of you than beside you
+    crossSeen: 5.5, // the camera glances at them from this many seconds before
+    crossMiss: 4, // metres they are off your line at most
+    crossAhead: 11, // your line: this far ahead of the breaking point
+    crossNearShore: 70, // nobody any more this close to the beach
+    // Riding
+    ahead: 9, // metres ahead of the breaking point
+    aheadSecond: 8, // the second rider stays this much further ahead
+    aheadShared: 15, // the same when you are on the wave as well
+    shareMax: 9, // seconds they stay on your wave
+    rideMin: 7,
+    rideMax: 22,
+    toBeach: 0.3, // chance they ride it all the way
+    falls: 0.25, // chance of simply falling off
+    airs: 0.45, // chance of a jump each time they are near the lip
+    badLandings: 0.18,
+    swingRate: 1.9, // rad/s, up and down the face
+    low: 0.62, // lowest line (0 crest, 1 trough)
+    high: 0.13,
+    // Bumping into each other, metres between you
+    room: 1.7, // floating
+    crashReach: 1.15, // straight into somebody in the water: you both go down
+    brushReach: 2.1, // a near miss makes you wobble
+    bumpReach: 2, // on the same wave: you knock them off
+    shoveReach: 2.2, // paddling for the same wave: you shove them out of it
+    jumpOver: 1.5, // higher than this and you sail over them
+    slowed: 0.8, // speed left after a bump
+    warnTime: 2.2, // "surfer ahead" this many seconds before
+    warnReach: 3,
   },
 
   /** On your own two feet, board under your arm. */
@@ -363,6 +417,8 @@ export const tuning = {
     height: 2.7, // above the surfer
     side: 4.2, // towards the beach, so we look onto the face
     faceBiasDeg: 11, // view turned towards the wave, to keep the lip and pocket in shot
+    glanceDeg: -30, // extra turn towards the beach when somebody is paddling out across your line
+    glanceRate: 1.8,
     lookAhead: 8, // aim point down the line
     lookHeight: 0.7,
     yawFollow: 0.3, // how much the view turns with the board (0..1)

@@ -2,6 +2,7 @@ import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
 import { makeSlice } from '../wave/wave';
+import { drift, makeFloater, type Rider, toss } from './rider';
 import { bump } from '../wave/beach';
 import { depthAt, groundAt } from '../wave/ground';
 
@@ -32,19 +33,10 @@ const TURN = Math.PI * 2;
 /** How far an angle is from the nearest full turn, signed. */
 const offTurn = (angle: number) => angle - Math.round(angle / TURN) * TURN;
 
-/** Something loose in the air or water during a wipeout. */
-export interface Floater {
-  u: number; y: number; z: number;
-  vu: number; vy: number; vz: number;
-  spin: number; // how far it has rotated
-  spinRate: number;
-}
-const makeFloater = (): Floater => ({ u: 0, y: 0, z: 0, vu: 0, vy: 0, vz: 0, spin: 0, spinRate: 0 });
-
 /** Where and how big a splash should be. Collected here, drawn by spray.ts. */
 export interface Splash { u: number; z: number; size: number }
 
-export class Player {
+export class Player implements Rider {
   // --- Where we are and where we are going
   u = 0; // distance in front of the crest of `sea.wave`
   z = 0; // distance down the line
@@ -594,6 +586,14 @@ export class Player {
     this.barrelDepth = this.inBarrel ? clamp(1 - this.ahead / b.fullReach, 0, 1) : 0;
   }
 
+  /** Ran into somebody and stayed on: arms windmill, speed drops. */
+  bump(speedLeft = tuning.crowd.slowed) {
+    this.wobble = Math.max(this.wobble, 0.8);
+    this.speed *= speedLeft;
+    this.absorb = 1;
+    this.splashes.push({ u: this.u, z: this.z, size: 0.35 });
+  }
+
   /** Skip straight to surfing. Used behind the menus. */
   startMidRide(ahead: number) {
     this.place(this.wave.x + this.wave.faceWidth * tuning.popup.dropTo, this.wave.pocketZ + ahead, 0);
@@ -604,19 +604,8 @@ export class Player {
 
   /** WIPEOUT begins: body and board fly off separately. */
   startTumble() {
-    const w = tuning.wipeout;
     const y = Math.max(this.airborne ? this.y : 0, this.wave.height(this.u, this.z));
-    const alongZ = Math.cos(this.heading) * this.speed * w.keepSpeed;
-    Object.assign(this.body, {
-      u: this.u, y: y + 0.6, z: this.z,
-      vu: w.launchOut, vy: w.launchUp, vz: alongZ,
-      spin: 0, spinRate: w.spin,
-    });
-    Object.assign(this.board, {
-      u: this.u, y: y + 0.2, z: this.z,
-      vu: w.launchOut + w.boardSide, vy: w.boardUp, vz: alongZ + w.boardSide,
-      spin: 0, spinRate: -w.spin * 1.6,
-    });
+    toss(this.body, this.board, this.u, y, this.z, Math.cos(this.heading) * this.speed * tuning.wipeout.keepSpeed);
     this.tumbling = true;
     this.airborne = this.inBarrel = this.tubing = this.stalling = false;
     this.hitWater = false;
@@ -628,8 +617,8 @@ export class Player {
   /** WIPEOUT. Two objects on simple arcs that bounce once and then float. */
   tumble(dt: number) {
     const before = this.body.vy;
-    this.drift(this.body, dt);
-    this.drift(this.board, dt);
+    drift(this.body, this.wave, dt);
+    drift(this.board, this.wave, dt);
     if (!this.hitWater && before < 0 && this.body.vy >= 0) {
       this.hitWater = true;
       this.splashes.push({ u: this.body.u, z: this.body.z, size: 1 });
@@ -638,27 +627,6 @@ export class Player {
     this.z = this.body.z;
     this.speed *= 1 - damp(tuning.wipeout.waterDrag, dt);
     this.updatePlace();
-  }
-
-  private drift(f: Floater, dt: number) {
-    const w = tuning.wipeout;
-    f.vy -= w.gravity * dt;
-    f.u += f.vu * dt;
-    f.y += f.vy * dt;
-    f.z += f.vz * dt;
-    f.spin += f.spinRate * dt;
-    const water = this.wave.height(f.u, f.z);
-    const ground = groundAt(f.u + this.wave.x, f.z);
-    if (f.y > Math.max(water, ground)) return;
-    f.y = Math.max(water, ground);
-    f.vy = Math.abs(f.vy) * w.bounce;
-    // Contact with water kills the slide and the spin a little each step.
-    const slow = 1 - damp(w.waterDrag * 4, dt);
-    // In water it is carried along with the wave. In the shallows it runs aground and stays there.
-    const aground = ground > water - 0.5 ? -tuning.wave.travelSpeed : 0;
-    f.vu = lerp(aground, f.vu, slow);
-    f.vz *= slow;
-    f.spinRate *= slow;
   }
 
   /** 1. Steering: rotate the heading. */

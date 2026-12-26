@@ -2,7 +2,7 @@
 
 Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: Milestone 8, the beach.** One endless coast with no clock and no loading between waves. Walk into the sea and swim out, dive under the whitewater, wait with the other surfers and catch a wave. Ride it all the way in, pick up your board and wander along the beach. Your best wave ever is kept in this browser.
+**Status: Milestone 9, surfers who surf.** One endless coast with no clock and no loading between waves. Walk into the sea and swim out, dive under the whitewater, wait with the other surfers and catch a wave. They catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -29,6 +29,8 @@ npm run build    # type-check and build the static site into dist/
 
 **Getting out there:** the white pill points to the nearest surf spot. Dive just before a wall of whitewater reaches you, or it washes you back. Among the other surfers, let go of the keys and sit: the next wave is yours.
 
+**Other surfers:** now and then somebody paddles for your wave. Steer into them and you shove them out of it. If you don't, they shove you and ride along, until you knock them off. While you ride, look out for people paddling out: brush past and you wobble, hit them and you both go down. You can also jump right over them.
+
 **Barrels:** about once a minute the lip throws right over and makes a tunnel. Hold S to go in, deeper the longer you hold. Let go to shoot out of the front before it shuts.
 
 **Speed:** drop down the face, swing back up, repeat. Each full swing makes you faster, and the faster you climb, the higher you jump.
@@ -49,11 +51,14 @@ npm run build    # type-check and build the static site into dist/
 | `src/wave/ground.ts` | Height of the sea floor and the beach |
 | `src/wave/beach.ts` | Where the palms, umbrellas and towers stand, and bumping into them |
 | `src/wave/nextWave.ts` | Rolls the dice for each new wave |
+| `src/game/crowd.ts` | The other surfers: who gets which wave, and what happens when you meet |
+| `src/game/buddy.ts` | What one of them does: wait, paddle, ride, fall, swim, walk |
+| `src/player/rider.ts` | What you and they have in common, so all share one body |
 | `src/player/player.ts` | How the surfer moves in each state |
 | `src/camera/chaseCamera.ts` | Chase camera |
 | `src/input/` | Keyboard, touch and looking around with the mouse |
 | `src/render/` | Water, lip, spray, trail, surfer, sky, mountains and beach |
-| `src/render/lineup.ts` | The other surfers |
+| `src/render/crowdView.ts` | Draws all the other surfers in one go |
 | `src/render/shoreline.ts` | The white line where the sea meets the sand |
 | `src/render/seaFloor.ts` | Sand, reef and rocks under the water |
 | `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |

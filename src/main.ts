@@ -10,7 +10,7 @@ import { Look } from './input/look';
 import { Touch } from './input/touch';
 import { Stage } from './render/scene';
 import { Quality } from './render/quality';
-import { Lineup } from './render/lineup';
+import { CrowdView } from './render/crowdView';
 import { Scenery } from './render/scenery';
 import { SeaFloor } from './render/seaFloor';
 import { Shoreline } from './render/shoreline';
@@ -35,10 +35,10 @@ const whitewater = new Whitewater(sea, player);
 const surfer = new Surfer(sea, player);
 const spray = new Spray(sea, player);
 const trail = new Trail(sea, player);
-const lineup = new Lineup(sea);
+const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);
 const chase = new ChaseCamera(player, sea);
-stage.world.add(scenery.group, seaFloor.group, lineup.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+stage.world.add(scenery.group, seaFloor.group, others.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const audio = new GameAudio(game);
 const hud = new Hud(game, () => touch.active);
@@ -150,7 +150,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     waveMesh.update(player.z, chase.lookZ);
     whitewater.update(dt, chase.tube);
     surfer.update(dt);
-    lineup.update(player.z, time);
+    others.update(dt, player.z);
     shoreline.update(player.z);
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
     spray.update(dt, riding);
@@ -159,7 +159,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     else if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
     const drag = mouse.take();
     if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
-    chase.update(dt, shot);
+    chase.update(dt, shot, game.crowd.comingUp);
     seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
     stage.setUnderwater(chase.submerged);
     scenery.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through

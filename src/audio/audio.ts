@@ -127,6 +127,7 @@ export class GameAudio {
         return this.boing(120, 0.6, 0.5, 0.9);
       case 'dive': this.tone('sine', 320, 90, 0.5, 0.5, 0.08, 14); return this.burst(0.45, 1500, 250, 0.7);
       case 'surface': this.tone('sine', 110, 330, 0.3, 0.35, 0, 12); return this.burst(0.3, 500, 2000, 0.4, 0.15);
+      case 'bump': this.boing(170, 0.35, 0.5); this.tone('triangle', 330, 150, 0.22, 0.45, 0.03); return this.burst(0.25, 1400, 400, 0.5);
       case 'step': return this.burst(0.07, 900, 300, 0.16);
       case 'wetStep': return this.burst(0.16, 1300, 500, 0.28);
       case 'ashore': this.tone('sine', 150, 330, 0.16, 0.3); return this.burst(0.3, 1800, 600, 0.35);

@@ -37,6 +37,7 @@ export class ChaseCamera {
   private shake = 0; // seconds of shaking left
   private air = 0; // 1 = airborne
   private show = 0; // 1 = turned to look at a barrel from outside
+  private glance = 0; // 1 = keeping an eye on somebody paddling out
   /** 0 = outside, 1 = under the lip with the surfer. */
   tube = 0;
 
@@ -108,7 +109,8 @@ export class ChaseCamera {
     return Math.max(this.sea.surface(u, z), groundAt(u + this.wave.x, z));
   }
 
-  update(dt: number, shot: Shot) {
+  /** `glance`: look a little more towards the beach, somebody is coming from there. */
+  update(dt: number, shot: Shot, glance = false) {
     const c = tuning.camera;
     const p = this.player;
     const ease = (rate: number) => (this.snap ? 1 : damp(rate, dt));
@@ -124,11 +126,12 @@ export class ChaseCamera {
     const barrelUp = barrelPhase === 'forming' || (barrelPhase === 'open' && barrelClock < c.showTime);
     this.show = lerp(this.show, barrelUp && !p.tubing && !p.airborne ? 1 : 0, ease(c.showRate));
     const show = this.show * (1 - tube);
+    this.glance = lerp(this.glance, glance && !p.tubing ? 1 : 0, ease(c.glanceRate));
     const close = Math.max(this.wide, tube, free); // follow the surfer exactly
     this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, close)), lerp(ease(c.followRate), 1, free * free));
     this.focusY = lerp(this.focusY, surferY * lerp(c.heightFollow, 1, Math.max(tube, free)), ease(c.followRate));
     this.wide = lerp(this.wide, shot === 'wide' ? 1 : 0, ease(c.paddleRate));
-    const bias = (c.faceBiasDeg * (1 - tube) + c.paddleBiasDeg * this.wide + c.showBiasDeg * show) * DEG;
+    const bias = (c.faceBiasDeg * (1 - tube) + c.paddleBiasDeg * this.wide + c.showBiasDeg * show + c.glanceDeg * this.glance) * DEG;
     const wantYaw = shot === 'free' ? p.heading : p.heading * c.yawFollow * (1 - this.wide) + bias;
     // Turn the short way round.
     const turn = Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw));

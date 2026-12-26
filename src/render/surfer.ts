@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
-import type { Player } from '../player/player';
+import type { Rider } from '../player/rider';
 import type { Sea } from '../wave/sea';
 import { palette } from './palette';
 
@@ -19,8 +19,12 @@ const JOINTS = [
 type Joints = Record<(typeof JOINTS)[number], THREE.Vector3>;
 const makeJoints = () => Object.fromEntries(JOINTS.map((name) => [name, new THREE.Vector3()])) as Joints;
 
+/** What somebody is wearing. */
+export interface Look { suit: THREE.Color; shorts: THREE.Color; skin: THREE.Color; hair: THREE.Color; board: THREE.Color; stripe: THREE.Color }
+const YOU: Look = { suit: palette.suit, shorts: palette.shorts, skin: palette.skin, hair: palette.hair, board: palette.board, stripe: palette.boardStripe };
+
 /**
- * The surfer. There are no animation files: each frame we work out where every
+ * A surfer: you, or anybody else (see crowd.ts). There are no animation files: each frame we work out where every
  * joint should be from the physics, then stretch chunky limbs between them.
  * A pose is just a list of joint positions, so blending between two is easy.
  *
@@ -34,17 +38,11 @@ export class Surfer {
     new THREE.MeshBasicMaterial({ color: '#04384a', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
   );
   private board: THREE.Group;
-  private limbs = {
-    frontThigh: limb(0.12, palette.shorts), frontShin: limb(0.095, palette.skin),
-    backThigh: limb(0.12, palette.shorts), backShin: limb(0.095, palette.skin),
-    torso: limb(0.21, palette.suit), neck: limb(0.1, palette.skin),
-    frontUpper: limb(0.085, palette.suit), frontFore: limb(0.075, palette.skin),
-    backUpper: limb(0.085, palette.suit), backFore: limb(0.075, palette.skin),
-  };
+  private limbs: Record<'frontThigh' | 'frontShin' | 'backThigh' | 'backShin' | 'torso' | 'neck' | 'frontUpper' | 'frontFore' | 'backUpper' | 'backFore', THREE.Mesh>;
   private head: THREE.Group;
-  private hips = blob(0.2, palette.shorts);
-  private hands = [blob(0.115, palette.skin), blob(0.115, palette.skin)];
-  private feet = [blob(0.13, palette.skin), blob(0.13, palette.skin)];
+  private hips: THREE.Mesh;
+  private hands: THREE.Mesh[];
+  private feet: THREE.Mesh[];
 
   private lean = 0;
   private crouch = 0;
@@ -75,10 +73,22 @@ export class Surfer {
 
   constructor(
     private sea: Sea,
-    private player: Player,
+    private player: Rider,
+    look: Look = YOU,
   ) {
-    this.board = makeBoard();
-    this.head = makeHead();
+    const { suit, shorts, skin } = look;
+    this.limbs = {
+      frontThigh: limb(0.12, shorts), frontShin: limb(0.095, skin),
+      backThigh: limb(0.12, shorts), backShin: limb(0.095, skin),
+      torso: limb(0.21, suit), neck: limb(0.1, skin),
+      frontUpper: limb(0.085, suit), frontFore: limb(0.075, skin),
+      backUpper: limb(0.085, suit), backFore: limb(0.075, skin),
+    };
+    this.hips = blob(0.2, shorts);
+    this.hands = [blob(0.115, skin), blob(0.115, skin)];
+    this.feet = [blob(0.13, skin), blob(0.13, skin)];
+    this.board = makeBoard(look);
+    this.head = makeHead(look);
     this.group.add(this.board, this.head, this.hips, ...this.hands, ...this.feet, ...Object.values(this.limbs));
     this.group.scale.setScalar(SCALE);
     this.shadow.renderOrder = 2; // on top of the water
@@ -300,7 +310,7 @@ export class Surfer {
   private poseTumbling() {
     const { body: b, board: brd } = this.player;
     const { fwd, up, right, left, body } = this;
-    this.group.position.set(b.u, b.y + 0.25, b.z);
+    this.group.position.set(this.player.u, b.y + 0.25, b.z);
     this.tumbleTurn.set(b.spin, b.spin * 0.35, b.spin * 0.6);
     fwd.set(0, 0, 1).applyEuler(this.tumbleTurn);
     up.set(0, 1, 0).applyEuler(this.tumbleTurn);
@@ -377,15 +387,23 @@ export class Surfer {
 
 // ---------------------------------------------------------------- building blocks
 
+/** Everybody has the same bones, so each shape is built once. The crowd relies on this to draw them all in one go. */
+const shapes = new Map<string, THREE.BufferGeometry>();
+function shared(name: string, build: () => THREE.BufferGeometry) {
+  let geometry = shapes.get(name);
+  if (!geometry) shapes.set(name, (geometry = build()));
+  return geometry;
+}
+
 const mat = (color: THREE.Color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
 function blob(radius: number, color: THREE.Color) {
-  return new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 1), mat(color));
+  return new THREE.Mesh(shared(`blob ${radius}`, () => new THREE.IcosahedronGeometry(radius, 1)), mat(color));
 }
 
 /** A one-metre rod pointing up Y. `stretch` scales it to fit between two joints. */
 function limb(radius: number, color: THREE.Color) {
-  return new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.88, 1, 7), mat(color));
+  return new THREE.Mesh(shared(`limb ${radius}`, () => new THREE.CylinderGeometry(radius, radius * 0.88, 1, 7)), mat(color));
 }
 
 const scratch = new THREE.Vector3();
@@ -398,7 +416,7 @@ function stretch(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
 }
 
 /** Built pointing along +Z, deck facing +Y. */
-function makeBoard() {
+function makeBoard(look: Look) {
   const half = 1.25;
   const outline = (widthScale: number, lengthScale: number) => {
     const w = 0.33 * widthScale;
@@ -410,7 +428,9 @@ function makeBoard() {
     shape.bezierCurveTo(-w * 1.25, -l * 0.1, -w * 1.0, l * 0.62, 0, l);
     return shape;
   };
-  const slab = (shape: THREE.Shape, thickness: number, y: number, color: THREE.Color) => {
+  const slab = (name: string, shape: THREE.Shape, thickness: number, y: number, color: THREE.Color) =>
+    new THREE.Mesh(shared(name, () => slabShape(shape, thickness, y)), new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide }));
+  const slabShape = (shape: THREE.Shape, thickness: number, y: number) => {
     const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
     geo.rotateX(Math.PI / 2); // drawn standing up in XY, now lying flat with the nose at +Z
     const pos = geo.attributes.position;
@@ -419,15 +439,15 @@ function makeBoard() {
       pos.setY(i, pos.getY(i) + y + nose * nose * 0.22); // rocker: the nose curves up
     }
     geo.computeVertexNormals();
-    return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide }));
+    return geo;
   };
   const board = new THREE.Group();
   board.add(
-    slab(outline(1, 1), 0.1, 0.1, palette.board),
-    slab(outline(0.28, 0.93), 0.03, 0.125, palette.boardStripe),
+    slab('board', outline(1, 1), 0.1, 0.1, look.board),
+    slab('stripe', outline(0.28, 0.93), 0.03, 0.125, look.stripe),
   );
   for (const x of [-0.12, 0, 0.12]) {
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 4), mat(palette.boardStripe));
+    const fin = new THREE.Mesh(shared('fin', () => new THREE.ConeGeometry(0.07, 0.22, 4)), mat(look.stripe));
     fin.rotation.x = Math.PI;
     fin.position.set(x, -0.08, x === 0 ? -1.1 : -0.92);
     board.add(fin);
@@ -436,15 +456,15 @@ function makeBoard() {
 }
 
 /** Oversized head, looking along +Z. */
-function makeHead() {
+function makeHead(look: Look) {
   const head = new THREE.Group();
-  const hair = blob(0.285, palette.hair);
+  const hair = blob(0.285, look.hair);
   hair.position.set(0, 0.06, -0.05);
   hair.scale.set(1.04, 0.95, 1);
-  const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 5), mat(palette.hair));
+  const tuft = new THREE.Mesh(shared('tuft', () => new THREE.ConeGeometry(0.11, 0.3, 5)), mat(look.hair));
   tuft.position.set(0, 0.3, -0.16);
   tuft.rotation.x = -1.0;
-  head.add(blob(0.27, palette.skin), hair, tuft);
+  head.add(blob(0.27, look.skin), hair, tuft);
   head.children[0].position.z = 0.05;
   for (const x of [-0.1, 0.1]) {
     const eye = blob(0.045, new THREE.Color('#1b1b26'));

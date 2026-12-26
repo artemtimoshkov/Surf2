@@ -3,6 +3,7 @@ import { clamp, damp, lerp } from '../utils/math';
 import { Player, type Landing } from '../player/player';
 import { Sea, spotNear } from '../wave/sea';
 import { load, save } from '../utils/storage';
+import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
 
 /**
@@ -48,7 +49,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore';
+  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
@@ -69,6 +70,8 @@ interface State {
 export class Game {
   readonly sea = new Sea();
   readonly player = new Player(this.sea);
+  /** Everybody else in the water. */
+  readonly crowd = new Crowd(this.sea, this.player);
   /** The wave being ridden, or the nearest one. */
   get wave() {
     return this.sea.wave;
@@ -128,6 +131,7 @@ export class Game {
     this.sea.reset(x - tuning.swim.firstWave, x, 0, false);
     this.player.place(x, 0, Math.PI / 2);
     this.player.afoot = this.player.stand = 1;
+    this.crowd.reset();
     this.cuts++;
     this.fade = 1;
     this.go('walking');
@@ -138,6 +142,7 @@ export class Game {
   private startDemo() {
     this.sea.reset(tuning.coast.demoAt, tuning.coast.demoAt, 0, true);
     this.player.startMidRide(tuning.pocket.center + 6);
+    this.crowd.reset();
     this.cuts++;
     this.go('riding');
   }
@@ -148,7 +153,31 @@ export class Game {
     this.fade = Math.max(0, this.fade - dt / tuning.fadeTime);
     this.sea.update(dt, this.player.x, this.player.z);
     this.states[this.state].update(controls, dt);
+    if (this.mode === 'playing') this.meetOthers(dt);
   }
+
+  // ------------------------------------------------------------- other surfers
+
+  /** Move everybody else, then see if we touched one of them. */
+  private meetOthers(dt: number) {
+    const { state, crowd, player } = this;
+    const onWave = state === 'riding' || state === 'airborne';
+    this.you.inLineup = this.inLineup && (state === 'swimming' || state === 'paddling');
+    this.you.wave = onWave ? this.wave : null;
+    crowd.update(dt, this.you);
+    if (state === 'wipeout' || state === 'walking' || state === 'popup') return;
+    const meeting = crowd.meet(onWave ? 'riding' : state === 'paddling' ? 'paddling' : 'floating');
+    if (!meeting) return;
+    this.sounds.push('bump');
+    if (meeting === 'crashed') return this.wipeOut('You ran into another surfer');
+    if (onWave) player.bump();
+    if (meeting === 'shovedYou') player.bump(tuning.crowd.shovedSpeed);
+    if (meeting === 'shoved' || meeting === 'shovedYou') this.shove = meeting;
+    if (meeting === 'knockedOff') this.score.shout('KNOCKED THEM OFF!');
+  }
+  /** Who won the shoving match for this wave, for the HUD. */
+  shove: 'shoved' | 'shovedYou' | null = null;
+  private you: You = { inLineup: false, wave: null };
 
   // ----------------------------------------------------------- finding a wave
 
@@ -250,6 +279,7 @@ export class Game {
     paddling: {
       enter: () => {
         this.player.startPaddling();
+        this.shove = null;
         this.wave.held = true; // it will not break on top of us while we try
       },
       update: (c, dt) => {
@@ -367,7 +397,7 @@ export class Game {
   private bringBarrels(dt: number) {
     if (this.mode !== 'playing') return;
     this.untilBarrel -= dt;
-    if (this.untilBarrel > 0 || !this.wave.startBarrel()) return;
+    if (this.untilBarrel > 0 || this.crowd.crossing || !this.wave.startBarrel()) return;
     this.untilBarrel = lerp(tuning.barrel.gapMin, tuning.barrel.gapMax, Math.random());
     this.sounds.push('barrel');
   }

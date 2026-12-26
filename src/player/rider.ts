@@ -1,0 +1,77 @@
+import { tuning } from '../tuning';
+import { damp, lerp } from '../utils/math';
+import { groundAt } from '../wave/ground';
+import type { Wave } from '../wave/wave';
+
+/** Something loose in the air or water during a wipeout. `u` is measured from the crest of the wave it fell off. */
+export interface Floater {
+  u: number; y: number; z: number;
+  vu: number; vy: number; vz: number;
+  spin: number; // how far it has rotated
+  spinRate: number;
+}
+export const makeFloater = (): Floater => ({ u: 0, y: 0, z: 0, vu: 0, vy: 0, vz: 0, spin: 0, spinRate: 0 });
+
+/**
+ * Everything the picture of a surfer needs to know. You are one (player.ts), and
+ * so is everybody else in the water (game/buddy.ts), so they all share one body.
+ */
+export interface Rider {
+  readonly u: number; // scene x
+  readonly y: number; // height, when in the air, under water or on foot
+  readonly z: number;
+  readonly heading: number;
+  readonly speed: number;
+  readonly steer: number;
+  readonly carve: number;
+  readonly slope: { du: number; dz: number };
+  readonly effort: number;
+  readonly sit: number;
+  readonly stand: number;
+  readonly wobble: number;
+  readonly absorb: number;
+  readonly afoot: number;
+  readonly under: number;
+  readonly diving: boolean;
+  readonly airborne: boolean;
+  readonly spin: number;
+  readonly flip: number;
+  readonly inBarrel: boolean;
+  readonly tumbling: boolean;
+  readonly body: Floater;
+  readonly board: Floater;
+  readonly isWet: boolean;
+}
+
+/** A fall begins: throw body and board into the air, each its own way. `vz` is the speed down the line. */
+export function toss(body: Floater, board: Floater, u: number, y: number, z: number, vz: number) {
+  const w = tuning.wipeout;
+  Object.assign(body, { u, y: y + 0.6, z, vu: w.launchOut, vy: w.launchUp, vz, spin: 0, spinRate: w.spin });
+  Object.assign(board, {
+    u, y: y + 0.2, z,
+    vu: w.launchOut + w.boardSide, vy: w.boardUp, vz: vz + w.boardSide,
+    spin: 0, spinRate: -w.spin * 1.6,
+  });
+}
+
+/** One step of a simple arc that bounces on the water of `wave` and then floats. */
+export function drift(f: Floater, wave: Wave, dt: number) {
+  const w = tuning.wipeout;
+  f.vy -= w.gravity * dt;
+  f.u += f.vu * dt;
+  f.y += f.vy * dt;
+  f.z += f.vz * dt;
+  f.spin += f.spinRate * dt;
+  const water = wave.height(f.u, f.z);
+  const ground = groundAt(f.u + wave.x, f.z);
+  if (f.y > Math.max(water, ground)) return;
+  f.y = Math.max(water, ground);
+  f.vy = Math.abs(f.vy) * w.bounce;
+  // Contact with water kills the slide and the spin a little each step.
+  const slow = 1 - damp(w.waterDrag * 4, dt);
+  // In water it is carried along with the wave. In the shallows it runs aground and stays there.
+  const aground = ground > water - 0.5 ? -tuning.wave.travelSpeed : 0;
+  f.vu = lerp(aground, f.vu, slow);
+  f.vz *= slow;
+  f.spinRate *= slow;
+}
