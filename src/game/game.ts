@@ -204,8 +204,9 @@ export class Game {
         // Your wave is nearly here: from now on W means paddle for it, not swim off.
         const soon = (this.nextWave?.seconds ?? Infinity) < tuning.paddle.readyTime;
         if (soon && this.isWaiting && c.up) return this.go('paddling');
-        if (c.action) this.sounds.push(player.diving ? 'surface' : 'dive');
+        const wasDiving = player.diving;
         const hit = player.swim(c.steer, (c.up ? 1 : 0) - (c.down ? 1 : 0), c.action, dt);
+        if (player.diving !== wasDiving) this.sounds.push(wasDiving ? 'surface' : 'dive'); // coming up is Space, or running out of breath
         player.u += sea.follow(player.u); // another wave may be nearer by now
         if (hit) {
           this.washed = true;

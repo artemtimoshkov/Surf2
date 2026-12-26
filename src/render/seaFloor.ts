@@ -30,7 +30,7 @@ export class SeaFloor {
         const depth = depthAt(tuning.coast.shore - out);
         const jag = out > 0 ? (hash(id * 3.1 + i * 9.7) - 0.5) * 3 : 0;
         positions.push(-out + jag, -depth + bumpAt(id, i, depth), r * STEP - LENGTH);
-        c.lerpColors(palette.sandSea, palette.sandDeep, smoothstep(0.3, 7, depth));
+        c.lerpColors(palette.sandSea, palette.sandDeep, smoothstep(0.3, 14, depth));
         const reef = smoothstep(150, 200, out) * (1 - smoothstep(275, 330, out));
         const patch = hash(Math.floor(id / 2) * 5.3 + Math.floor(i / 2) * 17.9);
         if (out > 20 && patch < lerp(0.16, 0.5, reef)) c.lerp(palette.reef, 0.6);
@@ -49,7 +49,7 @@ export class SeaFloor {
     // Boulders lying about, most of them out by the reef.
     this.rocks = new ShoreRow(makeRock(), 130, 2.6, (id, d) => {
       const out = lerp(30, 265, Math.sqrt(hash(id * 3.9)));
-      const size = lerp(0.5, 1.7, hash(id * 6.1));
+      const size = lerp(0.5, 1.7, hash(id * 6.1)) * (1 + out / 150); // bigger further out, or you would not see them down there
       d.position.set(-out, -depthAt(tuning.coast.shore - out) - size * 0.1, 0);
       d.scale.set(size * 1.2, size * lerp(0.5, 0.9, hash(id * 8.7)), size);
     });

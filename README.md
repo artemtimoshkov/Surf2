@@ -17,7 +17,7 @@ npm run build    # type-check and build the static site into dist/
 | W or up arrow | Hold to swim, and to paddle into a wave when it arrives. In the air: front flip |
 | S or down arrow | Swimming: back up. Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
 | A / D or left / right arrows | Swimming: turn. Riding: drop / climb. In the air: spin |
-| Space | Swimming: dive, and press again to come up. Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
+| Space | Swimming: dive, and press again to come up (after 4 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
 | Click and drag | Look around. The camera swings back behind you once you move |
 | P or Escape | Pause |
 | R | Start over |

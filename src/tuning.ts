@@ -84,7 +84,7 @@ export const tuning = {
     sitAfter: 0.7, // seconds of doing nothing before you sit up
     diveDown: 0.33, // seconds to get under
     diveUp: 0.4, // and to come back up
-    breath: 8, // seconds you can stay down. Then you come up by yourself
+    breath: 4, // seconds you can stay down. Then you pop up by yourself
     diveDepth: 2.6,
     offBottom: 0.7, // but never closer to the sand than this
     diveSpeed: 1, // extra speed while under
