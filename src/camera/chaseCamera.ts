@@ -3,7 +3,7 @@ import { tuning } from '../tuning';
 import { clamp, damp, lerp } from '../utils/math';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
-import { depthAt } from '../wave/seabed';
+import { groundAt } from '../wave/ground';
 
 const DEG = Math.PI / 180;
 
@@ -13,7 +13,7 @@ export type Shot = 'ride' | 'wide' | 'free';
  * Third-person chase camera. Three ways of looking, blended into each other:
  *   ride   down the line, with the wave on one side
  *   wide   the same but pulled back, to see a wave coming up behind you
- *   free   swimming: straight behind you, whichever way you go, even under water
+ *   free   swimming and walking: straight behind you, whichever way you go, even under water
  *
  * It follows a lagging "focus" point instead of the surfer directly, so the
  * surfer moves around the frame as they climb and drop. Only the across-wave
@@ -103,13 +103,18 @@ export class ChaseCamera {
     return Math.cos(this.yaw + this.lookYaw);
   }
 
+  /** The highest thing underneath: water or sand. */
+  private top(u: number, z: number) {
+    return Math.max(this.sea.surface(u, z), groundAt(u + this.wave.x, z));
+  }
+
   update(dt: number, shot: Shot) {
     const c = tuning.camera;
     const p = this.player;
     const ease = (rate: number) => (this.snap ? 1 : damp(rate, dt));
 
     // 1. Smooth everything we follow.
-    const surferY = p.airborne ? p.y : this.sea.surface(p.u, p.z);
+    const surferY = p.airborne ? p.y : lerp(this.sea.surface(p.u, p.z), p.y + c.walkLift, p.afoot);
     this.free = lerp(this.free, shot === 'free' ? 1 : 0, ease(c.swimRate));
     const { free } = this;
     this.air = lerp(this.air, p.airborne ? 1 : 0, ease(c.airRate));
@@ -190,16 +195,16 @@ export class ChaseCamera {
       const lineY = lerp(y, surferY + c.lookHeight, t);
       const margin = clearance * (1 - t * 0.7);
       // Lifting the camera only lifts this point by (1 - t), hence the divide.
-      need = Math.max(need, (this.sea.surface(px, pz) + margin - lineY) / (1 - t));
+      need = Math.max(need, (this.top(px, pz) + margin - lineY) / (1 - t));
     }
     this.lift = lerp(this.lift, need, ease(c.followRate * 2));
     y += this.lift;
     // Smoothing could lag behind a rising wave, so this last rule is absolute.
-    const floor = this.sea.surface(x, z) + clearance * 0.6;
+    const floor = this.top(x, z) + clearance * 0.6;
     y = Math.max(y, floor);
     // Diving is the one time we go under on purpose.
     if (p.under > 0) y = lerp(y, level, p.under);
-    y = Math.max(y, 0.5 - depthAt(x + this.wave.x)); // and never through the sand
+    y = Math.max(y, 0.5 + groundAt(x + this.wave.x, z)); // and never through the sand
     this.submerged = y < this.sea.surface(x, z);
     // Under the lip there is a ceiling too. In a tight squeeze, stay above water.
     if (tube > 0.5) y = Math.max(floor, Math.min(y, this.wave.roof(x, z) - clearance));

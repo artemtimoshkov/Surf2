@@ -1,7 +1,9 @@
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
-import { depthAt } from '../wave/seabed';
+import { makeSlice } from '../wave/wave';
+import { bump } from '../wave/beach';
+import { depthAt, groundAt } from '../wave/ground';
 
 const DEG = Math.PI / 180;
 
@@ -15,10 +17,10 @@ const DEG = Math.PI / 180;
  *           -90  = straight down, towards the beach
  *   Beyond +-90 you are heading back at the whitewater: a cutback.
  *
- * Swimming uses the same heading, but any direction is allowed.
+ * Swimming and walking use the same heading, but any direction is allowed.
  *
- * This class knows HOW to move in each situation: `swim`, `paddle`, `popUp`, `ride`,
- * `fly` and `tumble`, exactly one of which runs per step. It does not decide
+ * This class knows HOW to move in each situation: `walk`, `swim`, `paddle`, `popUp`,
+ * `ride`, `fly` and `tumble`, exactly one of which runs per step. It does not decide
  * WHICH: that is the state machine's job, in game/game.ts.
  */
 
@@ -78,6 +80,7 @@ export class Player {
   body = makeFloater();
   board = makeFloater();
   splashes: Splash[] = [];
+  private slice = makeSlice(); // scratch
 
   // --- The two ways to lose. Each fills from 0 to 1, and at 1 the ride is over.
   /** Whitewater has got hold of you. */
@@ -134,6 +137,11 @@ export class Player {
   private idle = 0; // seconds without touching the controls
   private immune = 0; // seconds in which whitewater cannot hit us
 
+  // --- Walking
+  /** 0 = on the board, 1 = on your feet with the board under your arm. */
+  afoot = 0;
+  private sinceStep = 0; // metres
+
   constructor(private sea: Sea) {}
 
   /** The wave we are on, or the nearest one. */
@@ -154,6 +162,7 @@ export class Player {
     this.steer = this.carve = this.lipHit = this.foam = 0;
     this.sit = this.effort = this.stand = this.wobble = 0;
     this.airborne = this.tumbling = false;
+    this.afoot = 0;
     this.startSwimming();
   }
 
@@ -211,7 +220,7 @@ export class Player {
     const step = (this.speed + this.under * s.diveSpeed) * dt;
     this.u += -Math.sin(this.heading) * step - tuning.wave.travelSpeed * dt;
     this.z += Math.cos(this.heading) * step;
-    this.u = Math.min(this.u, tuning.coast.shore - s.shallow - this.wave.x);
+    this.afoot = lerp(this.afoot, 0, damp(tuning.walk.pickUp, dt));
 
     const { sea, u, z } = this;
     const e = 0.7;
@@ -223,6 +232,63 @@ export class Player {
 
     if (this.immune > 0 || water - this.y > s.safeDepth) return false;
     return u > 0 && u < this.wave.faceWidth * s.hitReach && this.wave.hits(this.ahead);
+  }
+
+  /** How deep the still water is where we are. Negative on the sand. */
+  get depth() {
+    return depthAt(this.x);
+  }
+
+  /** Off the board. Keeps speed and direction, so you run out of a ride. */
+  startWalking() {
+    this.startSwimming(); // forgets everything about the wave
+    this.sit = this.effort = this.wobble = 0;
+    this.sinceStep = 0;
+  }
+
+  /**
+   * WALKING on the ground, dry or under a little water. Steers like swimming. The
+   * ground decides our height, and whitewater round our legs shoves us up the beach.
+   */
+  walk(turn: number, go: number, dt: number) {
+    const w = tuning.walk;
+    const legs = 1 - w.wadeSlow * smoothstep(0, w.swimDeep, this.depth); // water is hard to run in
+    const want = (go > 0 ? w.speed : go < 0 ? -w.backSpeed : 0) * legs;
+    this.speed = lerp(this.speed, want, damp(w.startStop, dt));
+    this.steer = lerp(this.steer, turn, damp(tuning.steering.attack, dt));
+    this.heading += this.steer * w.turnRate * dt;
+
+    const wave = this.wave.slice(this.ahead, this.slice);
+    const washed = this.u < wave.width && this.u > -4 && this.sea.surface(this.u, this.z) > groundAt(this.x, this.z) + 0.2;
+    const place = {
+      x: this.x + (-Math.sin(this.heading) * this.speed + (washed ? w.shove * wave.foam : 0)) * dt,
+      z: this.z + Math.cos(this.heading) * this.speed * dt,
+    };
+    bump(place, 0.5);
+    // Our frame moves with the wave, see `swim`.
+    this.u = place.x - this.wave.x - tuning.wave.travelSpeed * dt;
+    this.z = place.z;
+    this.y = groundAt(place.x, place.z);
+
+    this.afoot = Math.min(1, this.afoot + w.pickUp * dt * 0.6);
+    this.stand = lerp(this.stand, 1, damp(4, dt));
+    this.carve = 0;
+    this.slope.du = this.slope.dz = 0; // stand up straight
+    this.updatePlace();
+  }
+
+  /** True once for every step, for a sound. In the water each one splashes. */
+  steps(dt: number): boolean {
+    this.sinceStep += Math.abs(this.speed) * dt;
+    if (this.sinceStep < tuning.walk.step) return false;
+    this.sinceStep = 0;
+    if (this.isWet) this.splashes.push({ u: this.u, z: this.z, size: 0.14 });
+    return true;
+  }
+
+  /** Is there water round our feet? */
+  get isWet() {
+    return this.sea.surface(this.u, this.z) > groundAt(this.x, this.z) + 0.05;
   }
 
   /** Anywhere below the surface, on the way down or up included. */
@@ -365,7 +431,7 @@ export class Player {
       return 'launch';
     }
     const atLip = this.u <= tuning.bounds.lipMin + 0.05;
-    if (!atLip || input <= 0 || this.inBarrel) {
+    if (!atLip || input <= 0 || this.inBarrel || this.tooSmall) {
       this.kickOut = 0;
       return null;
     }
@@ -377,6 +443,11 @@ export class Player {
     if (this.speed * Math.sin(this.heading) < a.minUpSpeed) return null;
     this.launch(false);
     return 'launch';
+  }
+
+  /** Hardly a wave any more, and the sand is coming up: no more jumps. */
+  private get tooSmall() {
+    return this.wave.phase === 'dying' && this.wave.amount < tuning.waveLife.noJumps;
   }
 
   /** About to slide in: the camera uses this to get in first. */
@@ -400,9 +471,14 @@ export class Player {
     return this.stalling && this.steer > 0.3 && this.u <= tuning.air.jumpZone && !this.inBarrel;
   }
 
+  /** The last stretch: the wave has turned to foam and is carrying us to the beach. */
+  get ridingIn() {
+    return this.wave.phase === 'dying' && this.wave.amount < tuning.waveLife.rideIn;
+  }
+
   /** Close enough to the lip for Space to work? */
   get canJump() {
-    return this.u <= tuning.air.jumpZone && !this.inBarrel && this.foam < tuning.air.foamCrash;
+    return !this.tooSmall && this.u <= tuning.air.jumpZone && !this.inBarrel && this.foam < tuning.air.foamCrash;
   }
 
   /**
@@ -572,12 +648,15 @@ export class Player {
     f.z += f.vz * dt;
     f.spin += f.spinRate * dt;
     const water = this.wave.height(f.u, f.z);
-    if (f.y > water) return;
-    f.y = water;
+    const ground = groundAt(f.u + this.wave.x, f.z);
+    if (f.y > Math.max(water, ground)) return;
+    f.y = Math.max(water, ground);
     f.vy = Math.abs(f.vy) * w.bounce;
     // Contact with water kills the slide and the spin a little each step.
     const slow = 1 - damp(w.waterDrag * 4, dt);
-    f.vu *= slow;
+    // In water it is carried along with the wave. In the shallows it runs aground and stays there.
+    const aground = ground > water - 0.5 ? -tuning.wave.travelSpeed : 0;
+    f.vu = lerp(aground, f.vu, slow);
     f.vz *= slow;
     f.spinRate *= slow;
   }
@@ -596,8 +675,9 @@ export class Player {
     const turnRate = this.steer * st.turnRate * awake * stiff * steady;
     this.heading += turnRate * dt;
 
-    // Hands off: settle back to pointing down the line.
-    if (input === 0) this.heading = lerp(this.heading, 0, damp(st.trimRate, dt));
+    // Hands off: settle back to pointing down the line, or at the beach once the wave is running out.
+    const straight = this.ridingIn ? tuning.waveLife.rideInDeg * DEG : 0;
+    if (input === 0) this.heading = lerp(this.heading, straight, damp(st.trimRate, dt));
 
     // Climbing too slowly: the nose falls away, so you can never get stuck up high.
     if (this.heading > 0) {
@@ -675,7 +755,7 @@ export class Player {
     this.ahead = this.z - this.wave.pocketZ;
     this.foam = this.foamAt(this.ahead);
     this.z += this.foam * b.foamPush * dt;
-    this.heading = lerp(this.heading, 0, damp(b.foamStraighten * this.foam, dt));
+    if (!this.ridingIn) this.heading = lerp(this.heading, 0, damp(b.foamStraighten * this.foam, dt));
     if (this.speed < b.foamSpeed) {
       this.speed = lerp(this.speed, b.foamSpeed, damp(b.foamStraighten * this.foam, dt));
     }
@@ -690,8 +770,8 @@ export class Player {
   private updateDanger(dt: number) {
     const d = tuning.danger;
 
-    // Deeper foam fills the meter faster. Any clean water drains it.
-    const rate = this.foam / d.foamTime;
+    // Deeper foam fills the meter faster. Any clean water drains it. Near the beach it is all foam, and all harmless.
+    const rate = this.wave.phase === 'dying' ? 0 : this.foam / d.foamTime;
     this.foamDanger += (rate > 0 ? rate : -1 / d.foamRecover) * dt;
     this.foamDanger = clamp(this.foamDanger, 0, 1);
 

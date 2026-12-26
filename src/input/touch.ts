@@ -8,7 +8,7 @@ import './touch.css';
 type Job = 'left' | 'right' | 'down' | 'up' | 'swim' | 'none';
 
 /**
- * Thumbs. Swimming and paddling: hold anywhere to go forwards, drag sideways to turn. Surfing:
+ * Thumbs. Walking, swimming and paddling: hold anywhere to go forwards, drag sideways to turn. Surfing:
  * hold the left or right half of the screen to steer, swipe up to pop up or jump. Two buttons whose labels change with the
  * situation do the rest.
  */
@@ -49,13 +49,15 @@ export class Touch {
     for (const f of this.fingers.values()) if (f.job === job) return true;
     return false;
   }
-  private get inWater() {
-    return this.game.state === 'swimming' || this.game.state === 'paddling';
+  /** In the states where you go wherever you like. */
+  private get roaming() {
+    const { state } = this.game;
+    return state === 'walking' || state === 'swimming' || state === 'paddling';
   }
-  get up() { return this.holding('up') || (this.inWater && this.holding('swim')); }
+  get up() { return this.holding('up') || (this.roaming && this.holding('swim')); }
   get down() { return this.holding('down'); }
   get steer() {
-    if (this.inWater) {
+    if (this.roaming) {
       for (const f of this.fingers.values()) if (f.job === 'swim') return clamp((f.x - f.startX) / tuning.touch.dragFull, -1, 1);
     }
     return (this.holding('right') ? 1 : 0) - (this.holding('left') ? 1 : 0);
@@ -71,7 +73,7 @@ export class Touch {
       if (state === 'airborne') job = 'up';
       // A thumb that was on its way to the old button must not press the new one.
       else if (this.labelAge > tuning.touch.newButtonDelay) this.action = true;
-    } else if (this.inWater) job = 'swim';
+    } else if (this.roaming) job = 'swim';
     else job = e.clientX < window.innerWidth / 2 ? 'left' : 'right';
     this.fingers.set(e.pointerId, { job, startX: e.clientX, x: e.clientX, y: e.clientY, time: e.timeStamp });
   }

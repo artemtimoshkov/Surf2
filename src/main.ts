@@ -13,6 +13,7 @@ import { Quality } from './render/quality';
 import { Lineup } from './render/lineup';
 import { Scenery } from './render/scenery';
 import { SeaFloor } from './render/seaFloor';
+import { Shoreline } from './render/shoreline';
 import { Spray } from './render/spray';
 import { Surfer } from './render/surfer';
 import { Trail } from './render/trail';
@@ -35,8 +36,9 @@ const surfer = new Surfer(sea, player);
 const spray = new Spray(sea, player);
 const trail = new Trail(sea, player);
 const lineup = new Lineup(sea);
+const shoreline = new Shoreline(sea);
 const chase = new ChaseCamera(player, sea);
-stage.world.add(scenery.group, seaFloor.group, lineup.group, waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+stage.world.add(scenery.group, seaFloor.group, lineup.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const audio = new GameAudio(game);
 const hud = new Hud(game, () => touch.active);
@@ -142,19 +144,21 @@ stage.renderer.setAnimationLoop((now: number) => {
     const { state } = game;
     const riding = state === 'riding';
     const swimming = state === 'swimming';
+    const walking = state === 'walking';
     const { x } = sea.wave; // turns a place in the world into a place in the scene
 
     waveMesh.update(player.z, chase.lookZ);
     whitewater.update(dt, chase.tube);
     surfer.update(dt);
     lineup.update(player.z, time);
+    shoreline.update(player.z);
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
     spray.update(dt, riding);
     let shot: Shot = 'ride';
     if (state === 'paddling' || game.isWaiting) shot = 'wide';
-    else if (swimming || (state === 'wipeout' && game.washed)) shot = 'free';
+    else if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
     const drag = mouse.take();
-    if (playing) chase.look(drag, mouse.held, !swimming || player.speed > 1, dt);
+    if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot);
     seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
     stage.setUnderwater(chase.submerged);

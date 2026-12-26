@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { hash, lerp, smoothstep } from '../utils/math';
-import { bumpAt, depthAt } from '../wave/seabed';
+import { bumpAt, depthAt } from '../wave/ground';
 import { palette } from './palette';
 import { ShoreRow } from './scenery';
 import { shape } from './shapes';
@@ -9,8 +9,8 @@ import { shape } from './shapes';
 const LENGTH = 300; // drawn this far each way along the coast
 const STEP = 7; // metres between points along the coast
 const REPEAT = 30; // steps after which the bumps repeat, so the strip can follow you unnoticed
-/** Metres out from the shore of each line of points: close together where you can see them. */
-const LINES = [-8, -3, 0, 4, 8, 13, 19, 26, 34, 43, 53, 64, 76, 89, 103, 118, 134, 151, 169, 188, 208, 229, 251, 275, 305, 345, 400, 480, 600, 700];
+/** Metres out from the shore of each line of points, starting where the beach strip ends: close together where you can see them. */
+const LINES = [11, 15, 20, 26, 34, 43, 53, 64, 76, 89, 103, 118, 134, 151, 169, 188, 208, 229, 251, 275, 305, 345, 400, 480, 600, 700];
 
 /** The sand under the sea: pale by the beach, bluer as it gets deeper, with darker reef where the waves break. */
 export class SeaFloor {
@@ -28,8 +28,9 @@ export class SeaFloor {
       const id = r % REPEAT; // the same bumps come round again
       LINES.forEach((out, i) => {
         const depth = depthAt(tuning.coast.shore - out);
-        const jag = out > 0 ? (hash(id * 3.1 + i * 9.7) - 0.5) * 3 : 0;
-        positions.push(-out + jag, -depth + bumpAt(id, i, depth), r * STEP - LENGTH);
+        const jag = i ? (hash(id * 3.1 + i * 9.7) - 0.5) * 3 : 0;
+        const bump = i ? bumpAt(id, i, depth) : -0.15; // the first line tucks in under the beach
+        positions.push(-out + jag, -depth + bump, r * STEP - LENGTH);
         c.lerpColors(palette.sandSea, palette.sandDeep, smoothstep(0.3, 14, depth));
         const reef = smoothstep(150, 200, out) * (1 - smoothstep(275, 330, out));
         const patch = hash(Math.floor(id / 2) * 5.3 + Math.floor(i / 2) * 17.9);

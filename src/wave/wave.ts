@@ -31,7 +31,7 @@ import type { WaveSpec } from './nextWave';
  *
  *   swell    -> not broken yet. You paddle for it here.
  *   breaking -> you caught it, or it reached the reef on its own (`startBreaking`).
- *   dying    -> nearly at the beach: it shrinks and turns to foam all along.
+ *   dying    -> nearly at the beach: it turns to foam all along, shrinks, and runs up the sand.
  *
  * ALONG THE COAST the same reef repeats every `spotGap` metres, and one wave
  * breaks at all of them at once. So the shape repeats too: see `wrap`.
@@ -140,8 +140,10 @@ export class Wave {
   private amountAt(x: number): number {
     const c = tuning.coast;
     const grown = lerp(c.swell, 1, clamp((x - c.growFrom) / (c.growTo - c.growFrom), 0, 1));
-    const dying = clamp((x - (c.shore - c.dieFrom)) / (c.dieFrom - c.dieTo), 0, 1);
-    return grown * (1 - dying);
+    const left = x < c.shore
+      ? lerp(1, c.atShore, clamp((x - c.shore + c.dieFrom) / c.dieFrom, 0, 1))
+      : c.atShore * (1 - clamp((x - c.shore) / c.runUp, 0, 1));
+    return grown * left;
   }
 
   /** The wave breaks at every spot along the coast. Measure from the one nearest `z`. */

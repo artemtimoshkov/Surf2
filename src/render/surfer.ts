@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { clamp, damp, lerp } from '../utils/math';
+import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
 import { palette } from './palette';
@@ -28,7 +28,7 @@ const makeJoints = () => Object.fromEntries(JOINTS.map((name) => [name, new THRE
  */
 export class Surfer {
   readonly group = new THREE.Group();
-  /** Dark spot on the water under an airborne surfer, showing where you will land. */
+  /** Dark spot under an airborne surfer, showing where you will land. On the sand it is a soft little shadow. */
   readonly shadow = new THREE.Mesh(
     new THREE.CircleGeometry(1.1, 20),
     new THREE.MeshBasicMaterial({ color: '#04384a', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
@@ -68,6 +68,10 @@ export class Surfer {
   private jointsA = makeJoints();
   private jointsB = makeJoints();
   private jointsC = makeJoints();
+  private jointsW = makeJoints();
+  private stride = 0; // walking cycle, radians
+  private carryTurn = new THREE.Quaternion();
+  private carryBasis = new THREE.Matrix4();
 
   constructor(
     private sea: Sea,
@@ -91,6 +95,7 @@ export class Surfer {
     const wantCrouch = ps.crouchSpeed * (p.speed / tuning.speed.max) + ps.crouchCarve * p.carve + p.absorb + tuck;
     this.crouch = lerp(this.crouch, clamp(wantCrouch, 0, 1), damp(ps.leanRate, dt));
     this.strokes += p.effort * dt * ps.strokeRate;
+    this.stride += ((p.speed * dt) / tuning.walk.step) * Math.PI; // two steps make a full turn
 
     // In the air the board shows the real rotation. After landing, whatever was
     // left over swings smoothly straight instead of snapping.
@@ -111,8 +116,8 @@ export class Surfer {
     const flat = p.tumbling ? 0 : clamp(this.squash, -1, 1) * ps.squash;
     this.group.scale.set(SCALE * (1 + flat * 0.5), SCALE * (1 - flat), SCALE * (1 + flat * 0.5));
 
-    this.shadow.visible = p.airborne;
-    if (p.airborne) this.dropShadow();
+    this.shadow.visible = p.airborne || (p.afoot > 0.5 && !p.isWet);
+    if (this.shadow.visible) this.dropShadow();
 
     if (p.tumbling) {
       this.poseTumbling();
@@ -120,8 +125,8 @@ export class Surfer {
     }
 
     const bob = Math.sin(this.time * 2.6) * 0.05 * (1 - p.stand);
-    const y = p.airborne || p.under > 0 ? p.y : this.sea.surface(p.u, p.z);
-    this.group.position.set(p.u, y + 0.06 + bob, p.z);
+    const y = p.airborne || p.under > 0 ? p.y : lerp(this.sea.surface(p.u, p.z), p.y, smoothstep(0, 1, p.afoot));
+    this.group.position.set(p.u, y + 0.06 + bob * (1 - p.afoot), p.z);
     this.aimBoard();
     this.standing(this.jointsA);
     if (p.stand < 0.995) {
@@ -133,6 +138,13 @@ export class Surfer {
       }
       const t = p.stand * p.stand * (3 - 2 * p.stand);
       for (const name of JOINTS) this.jointsA[name].lerpVectors(this.jointsB[name], this.jointsA[name], t);
+    }
+    if (p.afoot > 0) {
+      // Stepping off is one more blend, and the board goes along with it.
+      const t = smoothstep(0, 1, p.afoot);
+      this.walking(this.jointsW);
+      for (const name of JOINTS) this.jointsA[name].lerp(this.jointsW[name], t);
+      this.carryBoard(t);
     }
     this.drawBody(this.jointsA);
   }
@@ -207,11 +219,13 @@ export class Surfer {
   private fromDeck = (out: THREE.Vector3, f: number, u: number, r: number) =>
     out.set(0, 0, 0).addScaledVector(this.fwd, f).addScaledVector(this.up, u).addScaledVector(this.right, r);
 
-  /** Lay the shadow flat on the wave directly below. */
+  /** Lay the shadow flat on the wave or the sand directly below. */
   private dropShadow() {
     const p = this.player;
     const { du, dz } = p.slope;
-    this.shadow.position.set(p.u, this.sea.surface(p.u, p.z) + 0.12, p.z);
+    this.shadow.scale.setScalar(p.airborne ? 1 : 0.62);
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = p.airborne ? 0.4 : 0.22;
+    this.shadow.position.set(p.u, (p.airborne ? this.sea.surface(p.u, p.z) : p.y) + 0.12, p.z);
     this.shadow.quaternion.setFromUnitVectors(FACE, this.tmp.set(-du, 1, -dz).normalize());
   }
 
@@ -228,6 +242,39 @@ export class Surfer {
     put(j.backHand, 0.12, 0.42, 0.32);
     put(j.frontFoot, 0.12 + sway, -0.35, -0.5);
     put(j.backFoot, 0.12 - sway, -0.35, 0.5);
+  }
+
+  /** On foot: legs swinging, one arm too, the other round the board. */
+  private walking(j: Joints) {
+    const p = this.player;
+    const ps = tuning.pose;
+    const effort = Math.min(1, Math.abs(p.speed) / tuning.walk.speed);
+    const lean = ps.runLean * (p.speed / tuning.walk.speed);
+    const bounce = Math.abs(Math.sin(this.stride)) * 0.06 * effort;
+    this.at(j.hip, 0, 0.93 + bounce, 0);
+    this.at(j.chest, lean, 0.5, 0, j.hip);
+    this.at(j.head, 0.03 + lean * 0.4, 0.38, 0, j.chest);
+    this.at(j.frontShoulder, 0, 0.02, -0.23, j.chest);
+    this.at(j.backShoulder, 0, 0.02, 0.23, j.chest);
+    const foot = (out: THREE.Vector3, phase: number, side: number) =>
+      this.at(out, Math.sin(phase) * ps.stride * effort, 0.08 + Math.max(0, Math.cos(phase)) * ps.kneeLift * effort, side * 0.13);
+    foot(j.frontFoot, this.stride, -1);
+    foot(j.backFoot, this.stride + Math.PI, 1);
+    const swing = Math.sin(this.stride + Math.PI) * 0.36 * effort;
+    this.at(j.frontHand, 0.06 + swing, -0.46 + Math.abs(swing) * 0.35, -0.1, j.frontShoulder);
+    this.at(j.backHand, 0.05, -0.5, 0.26, j.backShoulder); // round the outside of the board
+  }
+
+  /** `t` from 0, under our feet, to 1, on its side under our arm. */
+  private carryBoard(t: number) {
+    const { board, fwd, right, left } = this;
+    // Deck against the hip, nose forwards and a little up.
+    const nose = this.tmp.copy(fwd).addScaledVector(WORLD_UP, 0.1).normalize();
+    const side = left.crossVectors(right, nose).normalize();
+    this.carryBasis.makeBasis(side, right, nose);
+    board.quaternion.slerp(this.carryTurn.setFromRotationMatrix(this.carryBasis), t);
+    const bounce = Math.abs(Math.sin(this.stride)) * 0.05 * Math.min(1, Math.abs(this.player.speed) / tuning.walk.speed);
+    board.position.lerp(this.at(this.tmp, 0.1, 1.02 + bounce, 0.36), t);
   }
 
   /** Flat on the board, arms reaching over in turn like front crawl. */
@@ -285,11 +332,12 @@ export class Surfer {
   private drawBody(j: Joints) {
     const L = this.limbs;
     const { fwd, right, body } = this;
+    const { afoot } = this.player;
     const bend = (f: number, spine: number, r: number) =>
       new THREE.Vector3().addScaledVector(fwd, f).addScaledVector(body, spine).addScaledVector(right, r);
-    this.bendLimb(L.frontThigh, L.frontShin, j.hip, j.frontFoot, 0.48, bend(0.35, 0, 1));
-    this.bendLimb(L.backThigh, L.backShin, j.hip, j.backFoot, 0.48, bend(0.15, 0, 1));
-    this.bendLimb(L.frontUpper, L.frontFore, j.frontShoulder, j.frontHand, 0.3, bend(0, -1, 0.2));
+    this.bendLimb(L.frontThigh, L.frontShin, j.hip, j.frontFoot, 0.48, bend(lerp(0.35, 1, afoot), 0, 1 - afoot));
+    this.bendLimb(L.backThigh, L.backShin, j.hip, j.backFoot, 0.48, bend(lerp(0.15, 1, afoot), 0, 1 - afoot)); // on foot, knees point forwards
+    this.bendLimb(L.frontUpper, L.frontFore, j.frontShoulder, j.frontHand, 0.3, bend(-afoot, -1, 0.2));
     this.bendLimb(L.backUpper, L.backFore, j.backShoulder, j.backHand, 0.3, bend(0, -1, 0.2));
     stretch(L.torso, j.hip, j.chest);
     stretch(L.neck, j.chest, j.head);

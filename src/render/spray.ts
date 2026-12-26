@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { damp } from '../utils/math';
 import type { Player } from '../player/player';
+import { groundAt } from '../wave/ground';
 import type { Sea } from '../wave/sea';
 import { palette } from './palette';
 
@@ -149,7 +150,7 @@ export class Spray {
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
-      if (d.vy < 0 && d.y < this.wave.height(d.x, d.z)) d.life = 0; // back in the water
+      if (d.vy < 0 && d.y < Math.max(this.wave.height(d.x, d.z), groundAt(d.x + this.wave.x, d.z))) d.life = 0; // back in the water, or on the sand
       if (d.life <= 0) continue;
       dummy.position.set(d.x, d.y, d.z - this.player.z);
       dummy.rotation.set(d.life * 9, d.life * 7, 0);

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { tuning } from '../tuning';
 import { hash, lerp, smoothstep } from '../utils/math';
+import { palms, type PropRow, towers, umbrellas } from '../wave/beach';
+import { DUNE_REPEAT, groundAt } from '../wave/ground';
 import { palette } from './palette';
 import { shape, weld } from './shapes';
 
 // Where things stand. Looks only: none of this touches the ride.
 const BEACH_LENGTH = 720; // drawn this far each way down the line
-const BEACH_STEP = 12;
-const BEACH_REPEAT = 240; // the bumps repeat after this, so the strip can follow you unnoticed
+const BEACH_STEP = 6;
 
 /** Mountains, by compass angle from "straight down the line": positive is towards the beach. */
 const MOUNTAINS = [
@@ -25,7 +27,8 @@ const CLOUD_DISTANCE = 1250;
 
 /**
  * The coast: green ridged mountains, a sandy beach, palms, umbrellas and
- * lifeguard towers.
+ * lifeguard towers. Where things stand is decided in beach.ts, how high the sand is
+ * in ground.ts, because you can walk about here.
  *
  * You surf for kilometres, so the coast has no ends. The mountains, clouds and
  * sand simply travel with the camera. Everything on the sand is pinned to the
@@ -47,18 +50,9 @@ export class Scenery {
     }
     this.far.add(makeClouds());
     this.rows = [
-      new ShoreRow(makePalm(), 64, 11, (id, d) => {
-        d.position.set(lerp(22, 52, hash(id * 7.1)), 1.5, hash(id * 1.3) * 8);
-        d.scale.setScalar(lerp(0.8, 1.35, hash(id * 3.7)));
-      }),
-      new ShoreRow(makeUmbrella(), 60, 9, (id, d) => {
-        d.position.set(lerp(8, 19, hash(id * 4.3)), 0.8, hash(id * 2.9) * 7);
-        d.rotation.z = (hash(id * 8.3) - 0.5) * 0.35;
-      }, UMBRELLA_COLORS),
-      new ShoreRow(makeTower(), 5, 190, (_, d) => {
-        d.position.set(13, 0.6, 60);
-        d.rotation.y = 0; // looking out to sea
-      }),
+      propRow(makePalm(), 64, palms),
+      propRow(makeUmbrella(), 60, umbrellas, (id, d) => (d.rotation.z = (hash(id * 8.3) - 0.5) * 0.25), UMBRELLA_COLORS),
+      propRow(makeTower(), 5, towers, (_, d) => (d.rotation.y = 0)), // looking out to sea
     ];
     this.group.add(this.far, this.beach, ...this.rows.map((r) => r.mesh));
   }
@@ -67,7 +61,7 @@ export class Scenery {
   update(x: number, z: number, shore: number) {
     this.far.position.set(x, 0, z);
     // Move in whole steps: the bumps on the sand then stay where they are.
-    this.beach.position.set(shore, 0, Math.round(z / BEACH_REPEAT) * BEACH_REPEAT);
+    this.beach.position.set(shore, 0, Math.round(z / DUNE_REPEAT) * DUNE_REPEAT);
     for (const row of this.rows) row.update(shore, z);
   }
 }
@@ -115,6 +109,16 @@ export class ShoreRow {
   }
 }
 
+/** Things from beach.ts, standing on the sand. `pose` can tilt or turn them. */
+function propRow(geometry: THREE.BufferGeometry, count: number, row: PropRow, pose?: (id: number, d: THREE.Object3D) => void, tints?: THREE.Color[]) {
+  return new ShoreRow(geometry, count, row.gap, (id, d) => {
+    const prop = row.at(id);
+    d.position.set(prop.inland, groundAt(tuning.coast.shore + prop.inland, prop.z) - 0.1, prop.z - id * row.gap);
+    d.scale.setScalar(prop.scale);
+    pose?.(id, d);
+  }, tints);
+}
+
 /** Steep, green and fluted, like the cliffs of Oahu: a cone with gullies cut down its sides. */
 function makeMountain(radius: number, height: number, ridges: number, haze: number) {
   const RINGS = 12;
@@ -158,26 +162,32 @@ function makeMountain(radius: number, height: number, ridges: number, haze: numb
   );
 }
 
-/** A long strip: shore foam, sand, then bushes and low hills behind. */
+/** A long strip: from the shallows up over the sand, then bushes and low hills behind. */
 function makeBeach() {
-  // Across the strip: [metres inland, height, bumpiness, colour]
-  const PROFILE: [number, number, number, THREE.Color][] = [
-    [-7, 0.12, 0, palette.foam], [-1, 0.3, 0, palette.foam],
-    [0, 0.35, 0, palette.sandWet], [7, 0.9, 0.1, palette.sand], [24, 2.6, 0.5, palette.sand],
-    [30, 5, 2.5, palette.jungle], [44, 11, 5, palette.jungleDark], [75, 19, 8, palette.jungle], [130, 30, 16, palette.jungleDark], [220, 0, 0, palette.jungleDark],
-  ];
+  // Points across the strip, metres inland. Close together where you walk.
+  const ACROSS = [-14, -11, -8, -5.5, -3, -1, 1, 3, 5.5, 8, 11, 14, 18, 22, 26, 30, 34, 38, 42, 46, 49, 53, 60, 75, 105, 160, 250];
   const positions: number[] = [];
   const colors: number[] = [];
   const index: number[] = [];
+  const c = new THREE.Color();
   const rows = Math.floor((BEACH_LENGTH * 2) / BEACH_STEP);
   for (let r = 0; r <= rows; r++) {
-    PROFILE.forEach(([inland, height, bump, color], i) => {
-      const jag = hash((r % (BEACH_REPEAT / BEACH_STEP)) * 13.7 + i * 5.1);
-      positions.push(inland + (i > 1 ? (jag - 0.5) * 3 : jag * 4), height + (jag - 0.5) * bump, r * BEACH_STEP - BEACH_LENGTH);
-      colors.push(color.r, color.g, color.b);
-      if (r < rows && i < PROFILE.length - 1) {
-        const a = r * PROFILE.length + i;
-        const b = a + PROFILE.length;
+    const z = r * BEACH_STEP - BEACH_LENGTH;
+    const id = r % (DUNE_REPEAT / BEACH_STEP); // the same colours come round again
+    ACROSS.forEach((inland, i) => {
+      const jag = hash(id * 13.7 + i * 5.1) - 0.5;
+      const wild = inland > 46 ? jag * Math.min(14, (inland - 46) * 0.7) : 0; // only the jungle is bumpy
+      const side = inland > 42 ? jag * 5 : jag; // and its edge ragged
+      positions.push(inland + side, groundAt(tuning.coast.shore + inland + side, z) + wild, z);
+      if (inland < 46) {
+        c.lerpColors(palette.sandWet, palette.sand, smoothstep(1, 7, inland + jag * 3));
+        if (inland < 0) c.lerp(palette.sandSea, smoothstep(0, 6, -inland));
+        c.multiplyScalar(0.95 + 0.1 * hash(id * 3.9 + i * 8.7));
+      } else c.lerpColors(palette.jungle, palette.jungleDark, hash(id * 6.1 + i * 2.3));
+      colors.push(c.r, c.g, c.b);
+      if (r < rows && i < ACROSS.length - 1) {
+        const a = r * ACROSS.length + i;
+        const b = a + ACROSS.length;
         index.push(a, b, a + 1, a + 1, b, b + 1);
       }
     });

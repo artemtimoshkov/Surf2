@@ -5,7 +5,7 @@ import { promptsFor } from './prompts';
 import './hud.css';
 
 const END_TITLE: Record<EndReason, string> = {
-  finished: 'Rode it all the way!',
+  finished: 'All the way to the beach!',
   kickout: 'Clean kick-out!',
   lost: 'Lost the wave',
   missed: 'Not enough paddling!',
@@ -76,12 +76,14 @@ export class Hud {
     let keys = '';
 
     switch (game.state) {
+      case 'walking':
+        [title, sub] = this.walkingBanner();
+        status = this.theWay();
+        keys = hint('walk', 'W') + hint('turn', 'A', 'D');
+        break;
       case 'swimming':
         [title, sub] = this.swimmingBanner();
-        if (!game.inLineup) {
-          const { distance, turn } = game.toLineup;
-          status = `${arrow(turn)} ${Math.round(distance / 5) * 5} m ${touch ? 'to go' : 'to the surf spot'}`;
-        }
+        if (!game.inLineup) status = this.theWay();
         keys = hint('swim', 'W') + hint('turn', 'A', 'D');
         keys += hint(does.action, 'Space');
         break;
@@ -137,6 +139,19 @@ export class Hud {
     }
   }
 
+  /** Which way to the surfers, and how far. */
+  private theWay() {
+    const { distance, turn } = this.game.toLineup;
+    return `${arrow(turn)} ${Math.round(distance / 5) * 5} m ${this.isTouch() ? 'to go' : 'to the surf spot'}`;
+  }
+
+  private walkingBanner(): [title: string, sub: string] {
+    const { game } = this;
+    if (game.hasNews) return [END_TITLE[game.endReason], this.howItEnded()];
+    if (!game.foundLineup && game.time < HELLO) return ['Swim out to the surfers', this.isTouch() ? 'Hold to walk into the sea, drag to turn' : 'Hold W to walk into the sea'];
+    return ['', ''];
+  }
+
   /** While swimming: most urgent first. */
   private swimmingBanner(): [title: string, sub: string] {
     const { game } = this;
@@ -152,7 +167,7 @@ export class Hud {
       return [next.big ? 'Big one coming!' : 'Here comes your wave', touch ? 'Hold the screen to paddle' : 'Hold W to paddle'];
     }
     if (game.inLineup) return ['', touch ? 'Let go and wait here for a wave' : 'Stop and wait here for a wave'];
-    if (!game.foundLineup && game.time < HELLO) return ['Swim out to the surfers', touch ? 'Hold to swim, drag to turn' : 'Hold W, and dive under the waves'];
+    if (!game.foundLineup && game.time < HELLO) return ['', touch ? 'Dive under the waves with the button' : 'Dive under the waves with Space'];
     return ['', ''];
   }
 
@@ -178,7 +193,7 @@ export class Hud {
     }
     if (player.canEnterBarrel) return ['', '']; // the big title says it all
     if (player.kickingOut) return ['Kicking out, bank it!', 'good'];
-    if (wave.phase === 'dying') return ['Wave is fading, ride it out', 'good'];
+    if (wave.phase === 'dying') return ['Ride it to the beach!', 'good'];
     if (player.loseDanger > warnAt) return ['Losing the wave! Get back to the foam', 'warn'];
     if (player.pocket > 0.75 && player.foam === 0) return ['In the pocket', 'good'];
     return ['', ''];

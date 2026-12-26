@@ -9,6 +9,9 @@ import { describeTrick, Score } from './score';
  * THE STATE MACHINE
  * =================
  *
+ *   walking     on the beach, board under your arm. You start here
+ *      |  ^     wade in past your waist: swimming. Swim in to knee deep: walking
+ *      v  |
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
  *      |        in the line-up, and a wave arrives behind you
  *   paddling    hold W to catch it          --> too slow: swimming
@@ -16,7 +19,8 @@ import { describeTrick, Score } from './score';
  *   popup       caught, time the stand-up   --> outside the green: swimming, wave rolls on
  *      |
  *   riding      the real thing              --> eaten by foam: wipeout
- *      |                                    --> wave died, lost or kicked out: swimming
+ *      |                                    --> lost it or kicked out: swimming
+ *      |                                    --> rode it to the beach: walking
  *   airborne    off the lip and back        --> bad landing: wipeout
  *
  *   wipeout leads back to swimming too. Nothing ever resets: you carry on from
@@ -35,8 +39,8 @@ import { describeTrick, Score } from './score';
  * only way to change state is `go`. So to understand any behaviour, find the
  * state it happens in and read that one block.
  */
-export type StateName = 'swimming' | 'paddling' | 'popup' | 'riding' | 'airborne' | 'wipeout';
-/** `missed`: too slow paddling. `early` / `late`: pop-up outside the green. */
+export type StateName = 'walking' | 'swimming' | 'paddling' | 'popup' | 'riding' | 'airborne' | 'wipeout';
+/** `finished`: all the way to the beach. `missed`: too slow paddling. `early` / `late`: pop-up outside the green. */
 export type EndReason = 'missed' | 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
 export type Mode = 'title' | 'playing';
@@ -44,14 +48,14 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed';
+  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
   steer: number;
-  /** W held: swim or paddle, front flip. */
+  /** W held: walk, swim or paddle, front flip. */
   up: boolean;
-  /** S: swim backwards, into a barrel, back flip. */
+  /** S: go backwards, into a barrel, back flip. */
   down: boolean;
   /** True only on the step Space went down. */
   action: boolean;
@@ -112,10 +116,10 @@ export class Game {
     this.startDemo();
   }
 
-  /** GO. Also the restart. You begin by the beach, facing the sea. */
+  /** GO. Also the restart. You begin on the beach, facing the sea. */
   startRun() {
     const { shore } = tuning.coast;
-    const x = shore - tuning.swim.startBefore;
+    const x = shore + tuning.walk.startInland;
     this.mode = 'playing';
     this.newsLeft = 0;
     this.foundLineup = false;
@@ -123,9 +127,10 @@ export class Game {
     this.untilBarrel = tuning.barrel.first;
     this.sea.reset(x - tuning.swim.firstWave, x, 0, false);
     this.player.place(x, 0, Math.PI / 2);
+    this.player.afoot = this.player.stand = 1;
     this.cuts++;
     this.fade = 1;
-    this.go('swimming');
+    this.go('walking');
     this.sounds.push('start');
   }
 
@@ -196,6 +201,18 @@ export class Game {
   }
 
   private readonly states: Record<StateName, State> = {
+    /** The beach is yours too. Knee deep is where walking and swimming meet. */
+    walking: {
+      enter: () => this.player.startWalking(),
+      update: (c, dt) => {
+        const { player, sea } = this;
+        player.walk(c.steer, (c.up ? 1 : 0) - (c.down ? 1 : 0), dt);
+        player.u += sea.follow(player.u);
+        if (player.steps(dt)) this.sounds.push(player.isWet ? 'wetStep' : 'step');
+        if (player.depth > tuning.walk.swimDeep) this.go('swimming');
+      },
+    },
+
     /** The whole sea is yours. Reach the line-up and wait, and a wave will come. */
     swimming: {
       enter: () => this.player.startSwimming(),
@@ -211,6 +228,10 @@ export class Game {
         if (hit) {
           this.washed = true;
           return this.go('wipeout');
+        }
+        if (player.depth < tuning.walk.kneeDeep) {
+          this.sounds.push('ashore');
+          return this.go('walking');
         }
         if (!this.inLineup) return;
         this.foundLineup = true;
@@ -258,11 +279,11 @@ export class Game {
         this.scoreRiding(dt);
         this.bringBarrels(dt);
 
-        const dying = wave.phase === 'dying'; // no cruel deaths on the last ripple
+        const dying = wave.phase === 'dying'; // no cruel deaths on the way in
         if (event === 'launch') {
           this.sounds.push('launch');
           this.go('airborne');
-        } else if (dying && wave.amount <= tuning.waveLife.endHeight) this.endRide('finished');
+        } else if (player.depth < tuning.walk.kneeDeep) this.endRide('finished');
         else if (event === 'kickout') this.endRide('kickout');
         else if (player.tubing && player.ahead < tuning.barrel.fullReach && wave.barrelPhase === 'closing' && wave.tube < tuning.barrel.shutAt) this.wipeOut('The barrel shut on you');
         else if (!dying && player.foamDanger >= 1) this.wipeOut('Eaten by the whitewater');
@@ -402,6 +423,6 @@ export class Game {
       this.isRecord = score.lastBank > this.bestWave;
       if (this.isRecord) save('bestWave', (this.bestWave = score.lastBank));
     }
-    this.go('swimming');
+    this.go(reason === 'finished' ? 'walking' : 'swimming');
   }
 }

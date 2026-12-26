@@ -11,6 +11,7 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
   popup: { duration: [0.4, 3, 0.05], sweetStart: [0, 1, 0.01], sweetEnd: [0, 1, 0.01], speed: [5, 27, 0.5] },
   audio: { master: [0, 1, 0.01], ocean: [0, 1, 0.01], roar: [0, 1, 0.01], hiss: [0, 1, 0.01], effects: [0, 1, 0.01] },
   swim: { speed: [2, 25, 0.5], turnRate: [0.5, 5, 0.1], breath: [1, 30, 0.5], washTime: [0.5, 5, 0.1], hitHeight: [0, 8, 0.1] },
+  walk: { speed: [1, 20, 0.5], turnRate: [0.5, 6, 0.1], kneeDeep: [0.2, 1, 0.05], shove: [0, 12, 0.5] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
   air: {
     minUpSpeed: [0, 15, 0.1], baseLift: [0, 12, 0.1], speedLift: [0, 1, 0.01], driveLift: [0, 1, 0.01], jumpLift: [0, 8, 0.1],

@@ -39,7 +39,9 @@ export const tuning = {
 
   waveLife: {
     breakTime: 1.3, // seconds from starting to break to breaking at full power
-    endHeight: 0.4, // the ride is over once it has shrunk to this fraction
+    noJumps: 0.55, // once it has shrunk to this fraction there is nothing left to jump off
+    rideIn: 0.75, // and from here the board swings round to face the beach
+    rideInDeg: -62, // that way. -90 = straight at it
   },
 
   /**
@@ -53,8 +55,9 @@ export const tuning = {
     growFrom: -210, // swells start to feel the bottom here...
     growTo: -45, // ...and are full size here
     swell: 0.3, // size far out at sea (fraction)
-    dieFrom: 75, // metres before the shore where waves start to die
-    dieTo: 5, // and where nothing is left
+    dieFrom: 62, // metres before the shore where waves start to shrink
+    atShore: 0.24, // how much is left when they reach the waterline
+    runUp: 15, // and they run this far up the sand
     // The line-up: where you can catch waves, and where the other surfers float
     lineupFrom: -64,
     lineupTo: 4,
@@ -96,9 +99,23 @@ export const tuning = {
     washTime: 2.1, // seconds it carries you along if it does hit you
     warnTime: 2.6, // "wave coming" this long before it hits...
     diveNow: 0.9, // ...and "dive!" from here
-    firstWave: 75, // when you start, the nearest wave is this far out from you
-    startBefore: 16, // you begin this far from the waterline
-    shallow: 9, // you cannot get closer to it than this. For now
+    firstWave: 20, // when you start, the nearest wave is this far out from you, so the next one is a while off
+  },
+
+  /** On your own two feet, board under your arm. */
+  walk: {
+    speed: 6.5, // m/s, a cheerful jog
+    backSpeed: 2.5,
+    startStop: 6, // how quickly you get going and stop
+    turnRate: 2.6, // rad/s
+    kneeDeep: 0.6, // metres of water. Come in to here and you hop off and pick up the board
+    swimDeep: 1.05, // wade out to here and you are swimming again
+    wadeSlow: 0.45, // how much deep water slows your legs
+    shove: 3.5, // whitewater pushes you up the beach at this speed
+    furthest: 44, // metres from the water where the jungle stops you
+    startInland: 9, // you begin the game here
+    step: 1.25, // metres per step: sound, splashes and legs
+    pickUp: 4.5, // how fast the board goes from under your feet to under your arm
   },
 
   /** Every wave is a little different. These scale the numbers in `wave` above. */
@@ -337,6 +354,7 @@ export const tuning = {
     swimHeight: 3.4,
     swimLook: 6,
     swimYawRate: 3,
+    walkLift: 0.5, // on your feet you are taller
     swimRate: 2.6, // how fast it blends in and out
     diveCloser: 2.5, // under water it comes this much nearer
     diveHeight: 0.5, // just above you
@@ -468,6 +486,9 @@ export const tuning = {
     squashSpring: 190, // how fast it springs back
     squashDamping: 11, // how soon it settles
     tuck: 0.6, // crouch in the air and in the barrel
+    stride: 0.42, // how far the legs swing when walking
+    kneeLift: 0.26,
+    runLean: 0.16, // leaning into a jog
     absorbRate: 4, // how fast the knees recover after a landing or a driving turn
   },
 
