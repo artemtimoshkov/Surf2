@@ -1,5 +1,4 @@
 import type { Game } from '../game/game';
-import { howToCards } from './howTo';
 import './menus.css';
 
 export interface MenuActions {
@@ -7,16 +6,11 @@ export interface MenuActions {
   resume: () => void;
   toggleMute: () => void;
   toggleCamera: () => void;
-  openHelp: () => void;
-  closeHelp: () => void;
 }
-
-/** 'first' = shown by itself before somebody's very first run. */
-export type Help = 'closed' | 'open' | 'first';
 
 const number = (n: number) => Math.round(n).toLocaleString('en-GB');
 
-/** Title, how-to-play, pause and end screens. At most one shows at a time. */
+/** Title and pause screens. At most one shows at a time. */
 export class Menus {
   private root = document.createElement('div');
   private shown = '';
@@ -46,80 +40,60 @@ export class Menus {
     this.shown = '';
   }
 
-  update(paused: boolean, help: Help) {
+  update(paused: boolean) {
     const { mode } = this.game;
-    const screen = help !== 'closed' ? 'help' : mode === 'playing' ? (paused ? 'pause' : 'none') : mode;
+    const screen = mode === 'playing' ? (paused ? 'pause' : 'none') : 'title';
     if (screen === this.shown) return;
     this.shown = screen;
     this.root.className = screen;
-    this.root.innerHTML = { title: () => this.title(), help: () => this.help(help === 'first'), pause: () => this.pause(), over: () => this.over(), none: () => '' }[screen]();
+    this.root.innerHTML = { title: () => this.title(), pause: () => this.pause(), none: () => '' }[screen]();
     this.root.scrollTop = 0;
   }
 
   private title() {
-    const { localBest } = this.game;
+    const { bestWave } = this.game;
     return `
       <h1><span>Surfing</span> <span>Game</span></h1>
       <div class="foot">
-        ${localBest ? `<p class="best">Your best: <b>${number(localBest)}</b></p>` : ''}
+        ${bestWave ? `<p class="best">Your best wave: <b>${number(bestWave)}</b></p>` : ''}
         <button class="go" data-do="go" type="button">GO!</button>
         <div class="row">
-          <button data-do="openHelp" type="button">How to play</button>
           ${this.soundButton()}
         </div>
-      </div>`;
-  }
-
-  private help(first: boolean) {
-    return `
-      <div class="card">
-        <h2>How to play</h2>
-        ${howToCards(this.settings().touch)}
-        <button class="go" data-do="closeHelp" type="button">${first ? "Let's surf" : 'Got it'}</button>
       </div>`;
   }
 
   private pause() {
-    const { touch } = this.settings();
+    const { touch, camera } = this.settings();
+    const { score, bestWave } = this.game;
+    const stat = (name: string, value: string) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
     return `
       <div class="card">
         <h2>Paused</h2>
         <button class="go" data-do="resume" type="button">Carry on</button>
-        <div class="row">
-          <button data-do="go" type="button">Restart</button>
-          ${this.soundButton()}
-          <button data-do="toggleCamera" type="button">Camera: ${this.settings().camera}</button>
-          <button data-do="openHelp" type="button">How to play</button>
-        </div>
-        ${touch ? '' : '<p class="keys"><kbd>P</kbd> pause <kbd>R</kbd> restart <kbd>C</kbd> camera <kbd>M</kbd> mute</p>'}
-      </div>`;
-  }
-
-  private over() {
-    const { score, isRecord, localBest } = this.game;
-    const stat = (name: string, value: string) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
-    return `
-      <div class="card">
-        <h2>${isRecord ? 'New record!' : "Time's up!"}</h2>
-        <p class="total">${number(score.total)}</p>
-        ${isRecord ? '' : `<p class="best">Your best: <b>${number(localBest)}</b></p>`}
         <dl>
           ${stat('Best wave', number(score.best))}
           ${stat('Longest barrel', score.longestBarrel ? `${score.longestBarrel.toFixed(1)} s` : 'None')}
           ${stat('Biggest air', score.biggestAir > 0.05 ? `${score.biggestAir.toFixed(1)} m` : 'None')}
         </dl>
-        <button class="go" data-do="go" type="button">One more wave</button>
-        <p class="share"><span>${this.shareLine()}</span> <button data-do="share" type="button">${this.canShare() ? 'Share' : 'Copy'}</button></p>
+        ${bestWave ? `<p class="best">Your best wave ever: <b>${number(bestWave)}</b></p>` : ''}
+        <div class="row">
+          <button data-do="go" type="button">Start over</button>
+          ${this.soundButton()}
+          <button data-do="toggleCamera" type="button">Camera: ${camera}</button>
+          ${score.best ? `<button data-do="share" type="button">${this.canShare() ? 'Share' : 'Copy score'}</button>` : ''}
+        </div>
+        ${touch ? '' : '<p class="keys"><kbd>P</kbd> pause <kbd>R</kbd> start over <kbd>C</kbd> camera <kbd>M</kbd> mute</p>'}
       </div>`;
   }
 
   private shareLine() {
-    const { total, longestBarrel, biggestAir } = this.game.score;
+    const { best, longestBarrel, biggestAir } = this.game.score;
     const extras = [
       longestBarrel ? `a ${longestBarrel.toFixed(1)}s barrel` : '',
       biggestAir > 0.05 ? `a ${biggestAir.toFixed(1)}m air` : '',
     ].filter(Boolean).join(' and ');
-    return `I scored ${number(total)} in Surfing Game${extras ? ` with ${extras}` : ''}. Beat that!`;
+    return `I scored ${number(best)} on one wave in Surfing Game${extras ? ` with ${extras}` : ''}. Beat that!`;
   }
 
   private soundButton() {
@@ -150,10 +124,7 @@ export class Menus {
       await navigator.clipboard.writeText(`${text} ${url}`.trim());
       button.textContent = 'Copied!';
     } catch {
-      // Not allowed here: select the line, so it can be copied by hand.
-      const line = this.root.querySelector('.share span');
-      if (line) getSelection()?.selectAllChildren(line);
-      button.textContent = 'Selected';
+      button.textContent = "Can't copy here";
     }
   }
 }

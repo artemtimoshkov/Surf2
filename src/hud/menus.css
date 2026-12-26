@@ -15,7 +15,7 @@
 }
 #menus.none { display: none; }
 #menus.title { justify-content: space-between; }
-#menus.pause, #menus.over, #menus.help { background: rgba(6, 60, 84, 0.42); }
+#menus.pause { background: rgba(6, 60, 84, 0.42); }
 #menus h1 {
   margin: 2vh 0 0;
   font-size: clamp(56px, 17vmin, 168px);
@@ -76,19 +76,15 @@
 }
 #menus .card .best, #menus .card .keys { padding: 0; background: none; text-shadow: none; }
 #menus .card .best b { color: #d63e18; }
-#menus .total { font-size: clamp(54px, 15vmin, 116px); line-height: 0.95; color: #ff5a36; font-variant-numeric: tabular-nums; }
 #menus dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 0; }
 #menus dl div { padding: 10px 4px; border-radius: 16px; background: #c6f1f3; }
 #menus dt { font-size: 14px; }
 #menus dd { margin: 0; font-size: clamp(20px, 4.4vmin, 32px); }
 #menus .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-#menus .share { font-size: 15px; line-height: 1.6; }
-#menus .share span { user-select: text; -webkit-user-select: text; }
 /* A phone on its side: less height than anything else needs. */
 @media (max-height: 460px) {
   #menus .card { width: min(700px, 100%); gap: 7px; padding: 10px 20px; border-radius: 22px; }
-  #menus .total { font-size: 46px; }
-  #menus h2 { font-size: 26px; }
+    #menus h2 { font-size: 26px; }
   #menus dl div { padding: 4px; }
   #menus .go { font-size: 30px; }
   #menus.title h1 { font-size: 64px; }

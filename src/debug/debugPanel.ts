@@ -9,19 +9,17 @@ type Range = [min: number, max: number, step: number];
 const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tuning)[G], Range>> } = {
   paddle: { stroke: [0.2, 3, 0.01], drag: [0, 4, 0.05], maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1] },
   popup: { duration: [0.4, 3, 0.05], sweetStart: [0, 1, 0.01], sweetEnd: [0, 1, 0.01], speed: [5, 27, 0.5] },
-  session: { seconds: [10, 600, 5] },
-  toys: { gapMin: [10, 200, 1], gapMax: [10, 300, 1], ringHeight: [0, 8, 0.1], ringForgive: [0, 3, 0.1], surferPace: [0, 1, 0.01] },
   audio: { master: [0, 1, 0.01], ocean: [0, 1, 0.01], roar: [0, 1, 0.01], hiss: [0, 1, 0.01], effects: [0, 1, 0.01] },
   waiting: { minTime: [0, 30, 0.5], maxTime: [0, 40, 0.5], retryTime: [0, 20, 0.5] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
   air: {
-    minUpSpeed: [0, 15, 0.1], baseLift: [0, 12, 0.1], speedLift: [0, 0.15, 0.001], driveLift: [0, 0.2, 0.001], jumpLift: [0, 8, 0.1],
+    minUpSpeed: [0, 15, 0.1], baseLift: [0, 12, 0.1], speedLift: [0, 1, 0.01], driveLift: [0, 1, 0.01], jumpLift: [0, 8, 0.1],
     gravity: [3, 30, 0.1], spinRate: [1, 14, 0.1], flipRate: [1, 14, 0.1], alignAssist: [0, 10, 0.1],
     cleanDeg: [5, 90, 1], sketchyDeg: [10, 170, 1], keepUp: [0.3, 1.3, 0.01],
   },
   barrel: {
-    formTime: [0.3, 4, 0.1], openTime: [1, 12, 0.1], closeTime: [0.3, 4, 0.1], closeSurge: [1, 2.5, 0.01],
-    throwScale: [0.8, 2, 0.01], clipTime: [0.05, 2, 0.01],
+    gapMin: [3, 120, 1], gapMax: [3, 120, 1], formTime: [0.3, 4, 0.1], openTime: [1, 15, 0.1], closeTime: [0.3, 5, 0.1],
+    throw: [4, 16, 0.1], taller: [0, 0.6, 0.01], reach: [6, 40, 0.5], fullReach: [3, 30, 0.5], push: [0, 25, 0.5],
   },
   stall: { drag: [0, 6, 0.1], spill: [0, 1, 0.01], grip: [0, 1, 0.01] },
   drive: { perTurn: [0, 1, 0.01], rhythm: [0.5, 8, 0.1], fade: [0, 2, 0.01], keptAfterAir: [0, 1, 0.01], dragCut: [0, 0.9, 0.01] },

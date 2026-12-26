@@ -27,6 +27,7 @@ export class ChaseCamera {
   private wide = 1; // 1 = pulled back for waiting and paddling, 0 = riding
   private shake = 0; // seconds of shaking left
   private air = 0; // 1 = airborne
+  private show = 0; // 1 = turned to look at a barrel from outside
   /** 0 = outside, 1 = under the lip with the surfer. */
   tube = 0;
 
@@ -70,13 +71,17 @@ export class ChaseCamera {
     this.air = lerp(this.air, p.airborne ? 1 : 0, ease(c.airRate));
     this.tube = lerp(this.tube, p.inBarrel || p.enteringBarrel ? 1 : 0, ease(c.barrelRate));
     const { tube } = this;
+    const { barrelPhase, barrelClock } = this.wave;
+    const barrelUp = barrelPhase === 'forming' || (barrelPhase === 'open' && barrelClock < c.showTime);
+    this.show = lerp(this.show, barrelUp && !p.tubing && !p.airborne ? 1 : 0, ease(c.showRate));
+    const show = this.show * (1 - tube);
     const close = Math.max(this.wide, tube); // follow the surfer exactly
     this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, close)), ease(c.followRate));
     this.focusY = lerp(this.focusY, surferY * lerp(c.heightFollow, 1, tube), ease(c.followRate));
     this.wide = lerp(this.wide, wideShot ? 1 : 0, ease(c.paddleRate));
     // Once the wave has rolled on without us, get behind it too and watch it go.
     const over = this.wide * smoothstep(0, 9, -p.u);
-    const bias = (c.faceBiasDeg * (1 - tube) + c.paddleBiasDeg * this.wide) * (1 - over) * DEG;
+    const bias = (c.faceBiasDeg * (1 - tube) + c.paddleBiasDeg * this.wide + c.showBiasDeg * show) * (1 - over) * DEG;
     this.yaw = lerp(this.yaw, p.heading * c.yawFollow * (1 - this.wide) + bias, ease(c.yawRate));
     this.roll = lerp(this.roll, -p.steer * p.carve * c.rollDeg * DEG, ease(c.rollRate));
     const speed01 = clamp((p.speed - tuning.steering.fullTurnSpeed) / (tuning.speed.max - tuning.steering.fullTurnSpeed), 0, 1);
@@ -86,10 +91,10 @@ export class ChaseCamera {
     const dirX = -Math.sin(this.yaw); // the way the camera faces, flattened
     const dirZ = Math.cos(this.yaw);
     const view = c.views[this.view];
-    const openBack = c.distance * view.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance + this.air * c.airDistance;
+    const openBack = c.distance * view.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance + this.air * c.airDistance + show * c.showBack;
     const back = lerp(openBack, c.barrelDistance, tube);
-    let x = this.focusU - dirX * back + lerp(c.side, c.barrelSide, tube) * (1 - over);
-    const z = p.z - dirZ * back;
+    let x = this.focusU - dirX * back + lerp(c.side + show * c.showSide, c.barrelSide, tube) * (1 - over);
+    const z = p.z - dirZ * back + show * c.showAhead;
     let y = this.focusY + lerp(c.height * view.height + this.wide * c.paddleHeight, c.barrelHeight, tube);
 
     // 3. Stay in front of the falling lip, never behind that curtain of water...

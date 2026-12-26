@@ -107,8 +107,9 @@ export class Player {
   inBarrel = false;
   /** 0 = at the mouth of the barrel, 1 = as deep as it goes. */
   barrelDepth = 0;
-  /** Touching the falling curtain. */
-  clipped = false;
+  /** Holding S for a barrel: sliding in, or staying in. */
+  tubing = false;
+  private tubeHold = 0; // seconds
   stalling = false;
   /** 0..1 knees bent from a landing or a driving turn. Looks only. */
   absorb = 0;
@@ -134,7 +135,7 @@ export class Player {
     this.steer = this.carve = this.lipHit = this.foam = 0;
     this.effort = this.stand = this.wobble = 0;
     this.foamDanger = this.loseDanger = 0;
-    this.tumbling = this.airborne = this.inBarrel = this.clipped = this.stalling = false;
+    this.tumbling = this.airborne = this.inBarrel = this.tubing = this.stalling = false;
     this.absorb = this.jumpWanted = this.kickOut = 0;
     this.updatePlace();
   }
@@ -220,8 +221,8 @@ export class Player {
     this.buildDrive(dt);
     this.stall(down, dt);
     this.move(dt);
+    this.rideBarrel(down, dt);
     this.keepOnWave(input, dt);
-    this.updateBarrel();
     this.updateDanger(dt);
     this.stand = lerp(this.stand, 1, damp(tuning.popup.standRate, dt));
     this.absorb = Math.max(0, this.absorb - tuning.pose.absorbRate * dt);
@@ -275,10 +276,15 @@ export class Player {
     return 'launch';
   }
 
-  /** Lined up for a barrel and braking for it: the camera uses this to get in first. */
+  /** About to slide in: the camera uses this to get in first. */
   get enteringBarrel() {
-    const { wave } = this;
-    return this.stalling && wave.tube > 0.3 && this.ahead < wave.lipStart && this.u < wave.curtainU;
+    return this.tubing && this.ahead < this.wave.lipStart + 3;
+  }
+
+  /** There is a barrel right behind us and we are not in it. */
+  get canEnterBarrel() {
+    const { barrelPhase } = this.wave;
+    return (barrelPhase === 'forming' || barrelPhase === 'open') && !this.inBarrel && !this.tubing;
   }
 
   /** Stalling digs the tail in, which holds you up on the face. */
@@ -304,7 +310,7 @@ export class Player {
   private launch(jumped: boolean) {
     const a = tuning.air;
     const climbing = Math.max(0, this.speed * Math.sin(this.heading));
-    this.vy = Math.min(a.maxLift, a.baseLift + climbing * climbing * (a.speedLift + a.driveLift * this.drive) + (jumped ? a.jumpLift : 0));
+    this.vy = Math.min(a.maxLift, a.baseLift + climbing * (a.speedLift + a.driveLift * this.drive) + (jumped ? a.jumpLift : 0));
     this.y = this.wave.height(this.u, this.z);
 
     const big = clamp((this.vy - a.baseLift) / (a.maxLift - a.baseLift), 0, 1);
@@ -377,23 +383,36 @@ export class Player {
     return result;
   }
 
-  /** Are we under the roof, or touching the curtain? */
-  private updateBarrel() {
+  /**
+   * BARRELS have one rule. Hold S and you slide back into the tunnel, deeper the
+   * longer you hold. Let go and the wave shoots you out of the front again.
+   * A and D still move you up and down a little in there.
+   */
+  private rideBarrel(down: boolean, dt: number) {
+    const { wave } = this;
     const b = tuning.barrel;
-    const covered = this.wave.covered(this.ahead);
-    const curtain = this.wave.curtainU;
-    this.clipped = covered && Math.abs(this.u - curtain) < b.curtain;
-    // Once inside, brushing the curtain does not count as leaving.
-    this.inBarrel = covered && this.u < curtain + (this.inBarrel ? b.curtain : -b.curtain);
-    if (this.inBarrel) {
-      this.barrelDepth = clamp(1 - this.ahead / b.fullReach, 0, 1);
+    this.tubing = down && wave.tube > b.enterAt && this.ahead < wave.lipStart + b.enterFrom;
+    if (this.tubing) {
+      this.tubeHold += dt;
+      const line = wave.curtainU * b.line - this.steer * b.wander;
+      this.u = lerp(this.u, line, damp(b.slideRate, dt));
+      this.heading = lerp(this.heading, 0, damp(b.slideRate, dt));
+      this.speed = lerp(this.speed, wave.peelSpeed, damp(b.slideRate, dt));
+      // Get in front of the mouth first, then drop back into it: never through the wall.
+      const linedUp = Math.abs(this.u - line) < 1.5 || this.inBarrel;
+      const spot = wave.pocketZ + (linedUp ? lerp(b.shallow, b.deep, clamp(this.tubeHold / b.deepTime, 0, 1)) : wave.lipStart + 1);
+      this.z += clamp((spot - this.z) * 2.5, -b.slideSpeed, b.slideSpeed) * dt;
+    } else {
+      this.tubeHold = 0;
+      const mouth = wave.lipStart + b.clear;
+      if (wave.tube > 0 && this.ahead < mouth) {
+        this.z += b.push * smoothstep(0, 4, mouth - this.ahead) * dt;
+        if (this.inBarrel) this.speed = Math.max(this.speed, b.exitSpeed);
+      }
     }
-  }
-
-  /** Clipped something solid: lose speed and balance, but stay on. */
-  bump(speedKept: number, wobble: number) {
-    this.speed *= speedKept;
-    this.wobble = Math.max(this.wobble, wobble);
+    this.ahead = this.z - wave.pocketZ;
+    this.inBarrel = wave.covered(this.ahead) && this.u < wave.curtainU;
+    this.barrelDepth = this.inBarrel ? clamp(1 - this.ahead / b.fullReach, 0, 1) : 0;
   }
 
   /** Skip straight to surfing. Used behind the menus. */
@@ -424,7 +443,7 @@ export class Player {
       spin: 0, spinRate: -w.spin * 1.6,
     });
     this.tumbling = true;
-    this.airborne = this.inBarrel = this.clipped = this.stalling = false;
+    this.airborne = this.inBarrel = this.tubing = this.stalling = false;
     this.hitWater = false;
     this.steer = this.carve = this.lipHit = 0;
     this.splashes.push({ u: this.u, z: this.z, size: 0.7 });
@@ -471,7 +490,7 @@ export class Player {
     const slow = damp(tuning.rideEnd.coastDrag, dt);
     this.steer = lerp(this.steer, 0, slow);
     this.carve = this.lipHit = this.effort = this.absorb = 0;
-    this.inBarrel = this.clipped = this.stalling = false;
+    this.inBarrel = this.tubing = this.stalling = false;
     this.wobble *= 1 - slow;
     this.speed *= 1 - slow;
     this.heading = lerp(this.heading, 0, slow);
@@ -496,15 +515,8 @@ export class Player {
     const turnRate = this.steer * st.turnRate * awake * stiff * steady;
     this.heading += turnRate * dt;
 
-    // Hands off: settle back to pointing down the line. In a barrel, or stalling
-    // for one, also steer gently for the middle of the tube.
-    if (input === 0) {
-      const b = tuning.barrel;
-      const tubeRiding = this.inBarrel || (this.stalling && this.wave.tube > 0);
-      const offLine = tubeRiding ? (this.u - this.wave.curtainU * b.line) / this.wave.faceWidth : 0;
-      const rate = tubeRiding ? b.lineAssist : st.trimRate;
-      this.heading = lerp(this.heading, clamp(offLine * 4, -0.6, 0.6), damp(rate, dt));
-    }
+    // Hands off: settle back to pointing down the line.
+    if (input === 0) this.heading = lerp(this.heading, 0, damp(st.trimRate, dt));
 
     // Climbing too slowly: the nose falls away, so you can never get stuck up high.
     if (this.heading > 0) {
@@ -598,12 +610,13 @@ export class Player {
     const d = tuning.danger;
 
     // Deeper foam fills the meter faster. Any clean water drains it.
-    // Standing in the falling curtain of a barrel counts too, and is much quicker.
-    const rate = this.foam / d.foamTime + (this.clipped ? 1 / tuning.barrel.clipTime : 0);
+    const rate = this.foam / d.foamTime;
     this.foamDanger += (rate > 0 ? rate : -1 / d.foamRecover) * dt;
     this.foamDanger = clamp(this.foamDanger, 0, 1);
 
-    const tooFar = Math.max(smoothstep(d.loseStart, d.loseFull, this.ahead), this.onFlat() * d.flatWeight);
+    const { barrelPhase, barrelClock } = this.wave;
+    const pushedOut = barrelPhase !== 'none' || barrelClock < tuning.barrel.grace;
+    const tooFar = pushedOut ? 0 : Math.max(smoothstep(d.loseStart, d.loseFull, this.ahead), this.onFlat() * d.flatWeight);
     this.loseDanger += tooFar > 0.02 ? (tooFar / d.loseTime) * dt : -dt / d.loseRecover;
     this.loseDanger = clamp(this.loseDanger, 0, 1);
 

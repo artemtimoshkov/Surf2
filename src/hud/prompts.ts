@@ -25,7 +25,10 @@ export function promptsFor(game: Game): Prompts {
     case 'riding':
       p.action = 'jump';
       p.actionReady = player.canJump;
-      p.down = player.canJump && player.steer > 0.3 ? 'kick out' : 'stall';
+      // S only gets a label when it does something worth knowing about.
+      if (player.inBarrel) p.down = 'stay in';
+      else if (player.canEnterBarrel || player.tubing) p.down = 'go inside';
+      else if (player.canJump && player.steer > 0.3) p.down = 'kick out';
       [p.left, p.right] = wave.spec.dir === 1 ? ['drop', 'climb'] : ['climb', 'drop'];
       break;
     case 'airborne':
@@ -35,7 +38,7 @@ export function promptsFor(game: Game): Prompts {
       break;
     case 'wipeout':
     case 'rideEnd':
-      if (game.canSkip) p.action = game.isLastWave ? 'finish' : 'next wave';
+      if (game.canSkip) p.action = 'next wave';
       break;
   }
   return p;

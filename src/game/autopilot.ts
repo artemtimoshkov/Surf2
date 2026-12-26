@@ -1,6 +1,6 @@
 import type { Controls, Game } from './game';
 
-/** Surfs by itself behind the title and end screens. Good, but not greedy. */
+/** Surfs by itself behind the title screen. Good, but not greedy. */
 export class Autopilot {
   private climbing = false;
   private swings = 0;
@@ -22,7 +22,7 @@ export class Autopilot {
       this.climbing = true;
       this.swings++;
     }
-    c.down = player.ahead > 16; // too far in front: wait for the wave
+    c.down = player.ahead > 16 && wave.tube === 0; // too far in front: wait for the wave
     const off = (this.climbing ? 1 : -0.75) - player.heading;
     c.steer = Math.abs(off) < 0.12 ? 0 : Math.sign(off);
     return c;

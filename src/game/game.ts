@@ -5,7 +5,6 @@ import { nextWave } from '../wave/nextWave';
 import { Wave } from '../wave/wave';
 import { load, save } from '../utils/storage';
 import { describeTrick, Score } from './score';
-import { Toys, type Meeting } from './toys';
 
 /**
  * THE STATE MACHINE
@@ -26,10 +25,9 @@ import { Toys, type Meeting } from './toys';
  *   The barrel is a sub-state of riding, not a box of its own: steering, speed
  *   and danger all work the same in there. `player.inBarrel` says if we are in it.
  *
- * AROUND IT ALL sits `mode`: the title screen, a 3-minute run, or the end screen.
- * Behind both screens a demo ride goes on, steered by autopilot.ts, using this
- * very same machine. A run ends when a wave ends with no time left on the clock,
- * so you always get to finish the wave you are on.
+ * AROUND IT ALL sits `mode`: the title screen, or playing. Behind the title a demo
+ * ride goes on, steered by autopilot.ts, using this very same machine. There is no
+ * clock and no end: you surf for as long as you like.
  *
  * The rules: exactly one state is active. Each state is one entry in the
  * `states` table, with `enter` (runs once) and `update` (runs every step). The
@@ -40,12 +38,12 @@ export type StateName = 'waiting' | 'paddling' | 'popup' | 'riding' | 'airborne'
 /** `missed`: too slow paddling. `early` / `late`: pop-up outside the green. */
 export type EndReason = 'missed' | 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
-export type Mode = 'title' | 'playing' | 'over';
+export type Mode = 'title' | 'playing';
 
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'bonk' | 'clonk' | 'near' | 'turtle' | 'tick' | 'lastWave' | 'start' | 'over';
+  | 'barrel' | 'start';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
@@ -69,14 +67,11 @@ export class Game {
   readonly wave = new Wave();
   readonly player = new Player(this.wave);
   readonly score = new Score();
-  readonly toys = new Toys(this.wave);
 
   mode: Mode = 'title';
-  /** Seconds left on the clock. */
-  timeLeft = tuning.session.seconds;
-  /** Best total of any run on this device. */
-  localBest = load('best', 0);
-  isRecord = false;
+  /** The most points anybody has banked from one wave on this device. */
+  bestWave = load('bestWave', 0);
+  isRecord = false; // did the last wave set it?
   sounds: Sound[] = [];
 
   state: StateName = 'waiting';
@@ -101,7 +96,7 @@ export class Game {
 
   /** Seconds in the barrel we are in or just left. */
   private tubeTime = 0;
-  private barrelPaid = false; // has the current barrel paid its exit bonus?
+  barrelPaid = false; // has the current barrel paid its exit bonus?
   /** Why the last wipeout happened, for the HUD. */
   wipeoutReason = '';
   /** 0..1 white-out covering the switch between waves. */
@@ -114,67 +109,31 @@ export class Game {
     this.startDemo();
   }
 
-  /** GO. Also the instant restart. */
+  /** GO. Also the restart. */
   startRun() {
     this.mode = 'playing';
-    this.timeLeft = tuning.session.seconds;
     this.waveCount = 0;
     this.endReason = 'finished';
     this.score.reset();
+    this.untilBarrel = tuning.barrel.first;
     this.newWave();
     this.sounds.push('start');
   }
 
-  /** The last wave is done and the clock is empty. */
-  private finishRun() {
-    this.mode = 'over';
-    this.overFor = 0;
-    this.isRecord = this.score.total > this.localBest;
-    if (this.isRecord) {
-      this.localBest = this.score.total;
-      save('best', this.localBest);
-    }
-    this.sounds.push('over');
-    this.startDemo();
-  }
-  /** Seconds the end screen has been up. */
-  overFor = 0;
-
   /** An endless easy ride to look at behind the menus. */
   private startDemo() {
     this.leaving = false;
-    this.toys.clear();
-    this.wave.beginMidRide({ ...nextWave(true), size: 1, barrelGap: Infinity, duration: Infinity });
+    this.wave.beginMidRide({ ...nextWave(true), size: 1, duration: Infinity });
     this.player.startMidRide(tuning.pocket.center + 6);
     this.waveCount++; // tells the camera and trail to jump
     this.go('riding');
   }
 
-  /** The clock has run out: this wave is the last. */
-  get isLastWave() {
-    return this.mode === 'playing' && this.timeLeft <= 0;
-  }
-
   update(controls: Controls, dt: number) {
     this.time += dt;
     this.wave.update(dt);
-    if (this.mode === 'playing') {
-      this.runClock(dt);
-      this.toys.update(dt);
-    } else this.overFor += dt;
     this.states[this.state].update(controls, dt);
     this.updateFade(dt);
-  }
-
-  private runClock(dt: number) {
-    const s = tuning.session;
-    if (this.timeLeft <= 0 || (this.state === 'waiting' && !s.clockWhileWaiting)) return;
-    const before = Math.ceil(this.timeLeft);
-    this.timeLeft = Math.max(0, this.timeLeft - dt);
-    if (this.timeLeft === 0) {
-      this.sounds.push('lastWave');
-      this.score.shout('TIME! LAST WAVE');
-    } else if (this.timeLeft <= s.lastSeconds && Math.ceil(this.timeLeft) < before) this.sounds.push('tick');
   }
 
   private go(next: StateName) {
@@ -224,16 +183,16 @@ export class Game {
         this.rideTime += dt;
         const event = player.ride(c.steer, c.down, c.action, dt);
         this.scoreRiding(dt);
+        this.bringBarrels(dt);
 
         const dying = wave.phase === 'dying'; // no cruel deaths on the last ripple
-        if (this.meetToys()) return;
-
         if (event === 'launch') {
           this.sounds.push('launch');
           this.go('airborne');
         } else if (dying && wave.amount <= tuning.waveLife.endHeight) this.endRide('finished');
         else if (event === 'kickout') this.endRide('kickout');
-        else if (!dying && player.foamDanger >= 1) this.wipeOut(player.clipped ? 'Clipped by the lip' : 'Eaten by the whitewater');
+        else if (player.tubing && player.ahead < tuning.barrel.fullReach && wave.barrelPhase === 'closing' && wave.tube < tuning.barrel.shutAt) this.wipeOut('The barrel shut on you');
+        else if (!dying && player.foamDanger >= 1) this.wipeOut('Eaten by the whitewater');
         else if (!dying && player.loseDanger >= 1) this.endRide('lost');
       },
     },
@@ -244,7 +203,6 @@ export class Game {
         this.rideTime += dt;
         const flip = (c.up ? 1 : 0) - (c.down ? 1 : 0);
         const landing = this.player.fly(c.steer, flip, dt);
-        if (this.meetToys()) return;
         if (landing) this.land(landing);
       },
     },
@@ -267,6 +225,8 @@ export class Game {
       enter: () => {
         this.score.bank(this.endReason === 'lost' ? 'noMultiplier' : 'full');
         this.sounds.push(this.neverStood ? 'missed' : 'bank');
+        this.isRecord = this.mode === 'playing' && this.score.lastBank > this.bestWave;
+        if (this.isRecord) save('bestWave', (this.bestWave = this.score.lastBank));
       },
       update: (c, dt) => {
         this.player.coast(this.endReason !== 'finished', dt);
@@ -325,6 +285,16 @@ export class Game {
     this.go('riding');
   }
 
+  /** Every so often, once enough time has been spent on waves, one of them turns into a barrel. */
+  private bringBarrels(dt: number) {
+    if (this.mode !== 'playing') return;
+    this.untilBarrel -= dt;
+    if (this.untilBarrel > 0 || !this.wave.startBarrel()) return;
+    this.untilBarrel = lerp(tuning.barrel.gapMin, tuning.barrel.gapMax, Math.random());
+    this.sounds.push('barrel');
+  }
+  private untilBarrel = 0; // seconds of riding
+
   /** Points that tick up while riding, plus the bonus for escaping a barrel. */
   private scoreRiding(dt: number) {
     if (this.mode !== 'playing') return;
@@ -354,58 +324,6 @@ export class Game {
     this.sounds.push('bigScore');
   }
 
-  /** Bump into, dodge or jump through things. True if it knocked us off. */
-  private meetToys(): boolean {
-    if (this.mode !== 'playing') return false;
-    let fell = false;
-    for (const meeting of this.toys.meet(this.player)) fell = this.judgeMeeting(meeting) || fell;
-    return fell;
-  }
-
-  private judgeMeeting({ toy, result }: Meeting): boolean {
-    const { score } = this;
-    const s = tuning.score;
-    const award = (points: number, label: string, grows = false) => {
-      score.award(points, label, grows);
-      this.sounds.push('score');
-    };
-    // No cruel deaths on the last ripple.
-    const harmless = this.wave.phase === 'dying';
-
-    if (toy.kind === 'ball' && result === 'hit') {
-      this.sounds.push('bonk');
-      award(s.ball, 'BONK');
-    } else if (toy.kind === 'ring' && result === 'through') {
-      award(s.ring, 'RING', true);
-      this.shoutScore(`THROUGH THE RING x${score.multiplier}`);
-    } else if (toy.kind === 'buoy') {
-      if (toy.order === 0) this.buoysCleared = 0;
-      if (result === 'hit') {
-        this.sounds.push('clonk');
-        this.player.bump(tuning.toys.buoySlow, tuning.toys.buoyWobble);
-      } else if (result === 'near') {
-        this.buoysCleared++;
-        award(s.buoy * this.buoysCleared, 'BUOY');
-        if (this.buoysCleared === 3) {
-          award(s.slalom, 'SLALOM', true);
-          this.shoutScore(`SLALOM x${score.multiplier}`);
-        }
-      }
-    } else if (this.toys.isHazard(toy)) {
-      if (result === 'hit' && !harmless) {
-        if (toy.kind === 'turtle') this.sounds.push('turtle');
-        this.wipeOut(toy.kind === 'turtle' ? 'You hit a turtle. The turtle is fine' : 'You flattened a stranger');
-        return true;
-      }
-      if (result === 'near') {
-        this.sounds.push('near');
-        award(s.nearMiss, 'NEAR MISS');
-      }
-    }
-    return false;
-  }
-  private buoysCleared = 0;
-
   private wipeOut(reason: string) {
     this.wipeoutReason = reason;
     this.go('wipeout');
@@ -428,14 +346,12 @@ export class Game {
 
   private newWave() {
     if (this.mode !== 'playing') return this.startDemo();
-    if (this.isLastWave) return this.finishRun();
     this.leaving = false;
     this.waveCount++;
     this.rideTime = this.tubeTime = 0;
     this.lastTrick = '';
     this.score.startRide();
     this.wave.begin(nextWave(this.waveCount === 1), this.player.z - tuning.paddle.startAhead);
-    this.toys.begin(this.waveCount);
     this.go('waiting');
   }
 }

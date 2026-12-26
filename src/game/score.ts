@@ -27,10 +27,9 @@ export class Score {
   lastBank = 0;
   lastLost = 0;
   best = 0;
-  isNewBest = false;
   popups: Popup[] = [];
 
-  /** Records for the end screen. */
+  /** Records since you pressed GO. */
   longestBarrel = 0; // seconds
   biggestAir = 0; // metres
 
@@ -43,7 +42,6 @@ export class Score {
     this.pot = 0;
     this.multiplier = 1;
     this.lastBank = this.lastLost = 0;
-    this.isNewBest = false;
   }
 
   /** Quiet points that just tick up. */
@@ -72,7 +70,6 @@ export class Score {
     this.lastBank = paid;
     this.lastLost = this.worth - paid;
     this.total += paid;
-    this.isNewBest = paid > this.best;
     this.best = Math.max(this.best, paid);
     this.pot = 0;
     this.multiplier = 1;

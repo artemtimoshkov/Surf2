@@ -44,12 +44,12 @@ import type { WaveSpec } from './nextWave';
 export type WavePhase = 'swell' | 'breaking' | 'dying';
 
 /**
- * BARRELS. Normally the lip only comes down well behind the pocket. In a barrel
- * section it pitches much further ahead, making a roof over the pocket itself:
+ * BARRELS. Normally the lip just crumbles down the top of the face. Now and then
+ * it throws right out instead and makes a round tunnel you can ride inside:
  *
- *   forming -> `tube` grows from 0 to 1, the curtain sweeps forward. Your warning.
- *   open    -> `tube` is 1. Slow down (S) and let it cover you.
- *   closing -> `tube` shrinks back while the pocket surges. Be out by the end.
+ *   forming -> `tube` grows from 0 to 1: the lip lifts off and reaches forward.
+ *   open    -> `tube` is 1. Hold S to go in (see `Player.rideBarrel`).
+ *   closing -> `tube` shrinks back. Let go of S before it shuts.
  */
 export type BarrelPhase = 'none' | 'forming' | 'open' | 'closing';
 
@@ -67,7 +67,7 @@ export class Wave {
   travelled = 0;
   pocketZ = 0;
 
-  spec: WaveSpec = { size: 1, pace: 1, dir: 1, barrelGap: 9, duration: 30 };
+  spec: WaveSpec = { size: 1, pace: 1, dir: 1, duration: 30 };
   phase: WavePhase = 'swell';
   /** 0..1 how much of its full height the wave has right now. */
   amount = 0;
@@ -78,21 +78,20 @@ export class Wave {
   barrelPhase: BarrelPhase = 'none';
   /** 0..1 how far the current barrel has opened. */
   tube = 0;
-  private barrelClock = 0; // seconds in the current barrel phase
+  barrelClock = 0; // seconds in the current barrel phase
 
   // Scratch slices so sampling does not create garbage every frame.
   private a = makeSlice();
   private b = makeSlice();
 
   // This wave's own numbers: the tuning values scaled by its spec.
-  get height0() { return tuning.wave.height * this.spec.size; }
+  get height0() { return tuning.wave.height * this.spec.size * (1 + tuning.barrel.taller * this.tube); }
   private get widthScale() { return Math.pow(this.spec.size, tuning.variety.widthWithSize); }
   get faceWidth() { return tuning.wave.faceWidth * this.widthScale; }
-  get lipThrow() { return tuning.wave.lipThrow * this.widthScale * lerp(1, tuning.barrel.throwScale, this.tube); }
+  get lipThrow() { return this.widthScale * lerp(tuning.wave.lipThrow, tuning.barrel.throw, this.tube); }
   /** How fast the pocket is moving right now. */
   get peelSpeed() {
-    const surge = this.barrelPhase === 'closing' ? tuning.barrel.closeSurge : 1;
-    return tuning.wave.peelSpeed * this.spec.pace * this.breaking * surge;
+    return tuning.wave.peelSpeed * this.spec.pace * this.breaking;
   }
 
   /** Start a fresh swell whose breaking point will be at `pocketZ`. */
@@ -118,8 +117,6 @@ export class Wave {
   startBreaking() {
     this.phase = 'breaking';
     this.age = 0;
-    // Start the clock part-way, so the first barrel comes after `firstDelay`.
-    this.barrelClock = this.spec.barrelGap - tuning.barrel.firstDelay;
   }
 
   update(dt: number) {
@@ -145,16 +142,19 @@ export class Wave {
     this.barrelClock = 0;
   }
 
+  /** Throw a barrel, if there is still time for a whole one. True if it worked. */
+  startBarrel(): boolean {
+    const b = tuning.barrel;
+    const timeLeft = this.spec.duration - this.age;
+    if (this.barrelPhase !== 'none' || this.breaking < 1 || timeLeft < b.formTime + b.openTime + b.closeTime) return false;
+    this.setBarrel('forming');
+    return true;
+  }
+
   private updateBarrel(dt: number) {
     const b = tuning.barrel;
     this.barrelClock += dt;
     switch (this.barrelPhase) {
-      case 'none': {
-        const timeLeft = this.spec.duration - this.age;
-        const enough = timeLeft > b.formTime + b.openTime + b.closeTime;
-        if (this.barrelClock >= this.spec.barrelGap && enough) this.setBarrel('forming');
-        break;
-      }
       case 'forming':
         this.tube = Math.min(1, this.tube + dt / b.formTime);
         if (this.tube >= 1) this.setBarrel('open');
@@ -225,10 +225,15 @@ export class Wave {
     out.dz = (ahead - behind) / (2 * e);
   }
 
+  /** The best spot, in metres ahead of the break. A barrel pushes it out in front of its mouth. */
+  get pocketCenter() {
+    return tuning.pocket.center + tuning.barrel.pocketAhead * this.tube;
+  }
+
   /** 0..1: how good is this spot along the line? 1 = dead centre of the pocket. */
   pocketness(s: number): number {
     const p = tuning.pocket;
-    const d = s - p.center;
+    const d = s - this.pocketCenter;
     const reach = d > 0 ? p.reachAhead : p.reachBehind;
     return Math.exp(-(d * d) / (reach * reach));
   }
@@ -251,23 +256,25 @@ export class Wave {
     return lerp(tuning.wave.lipStart, tuning.barrel.reach, this.tube);
   }
 
-  /** Where the falling curtain meets the face. */
+  /** Where the thrown water comes down: everything between here and the crest is inside. */
   get curtainU() {
     return this.lipThrow * tuning.barrel.landing;
   }
 
   /** Is there a roof of water over this point along the wave? Only ever true in a barrel section. */
   covered(s: number): boolean {
-    return this.tube > 0 && s > 0 && this.lipProgress(s) >= tuning.barrel.coveredAt;
+    return this.tube > 0.3 && s > 0 && this.lipProgress(s) >= tuning.barrel.coveredAt;
   }
 
   /**
-   * Height of the thrown sheet, `t` of the way along its arc (0 = crest, 1 = end).
-   * A thrown sheet follows the same path as a thrown ball: steady forwards,
-   * faster and faster downwards.
+   * Height of the lip, `t` of the way out from the crest (0 = crest, 1 = its end).
+   * Two shapes, blended by `tube`: a crumble that hugs the top of the face, and
+   * a quarter circle that makes a round tunnel.
    */
   sheetHeight(t: number, crest: number): number {
-    return crest * (1 + 0.2 * t - 1.15 * t * t);
+    const crumble = 1 + 0.15 * t - 0.55 * t * t;
+    const round = Math.sqrt(Math.max(0, 1 - t * t)) + 0.1 * Math.sin(Math.PI * t);
+    return crest * lerp(crumble, round, this.tube);
   }
 
   /** Height of the lip's underside above this spot, or Infinity under open sky. */

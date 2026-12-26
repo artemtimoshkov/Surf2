@@ -35,4 +35,3 @@
 /* Thumbs replace key hints, and need the bottom corners. */
 .touching #hud [data-part='keys'] { display: none; }
 .touching #hud [data-part='status'] { bottom: calc(22px + env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * clamp(84px, 22vmin, 118px) - 56px); white-space: normal; line-height: 1.1; }
-.touching #hud [data-part='meter'] { bottom: calc(100px + env(safe-area-inset-bottom)); width: min(220px, calc(100vw - 2 * clamp(84px, 22vmin, 118px) - 60px)); }

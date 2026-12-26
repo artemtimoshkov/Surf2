@@ -84,7 +84,7 @@ export class GameAudio {
     // Two slow, unrelated swells make the wash feel endless.
     const wash = 0.65 + 0.2 * Math.sin(time * 0.55) + 0.15 * Math.sin(time * 0.23 + 1);
     this.glide(this.ocean.gain, a.ocean * wash);
-    const near = wave.breaking * wave.amount * (1 - clamp(p.ahead / 40, 0, 0.85));
+    const near = wave.breaking * wave.amount * (1 - clamp(p.ahead / 40, 0, 0.85)) * (1 + wave.tube);
     this.glide(this.roar.gain, a.roar * near * quiet);
     this.glide(this.roar.filter.frequency, lerp(500, 1500, clamp(p.foam + (p.inBarrel ? 0.5 : 0), 0, 1)));
     const fast = p.speed / tuning.speed.max;
@@ -100,7 +100,7 @@ export class GameAudio {
 
     this.glide(this.muffle.frequency, playing && p.inBarrel ? a.muffledHz : a.openHz);
 
-    if (!playing && !queue.includes('over')) return; // the demo surfs in silence
+    if (!playing) return; // the demo surfs in silence
     const big = queue.includes('bigScore');
     for (const s of new Set(queue)) if (!(big && s === 'score')) this.play(s);
   }
@@ -117,18 +117,15 @@ export class GameAudio {
       case 'bigScore': return this.chime(m, 3);
       case 'bank': return this.chime(3, 5);
       case 'missed': this.tone('triangle', 260, 240, 0.22, 0.4); return this.tone('triangle', 205, 150, 0.5, 0.4, 0.22);
-      case 'bonk': return this.boing(330, 0.35, 0.6);
-      case 'clonk': this.tone('square', 640, 610, 0.09, 0.14); return this.tone('square', 960, 930, 0.16, 0.1, 0.03);
-      case 'near': return this.burst(0.25, 1200, 3800, 0.4);
-      case 'turtle': this.tone('triangle', 700, 1250, 0.09, 0.5); return this.tone('triangle', 1250, 620, 0.16, 0.5, 0.09);
+      case 'barrel': // a deep rumble rising up, then a shimmer
+        this.tone('sine', 50, 130, 1.5, 0.9);
+        this.burst(1.6, 200, 1400, 0.7);
+        return this.chime(6, 4);
       case 'wipeout': // slide whistle on the way down, splash, boing
         this.tone('sine', 1500, 260, 0.8, 0.4, 0.05, 9);
         this.burst(0.7, 2600, 260, 0.95, 0.75);
         return this.boing(120, 0.6, 0.5, 0.9);
-      case 'tick': return this.tone('triangle', 880, 880, 0.07, 0.35);
-      case 'lastWave': for (let i = 0; i < 3; i++) this.tone('triangle', 660, 660, 0.12, 0.45, i * 0.17); return;
       case 'start': return this.tone('sine', 420, 1500, 0.4, 0.35, 0, 7);
-      case 'over': return this.chime(2, 7);
     }
   }
 

@@ -110,6 +110,7 @@ export class WaveMesh {
       const z = base + row;
       const s = z - wave.pocketZ;
       const sl = wave.slice(s, this.slice);
+      const shade = wave.covered(s) ? 0.55 * wave.tube : 0; // it is dark under a barrel
       const glow = wave.pocketness(s) * (1 - sl.foam) * wave.breaking * wave.amount;
 
       // `& 255` wraps a row number round to 0..255.
@@ -143,6 +144,7 @@ export class WaveMesh {
         // The other swells get broken white caps where they stand tallest.
         const cap = swell > 1 ? smoothstep(0.72, 0.92, crest) * (RANDOM[random + c] > 0.35 ? 0.85 : 0.2) : 0;
         t.lerp(palette.foam, Math.max(white * 0.85, feather, cap));
+        if (shade && u > 0 && u < wave.lipThrow) t.lerp(palette.barrelDark, shade);
         // Patchy brightness, fixed to the water, for the chunky low-poly look.
         t.multiplyScalar(0.92 + 0.14 * RANDOM[random + c]);
         col[i] = t.r;

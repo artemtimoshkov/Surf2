@@ -29,7 +29,7 @@ export const tuning = {
 
     // The visible throwing lip
     lipStart: 3.5, // starts pitching this far ahead of the break
-    lipThrow: 6.6, // how far out it lands
+    lipThrow: 2.7, // how far it crumbles down the face. Barrels have their own, see `barrel`
 
     chopFlat: 0.16, // small ripples on flat water
     chopFace: 0.05, // and on the face
@@ -54,8 +54,6 @@ export const tuning = {
     maxDuration: 34,
     bigSize: 1.1, // at or above this it is announced as a big one
     leftChance: 0, // chance of a wave peeling the other way, which also swaps climb and drop. 0 = never
-    barrelGapSmall: 11, // seconds between barrels on the smallest waves
-    barrelGapBig: 6.5, // and on the biggest
   },
 
   /** The wait between waves, sitting on your board. */
@@ -91,23 +89,38 @@ export const tuning = {
     climbHelp: 0.3, // climbing costs this much less at full drive
   },
 
-  /** Barrel sections: for a few seconds the lip pitches much further ahead. */
+  /** Barrels: now and then the lip throws right over and makes a tunnel. */
   barrel: {
-    firstDelay: 5, // seconds of riding before the first one
-    formTime: 1.6, // your warning
-    openTime: 4.6,
-    closeTime: 1.4,
-    reach: 13, // the lip starts pitching this far ahead of the break
-    fullReach: 7.5, // and has come all the way down by here
-    throwScale: 1.35, // a barrel throws this much wider than a normal lip
-    closeSurge: 1.25, // the pocket speeds up this much while closing. Get out!
-    landing: 0.93, // where the curtain meets the face (fraction of the throw)
-    coveredAt: 0.85, // lip progress that counts as a roof over your head
-    curtain: 0.45, // half-thickness of the falling water, m
-    clipTime: 0.28, // seconds inside the curtain before it knocks you off
-    line: 0.5, // hands off, you settle this far down inside the tube (0 crest, 1 curtain)
-    lineAssist: 5, // how firmly
+    first: 14, // seconds of riding before the very first one
+    gapMin: 34, // and between one and the next. With the waits, that is about one a minute
+    gapMax: 46,
+    formTime: 1.8, // your warning
+    openTime: 6.5,
+    closeTime: 2.2,
+    shutAt: 0.45, // still holding S when it is this nearly closed: wipeout
+    throw: 9.4, // how far out the roof reaches, m. The size of the tunnel
+    taller: 0.12, // the wave stands up this much more
+    reach: 17, // the mouth is this far ahead of the break
+    fullReach: 11, // and it is a full tunnel from here back
+    landing: 0.96, // where the falling water meets the face (fraction of the throw)
+    coveredAt: 0.8, // lip progress that counts as a roof over your head
+    // Hold S: in you go
+    enterAt: 0.35, // S works once it is open this far
+    enterFrom: 30, // and from this far in front of the mouth
+    line: 0.45, // where you ride in there (0 crest, 1 the falling water)
+    wander: 1.1, // metres A and D move you
+    slideRate: 4,
+    slideSpeed: 13, // m/s
+    shallow: 8, // metres ahead of the break when you first get in
+    deep: 3, // and after holding S for `deepTime`
+    deepTime: 5,
+    // Let go: out you come
+    push: 10, // m/s
+    exitSpeed: 17, // and you come out going at least this fast
+    clear: 3, // you are left this far in front of the mouth
+    pocketAhead: 13, // the wave's best push moves this far ahead too
     minTime: 0.5, // shorter visits do not count
+    grace: 4, // seconds after a barrel in which you cannot lose the wave: it pushed you out there
   },
 
   /** S to stall. */
@@ -123,19 +136,20 @@ export const tuning = {
     minUpSpeed: 4.5, // climbing slower than this at the lip does not launch
     jumpZone: 4, // Space jumps within this distance of the crest
     jumpBuffer: 0.25, // seconds an early press of Space is remembered
-    // Upward launch speed = baseLift + (climbing speed squared) x (speedLift + driveLift x drive).
-    // So arriving cold is a hop, and arriving after a few good swings is enormous.
-    baseLift: 1.8,
-    speedLift: 0.018,
-    driveLift: 0.075,
-    jumpLift: 1.2, // plus this for using Space
-    maxLift: 15,
-    gravity: 11.5, // lower = floatier
+    // Upward launch speed = baseLift + climbing speed x (speedLift + driveLift x drive).
+    // Height grows steadily with how fast you hit the lip: a cold one is a hop,
+    // and only a fast climb after several good swings gets near the top.
+    baseLift: 2.2,
+    speedLift: 0.24,
+    driveLift: 0.36,
+    jumpLift: 0.8, // plus this for using Space
+    maxLift: 12, // m/s. With this gravity: 4.4 m above the lip
+    gravity: 16.5, // lower = floatier
     landSmall: 0.14, // a tiny hop brings you back to here on the face (0 crest, 1 trough)
     landBig: 0.55, // and the biggest jump to here
     keepUp: 0.84, // least speed down the line, as a fraction of the pocket's. Below 1, airs cost you ground
-    spinRate: 6, // rad/s
-    flipRate: 5.2,
+    spinRate: 6.8, // rad/s
+    flipRate: 6.2,
     rotateResponse: 9, // how quickly rotation starts and stops
     alignAssist: 1.9, // hands off, you straighten up this fast, rad/s
     cleanDeg: 35, // landing this straight is clean
@@ -146,50 +160,6 @@ export const tuning = {
     sketchyWobble: 0.8,
     landHeadingDeg: -24,
     kickOutTime: 0.15, // hold climb + S this long at the lip to leave over the back
-  },
-
-  /** One run of the game. */
-  session: {
-    seconds: 180,
-    clockWhileWaiting: false, // does the clock run while you sit waiting for a wave?
-    lastSeconds: 10, // the clock turns red and ticks
-    overPause: 0.7, // seconds before Space works on the end screen
-  },
-
-  /** Things to dodge, bonk and jump through. Radii in metres. */
-  toys: {
-    firstAfter: 30, // metres of wave before the first one appears
-    gapMin: 42, // metres of wave between one group and the next
-    gapMax: 66,
-    spawnAhead: 95, // how far ahead of the pocket they appear
-    swallowedAt: -1, // the whitewater eats them this far ahead of the break
-    turtlesFrom: 2, // first wave of a run with turtles
-    surfersFrom: 3, // and with other surfers
-    // How often each one comes up, relative to the others
-    weights: { balls: 3, slalom: 2.5, ring: 3, turtle: 2, surfer: 1.8 },
-    laneMin: 0.22, // lanes on the face: 0 = crest, 1 = trough
-    laneMax: 0.8,
-    slalomHigh: 0.25,
-    slalomLow: 0.72,
-    buoyGap: 17,
-    ballGap: 6,
-    hitRadius: { buoy: 1.1, ball: 1.9, turtle: 1.4, surfer: 1.5 },
-    nearRadius: { buoy: 3.4, ball: 0, turtle: 3.4, surfer: 3.6 }, // passing this close is a near miss
-    ringRadius: 2.3,
-    ringForgive: 0.9, // you may be this far outside it and still count
-    ringHeight: 2.4, // above the crest
-    ringOut: 2.2, // in front of the crest
-    surferPace: 0.55, // fraction of the wave's speed they manage
-    surferWander: 0.14, // how far they drift up and down, in lanes
-    turtleWander: 0.08,
-    warnDistance: 34, // shout about a hazard from here
-    warnWidth: 5,
-    buoySlow: 0.72, // clipping a buoy leaves you this much of your speed
-    buoyWobble: 0.7,
-    kickUp: 11, // how things fly when hit
-    kickOut: 6,
-    gravity: 15,
-    flyTime: 2.5, // seconds before a hit toy disappears
   },
 
   /** Points. All of them go into the ride's pot, multiplied when you bank it. */
@@ -206,11 +176,6 @@ export const tuning = {
     sketchyFactor: 0.5, // fraction of a trick's points kept on a sketchy landing
     repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
     maxMultiplier: 10,
-    buoy: 60, // first buoy, then double, then triple
-    slalom: 300,
-    ball: 80,
-    ring: 400,
-    nearMiss: 200,
   },
 
   /** Paddling in. */
@@ -356,6 +321,13 @@ export const tuning = {
     // In the air: back a little to show the whole trick
     airDistance: 2.6,
     airRate: 3,
+    // A barrel is coming up: swing round in front of you for a moment, to look into its mouth
+    showBiasDeg: 104,
+    showBack: 5.5,
+    showSide: -2,
+    showAhead: 9,
+    showTime: 1.6, // seconds it stays there once the barrel is open. S cuts it short
+    showRate: 2.6,
     // In the barrel: tucked in close behind the surfer, under the lip
     barrelDistance: 4.2,
     barrelHeight: 0.75,
