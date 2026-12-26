@@ -7,7 +7,7 @@ export class Autopilot {
 
   steer(game: Game): Controls {
     const { player, wave } = game;
-    const c: Controls = { steer: 0, up: false, down: false, stroke: false, action: false };
+    const c: Controls = { steer: 0, up: false, down: false, action: false };
     if (game.state === 'airborne') {
       this.swings = 0;
       if (player.airTime > 0.15 && player.spin < 5.4 && player.drive > 0.2) c.steer = 1; // one lazy 360

@@ -83,12 +83,12 @@ export class Hud {
           status = `${arrow(turn)} ${Math.round(distance / 5) * 5} m ${touch ? 'to go' : 'to the surf spot'}`;
         }
         keys = hint('swim', 'W') + hint('turn', 'A', 'D');
-        keys += hint(does.action, 'Space').replace('<span', does.actionReady ? '<span' : '<span class="off"');
+        keys += hint(does.action, 'Space');
         break;
       case 'paddling':
         title = 'Paddle!';
-        if (touch) sub = 'Tap, tap, tap!';
-        keys = hint('tap, tap, tap!', 'W') + hint('aim', 'A', 'D');
+        sub = touch ? 'Hold the screen' : 'Hold W';
+        keys = hint('paddle', 'W') + hint('aim', 'A', 'D');
         break;
       case 'popup':
         title = 'Caught it!';
@@ -142,14 +142,14 @@ export class Hud {
     const { game } = this;
     const touch = this.isTouch();
     const { warnTime, diveNow } = tuning.swim;
-    const impact = game.player.dive < 0 ? game.secondsToImpact : Infinity;
+    const impact = !game.player.isUnder ? game.secondsToImpact : Infinity;
     if (impact < diveNow) return ['DIVE!', touch ? 'Hit the button' : 'Press Space'];
     if (game.hasNews) return [END_TITLE[game.endReason], this.howItEnded()];
     if (impact < warnTime) return ['', 'Wave coming, get ready to dive'];
     if (game.isWaiting) {
       const next = game.nextWave;
       if (!next || next.seconds > tuning.paddle.readyTime) return ['', 'Waiting for a wave...'];
-      return [next.big ? 'Big one coming!' : 'Here comes your wave', touch ? 'Get ready to tap fast' : 'Get ready to tap W'];
+      return [next.big ? 'Big one coming!' : 'Here comes your wave', touch ? 'Hold the screen to paddle' : 'Hold W to paddle'];
     }
     if (game.inLineup) return ['', touch ? 'Let go and wait here for a wave' : 'Stop and wait here for a wave'];
     if (!game.foundLineup && game.time < HELLO) return ['Swim out to the surfers', touch ? 'Hold to swim, drag to turn' : 'Hold W, and dive under the waves'];
@@ -159,7 +159,7 @@ export class Hud {
   private howItEnded() {
     const { game } = this;
     const { score } = game;
-    if (game.endReason === 'missed') return 'Tap faster to catch the next one';
+    if (game.endReason === 'missed') return this.isTouch() ? 'Hold the screen as soon as the wave comes' : 'Hold W as soon as the wave comes';
     if (game.neverStood) return 'The wave rolled under you. Pop up in the green';
     let text = `${number(score.lastBank)} points banked`;
     if (game.endReason === 'lost' && score.lastLost) text += ', multiplier lost';

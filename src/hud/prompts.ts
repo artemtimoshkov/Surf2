@@ -20,8 +20,7 @@ export function promptsFor(game: Game): Prompts {
   const p: Prompts = { action: '', actionReady: true, down: '', up: '', left: '', right: '' };
   switch (game.state) {
     case 'swimming':
-      p.action = 'dive';
-      p.actionReady = player.dive < 0;
+      p.action = player.diving ? 'come up' : 'dive';
       break;
     case 'popup':
       p.action = 'pop up';

@@ -3,6 +3,7 @@ import { tuning } from '../tuning';
 import { clamp, damp, lerp } from '../utils/math';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
+import { depthAt } from '../wave/seabed';
 
 const DEG = Math.PI / 180;
 
@@ -56,7 +57,27 @@ export class ChaseCamera {
   /** Jump straight to the surfer next frame, with no smoothing. */
   reset() {
     this.snap = true;
+    this.lookYaw = this.lookPitch = 0;
   }
+
+  /**
+   * Looking around. The drag turns the camera round the surfer, on top of whatever
+   * it was doing. Let go and it stays there while you float. Once you get moving
+   * it swings back behind you.
+   */
+  look(drag: { yaw: number; pitch: number }, held: boolean, moving: boolean, dt: number) {
+    const l = tuning.look;
+    this.lookYaw += drag.yaw;
+    this.lookPitch = clamp(this.lookPitch + drag.pitch, l.minPitch, l.maxPitch);
+    this.sinceLook = held ? 0 : this.sinceLook + dt;
+    if (!moving || this.sinceLook < l.returnAfter) return;
+    const back = 1 - damp(l.returnRate, dt);
+    this.lookYaw = Math.atan2(Math.sin(this.lookYaw), Math.cos(this.lookYaw)) * back; // the short way round
+    this.lookPitch *= back;
+  }
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private sinceLook = 0; // seconds since the mouse was let go
 
   private view = 0;
   get viewName() {
@@ -79,7 +100,7 @@ export class ChaseCamera {
 
   /** How much the camera faces down the line: 1 = along +Z, 0 = out to sea or at the beach. */
   get lookZ() {
-    return Math.cos(this.yaw);
+    return Math.cos(this.yaw + this.lookYaw);
   }
 
   update(dt: number, shot: Shot) {
@@ -119,7 +140,7 @@ export class ChaseCamera {
     const swimBack = c.swimDistance * lerp(1, view.distance, 0.5) - p.under * c.diveCloser;
     const back = lerp(lerp(openBack, c.barrelDistance, tube), swimBack, free);
     let x = this.focusU - dirX * back + lerp(c.side + show * c.showSide, c.barrelSide, tube) * (1 - free);
-    const z = p.z - dirZ * back + show * c.showAhead;
+    let z = p.z - dirZ * back + show * c.showAhead;
     const above = lerp(c.height * view.height + this.wide * c.paddleHeight, c.barrelHeight, tube);
     let y = this.focusY + lerp(above, c.swimHeight * lerp(1, view.height, 0.5), free);
 
@@ -127,6 +148,37 @@ export class ChaseCamera {
     // unless we are in the barrel, where behind the curtain is the whole point.
     const lipReach = this.wave.lipThrow * Math.min(1, this.wave.lipProgress(z - this.wave.pocketZ) * 2);
     if (lipReach > 0 && p.u > 0) x = lerp(Math.max(x, lipReach + c.lipClearance), x, Math.max(tube, free));
+
+    // Where we look: past the surfer, the way we face.
+    const look = lerp(lerp(c.lookAhead, c.barrelLook, tube), c.swimLook, free);
+    this.target.set(
+      lerp(this.focusU, p.u, 0.5) + dirX * look,
+      lerp(lerp(this.focusY, surferY, 0.5), p.y + c.diveLookUp, p.under) + c.lookHeight,
+      p.z + dirZ * look,
+    );
+    let level = p.y + c.diveHeight; // camera height during a dive
+
+    // Dragged with the mouse: go round the surfer, and look at them rather than past them.
+    if (Math.abs(this.lookYaw) + Math.abs(this.lookPitch) > 0.001) {
+      const pivotY = lerp(surferY, p.y, p.under) + c.lookHeight;
+      const { target } = this;
+      const turned = Math.min(1, (Math.abs(this.lookYaw) + Math.abs(this.lookPitch)) * 1.5);
+      const sin = Math.sin(this.lookYaw);
+      const cos = Math.cos(this.lookYaw);
+      const dx = x - p.u;
+      const dz = z - p.z;
+      const flat = Math.hypot(dx, dz);
+      const dy = lerp(y, level, p.under) - pivotY;
+      const reach = Math.hypot(flat, dy);
+      const tilt = clamp(Math.atan2(dy, flat) + this.lookPitch, -1.2, 1.4);
+      const out = (Math.cos(tilt) * reach) / Math.max(0.01, flat);
+      x = p.u + (dx * cos - dz * sin) * out;
+      z = p.z + (dx * sin + dz * cos) * out;
+      y = level = pivotY + Math.sin(tilt) * reach;
+      const tx = (target.x - p.u) * (1 - turned);
+      const tz = (target.z - p.z) * (1 - turned);
+      target.set(p.u + tx * cos - tz * sin, lerp(target.y, pivotY, turned), p.z + tx * sin + tz * cos);
+    }
 
     // 4. Stay above the water, both at the camera and along the view to the surfer.
     const clearance = lerp(c.clearance, c.barrelClearance, tube);
@@ -146,19 +198,13 @@ export class ChaseCamera {
     const floor = this.sea.surface(x, z) + clearance * 0.6;
     y = Math.max(y, floor);
     // Diving is the one time we go under on purpose.
-    if (p.under > 0) y = lerp(y, p.y + c.diveHeight, p.under);
+    if (p.under > 0) y = lerp(y, level, p.under);
+    y = Math.max(y, 0.5 - depthAt(x + this.wave.x)); // and never through the sand
     this.submerged = y < this.sea.surface(x, z);
     // Under the lip there is a ceiling too. In a tight squeeze, stay above water.
     if (tube > 0.5) y = Math.max(floor, Math.min(y, this.wave.roof(x, z) - clearance));
     this.camera.position.set(x, y, z);
 
-    // 5. Look past the surfer, down the line.
-    const look = lerp(lerp(c.lookAhead, c.barrelLook, tube), c.swimLook, free);
-    this.target.set(
-      lerp(this.focusU, p.u, 0.5) + dirX * look,
-      lerp(lerp(this.focusY, surferY, 0.5), p.y + c.diveLookUp, p.under) + c.lookHeight,
-      p.z + dirZ * look,
-    );
     this.camera.lookAt(this.target);
     this.camera.rotateZ(this.roll);
     if (this.shake > 0) {

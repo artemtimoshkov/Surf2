@@ -11,7 +11,7 @@ import { describeTrick, Score } from './score';
  *
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
  *      |        in the line-up, and a wave arrives behind you
- *   paddling    tap W to catch it           --> too slow: swimming
+ *   paddling    hold W to catch it          --> too slow: swimming
  *      |
  *   popup       caught, time the stand-up   --> outside the green: swimming, wave rolls on
  *      |
@@ -44,15 +44,13 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'barrel' | 'start' | 'dive' | 'washed';
+  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
   steer: number;
-  /** W held: swim forwards, front flip. */
+  /** W held: swim or paddle, front flip. */
   up: boolean;
-  /** True only on the step W went down: one paddle stroke. */
-  stroke: boolean;
   /** S: swim backwards, into a barrel, back flip. */
   down: boolean;
   /** True only on the step Space went down. */
@@ -203,10 +201,10 @@ export class Game {
       enter: () => this.player.startSwimming(),
       update: (c, dt) => {
         const { player, sea } = this;
-        // Once your wave is nearly here, tapping too early must not send you swimming off.
-        const soon = this.isWaiting && (this.nextWave?.seconds ?? Infinity) < tuning.paddle.readyTime;
-        if (soon && !c.action) c = { ...c, steer: 0, up: false, down: false };
-        if (c.action && player.dive < 0) this.sounds.push('dive');
+        // Your wave is nearly here: from now on W means paddle for it, not swim off.
+        const soon = (this.nextWave?.seconds ?? Infinity) < tuning.paddle.readyTime;
+        if (soon && this.isWaiting && c.up) return this.go('paddling');
+        if (c.action) this.sounds.push(player.diving ? 'surface' : 'dive');
         const hit = player.swim(c.steer, (c.up ? 1 : 0) - (c.down ? 1 : 0), c.action, dt);
         player.u += sea.follow(player.u); // another wave may be nearer by now
         if (hit) {
@@ -216,13 +214,13 @@ export class Game {
         if (!this.inLineup) return;
         this.foundLineup = true;
         // Sitting, or already swimming for the beach: either way you want this wave.
-        const keen = this.isWaiting || (Math.sin(player.heading) < -0.3 && player.dive < 0);
+        const keen = this.isWaiting || (Math.sin(player.heading) < -0.3 && !player.isUnder);
         const next = sea.incoming(player.u);
         if (!keen || !next || next.wave.phase !== 'swell') return;
         const pd = tuning.paddle;
         if (this.isWaiting) player.lineUp(dt);
         if (next.distance < pd.peakFrom) next.wave.movePeak(player.z - pd.startAhead, damp(pd.peakRate, dt));
-        if (next.distance <= pd.startDistance && next.distance > pd.tooLate) this.go('paddling');
+        if (next.distance <= (c.up ? pd.startDistance + pd.readyTime * tuning.wave.travelSpeed : pd.startDistance) && next.distance > pd.tooLate) this.go('paddling');
       },
     },
 
@@ -233,8 +231,8 @@ export class Game {
         this.wave.held = true; // it will not break on top of us while we try
       },
       update: (c, dt) => {
-        if (c.stroke) this.sounds.push('stroke');
-        const result = this.player.paddle(c.steer, c.stroke, dt);
+        if (this.player.strokes(c.up, dt)) this.sounds.push('stroke');
+        const result = this.player.paddle(c.steer, c.up, dt);
         this.wave.movePeak(this.player.z - tuning.paddle.startAhead, damp(tuning.paddle.peakRate, dt));
         if (result === 'caught') this.go('popup');
         else if (result === 'missed') this.endRide('missed');

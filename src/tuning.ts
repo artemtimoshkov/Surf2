@@ -77,14 +77,17 @@ export const tuning = {
 
   /** Swimming about on your board. */
   swim: {
-    speed: 8, // m/s. As fast as the waves
-    backSpeed: 2,
+    speed: 5, // m/s. Waves do 8, so they always leave you behind
+    backSpeed: 1.5,
     startStop: 2.2, // how quickly you get going and glide to a stop
     turnRate: 1.9, // rad/s
     sitAfter: 0.7, // seconds of doing nothing before you sit up
-    diveTime: 1.5, // seconds under water
+    diveDown: 0.33, // seconds to get under
+    diveUp: 0.4, // and to come back up
+    breath: 8, // seconds you can stay down. Then you come up by yourself
     diveDepth: 2.6,
-    diveSpeed: 2, // extra speed while under
+    offBottom: 0.7, // but never closer to the sand than this
+    diveSpeed: 1, // extra speed while under
     safeDepth: 0.7, // whitewater cannot touch you below this
     hitFoam: 0.4, // how white the water has to be to knock you over
     hitHeight: 1.3, // and how high the wave, m. Smaller ones are harmless
@@ -128,8 +131,8 @@ export const tuning = {
   /** Barrels: now and then the lip throws right over and makes a tunnel. */
   barrel: {
     first: 6, // seconds of riding before the very first one
-    gapMin: 16, // and between one and the next. With the swim out, that is about one a minute
-    gapMax: 32,
+    gapMin: 8, // and between one and the next. With the swim out, that is about one a minute
+    gapMax: 20,
     notBefore: 4.5, // seconds a wave must have been breaking first
     formTime: 1.8, // your warning
     openTime: 6.5,
@@ -222,14 +225,15 @@ export const tuning = {
     tooLate: 10, // turn round when it is closer than this and it just rolls under you
     peakFrom: 60, // from this far away...
     peakRate: 2.5, // ...the peak shifts along to suit you, this quickly
-    readyTime: 3, // seconds of "get ready" before that
-    stroke: 0.88, // speed gained by each tap of W
-    maxSpeed: 5.2,
-    drag: 1.35, // how quickly you slow down between strokes
+    readyTime: 3, // from this many seconds before that, W starts you paddling
+    maxSpeed: 5, // holding W
+    getGoing: 1.5, // how quickly you reach it. Lower = you must start earlier
+    strokeEvery: 0.42, // seconds between strokes: splash and sound only
     startHeadingDeg: -62, // -90 = straight at the beach, 0 = down the line
     minHeadingDeg: -90,
     maxHeadingDeg: -15,
     turnRate: 1.6,
+    selfTurn: 1.5, // how quickly the board swings to startHeadingDeg when you are not aiming
     catchPull: 3, // how hard the face pulls you along. Higher = easier to catch
   },
 
@@ -386,12 +390,21 @@ export const tuning = {
     lipClearance: 1.6, // stay this far in front of the falling lip
   },
 
+  /** Click and drag to look around. */
+  look: {
+    speed: 0.0055, // radians per pixel
+    minPitch: -0.5, // how far down you can bring the camera, radians
+    maxPitch: 1.1, // and how far up
+    returnAfter: 1.2, // seconds after letting go before it swings back, if you are moving
+    returnRate: 2.5, // how fast it does
+  },
+
   /** Touch controls. */
   touch: {
     dragFull: 70, // swimming: pixels sideways for the sharpest turn
     swipeDistance: 42, // pixels upwards that count as a swipe
     swipeTime: 0.4, // and it must happen within this many seconds
-    newButtonDelay: 0.25, // a button that just appeared ignores you this long, so paddling taps cannot press it
+    newButtonDelay: 0.25, // a button that just appeared ignores you this long, so you cannot hit it by accident
   },
 
   /** Draws fewer pixels if the device cannot keep up. See render/quality.ts. */

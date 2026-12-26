@@ -48,6 +48,7 @@ export class Trail {
       }),
     );
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2; // on top of the water
   }
 
   reset() {

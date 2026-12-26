@@ -6,11 +6,13 @@ import { Game, type StateName } from './game/game';
 import { Hud } from './hud/hud';
 import { Menus } from './hud/menus';
 import { Input } from './input/input';
+import { Look } from './input/look';
 import { Touch } from './input/touch';
 import { Stage } from './render/scene';
 import { Quality } from './render/quality';
 import { Lineup } from './render/lineup';
 import { Scenery } from './render/scenery';
+import { SeaFloor } from './render/seaFloor';
 import { Spray } from './render/spray';
 import { Surfer } from './render/surfer';
 import { Trail } from './render/trail';
@@ -26,6 +28,7 @@ const autopilot = new Autopilot(); // surfs behind the menus
 // --- Presentation: reads the simulation, never changes it.
 const stage = new Stage();
 const scenery = new Scenery();
+const seaFloor = new SeaFloor();
 const waveMesh = new WaveMesh(sea);
 const whitewater = new Whitewater(sea, player);
 const surfer = new Surfer(sea, player);
@@ -33,12 +36,13 @@ const spray = new Spray(sea, player);
 const trail = new Trail(sea, player);
 const lineup = new Lineup(sea);
 const chase = new ChaseCamera(player, sea);
-stage.world.add(scenery.group, lineup.group, waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+stage.world.add(scenery.group, seaFloor.group, lineup.group, waveMesh.mesh, whitewater.group, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const audio = new GameAudio(game);
 const hud = new Hud(game, () => touch.active);
 const touch = new Touch(game);
 const input = new Input(touch);
+const mouse = new Look(stage.renderer.domElement);
 
 // --- The buttons around the game: menus, pause, restart, camera, mute.
 let paused = false;
@@ -98,7 +102,6 @@ resize();
 function simulate(dt: number) {
   const steps = Math.max(1, Math.ceil(dt / tuning.maxStep));
   let action = input.takeAction();
-  let strokes = input.takeStrokes();
   for (let i = 0; i < steps; i++) {
     if (game.mode !== 'playing') {
       game.update(autopilot.steer(game), dt / steps);
@@ -107,9 +110,8 @@ function simulate(dt: number) {
     // On a left the picture is mirrored, so the steering has to be too: the key
     // for "towards the wave" is always the side of the screen the wave is on.
     const { up, down } = input;
-    game.update({ steer: input.carve * sea.wave.spec.dir, up, down, action, stroke: strokes > 0 }, dt / steps);
+    game.update({ steer: input.carve * sea.wave.spec.dir, up, down, action }, dt / steps);
     action = false; // one press, one step
-    strokes--;
   }
 }
 
@@ -146,12 +148,15 @@ stage.renderer.setAnimationLoop((now: number) => {
     whitewater.update(dt, chase.tube);
     surfer.update(dt);
     lineup.update(player.z, time);
-    trail.update(dt, riding || state === 'popup' || (swimming && player.dive < 0), swimming);
+    trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
     spray.update(dt, riding);
     let shot: Shot = 'ride';
     if (state === 'paddling' || game.isWaiting) shot = 'wide';
     else if (swimming || (state === 'wipeout' && game.washed)) shot = 'free';
+    const drag = mouse.take();
+    if (playing) chase.look(drag, mouse.held, !swimming || player.speed > 1, dt);
     chase.update(dt, shot);
+    seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
     stage.setUnderwater(chase.submerged);
     scenery.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
     scenery.update(chase.camera.position.x * sea.wave.spec.dir, chase.camera.position.z, tuning.coast.shore - x);

@@ -57,7 +57,7 @@ const COLUMN_INFO = COLUMNS.map((u) => {
 const RANDOM_ROWS = 256;
 const RANDOM = Float32Array.from({ length: RANDOM_ROWS * COLUMNS.length }, (_, i) => hash(i));
 
-const shallowFrom = tuning.coast.shore - 90; // the water gets paler from here to the sand
+const shallowFrom = tuning.coast.shore - 130; // from here to the sand the water gets paler, and you can see the bottom
 
 /** Cells the foam-fleck noise repeats after. Lets the scroll wrap without a jump. */
 const NOISE_PERIOD = 256;
@@ -89,7 +89,7 @@ export class WaveMesh {
     const nCol = COLUMNS.length;
     const count = this.rows.length * nCol;
     this.position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.color = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.color = new THREE.BufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage); // the 4th is how solid it looks
 
     const index: number[] = [];
     for (let r = 0; r < this.rows.length - 1; r++) {
@@ -109,6 +109,7 @@ export class WaveMesh {
 
     this.mesh = new THREE.Mesh(geometry, this.makeMaterial());
     this.mesh.frustumCulled = false; // it is always on screen
+    this.mesh.renderOrder = 1; // after the sea floor, before the foam and spray that lie on top
   }
 
   /** `lookZ` is -1..1, how much the camera faces down the line: most of the fine rows go where you look. */
@@ -122,6 +123,7 @@ export class WaveMesh {
     for (let k = -REACH; k <= REACH; k++) waves[k + REACH] = sea.at(k);
 
     let i = 0;
+    let j = 0;
     for (const row of this.rows) {
       const z = base + row;
       const s = z - wave.pocketZ;
@@ -156,7 +158,9 @@ export class WaveMesh {
         const high = clamp((h + between) / wave.height0, 0, 1); // counted twice, so small swells catch the light too
         const raised = high > 0.01; // most of the sea is flat, and flat water is quick
         if (raised) t.lerp(palette.waterFace, smoothstep(0, 0.35, high));
-        if (x > shallowFrom) t.lerp(palette.waterShallow, smoothstep(shallowFrom, tuning.coast.shore, x) * 0.8);
+        const shallow = x > shallowFrom ? smoothstep(shallowFrom, tuning.coast.shore, x) : 0;
+        if (shallow) t.lerp(palette.waterShallow, shallow * 0.8);
+        let solid = 1 - shallow * 0.55;
         if (raised) {
           const glow = info.k === 0 ? pocket : 0;
           t.lerp(palette.waterCrest, smoothstep(0.35, 1, high) * 0.8);
@@ -165,15 +169,21 @@ export class WaveMesh {
           const white = info.onWave ? sl.foam * smoothstep(0.02, 0.2, high) * smoothstep(-7, -1, info.du) : 0;
           // A line of foam feathering along the crest near the pocket.
           const feather = Math.abs(info.du) < 0.5 ? glow * 0.9 : 0;
-          t.lerp(palette.foam, Math.max(white * 0.85, feather));
+          // Streaks and patches, pinned to the water, so the foam seems to boil as the wave runs through it.
+          const churn = white > 0 ? 0.5 + 0.5 * Math.sin(x * 1.9 + z * 0.7) * Math.sin(z * 1.3 - x * 0.6) : 0;
+          t.lerp(palette.foam, Math.max(white * (0.68 + 0.27 * churn), feather));
+          pos[i + 1] += white * churn * 0.35;
+          solid = Math.max(solid, white, smoothstep(0.02, 0.25, high) * 0.9);
           if (shade && u > 0 && u < wave.lipThrow) t.lerp(palette.barrelDark, shade);
         }
         // Patchy brightness, fixed to the water, for the chunky low-poly look.
         t.multiplyScalar(0.92 + 0.14 * RANDOM[random + c]);
-        col[i] = t.r;
-        col[i + 1] = t.g;
-        col[i + 2] = t.b;
+        col[j] = t.r;
+        col[j + 1] = t.g;
+        col[j + 2] = t.b;
+        col[j + 3] = solid;
         i += 3;
+        j += 4;
       }
     }
     this.position.needsUpdate = true;
@@ -189,7 +199,10 @@ export class WaveMesh {
    * stretched up the face. They are the main cue for how fast water is moving.
    */
   private makeMaterial() {
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); // both sides: you can dive
+    const material = new THREE.MeshLambertMaterial({
+      vertexColors: true, flatShading: true, transparent: true,
+      side: THREE.DoubleSide, forceSinglePass: true, // both sides: you can dive
+    });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uFlow = this.flow;
       shader.vertexShader = shader.vertexShader
@@ -221,6 +234,7 @@ export class WaveMesh {
           float fleck = smoothstep(0.78, 0.84, softNoise(vec2(vWater.x / 2.0, vWater.y * 2.0)));
           float fleckFade = 1.0 - smoothstep(18.0, 70.0, vDist);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), fleck * fleckFade * 0.5);
+          diffuseColor.a = max(diffuseColor.a, fleck * fleckFade * 0.8);
           if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.85, 0.95), 0.6); // the sun shining through, seen from below`,
         );
     };

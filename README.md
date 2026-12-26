@@ -14,17 +14,18 @@ npm run build    # type-check and build the static site into dist/
 
 | Key | Does |
 | --- | --- |
-| W or up arrow | Hold to swim. When your wave arrives, tap fast to paddle: each tap is one stroke. In the air: front flip |
+| W or up arrow | Hold to swim, and to paddle into a wave when it arrives. In the air: front flip |
 | S or down arrow | Swimming: back up. Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
 | A / D or left / right arrows | Swimming: turn. Riding: drop / climb. In the air: spin |
-| Space | Swimming: dive. Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
+| Space | Swimming: dive, and press again to come up. Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
+| Click and drag | Look around. The camera swings back behind you once you move |
 | P or Escape | Pause |
 | R | Start over |
 | C | Near or far camera |
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
 
-**Touch:** hold anywhere to swim and drag sideways to turn, tap anywhere to paddle, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips.
+**Touch:** hold anywhere to swim or paddle and drag sideways to turn, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips.
 
 **Getting out there:** the white pill points to the nearest surf spot. Dive just before a wall of whitewater reaches you, or it washes you back. Among the other surfers, let go of the keys and sit: the next wave is yours.
 
@@ -45,12 +46,14 @@ npm run build    # type-check and build the static site into dist/
 | `src/game/autopilot.ts` | Surfs behind the menus |
 | `src/audio/audio.ts` | Every sound, made from tones and noise |
 | `src/wave/sea.ts` | The train of waves rolling in, and everything about where things are in the world. **Then this** |
+| `src/wave/seabed.ts` | How deep the water is |
 | `src/wave/nextWave.ts` | Rolls the dice for each new wave |
 | `src/player/player.ts` | How the surfer moves in each state |
 | `src/camera/chaseCamera.ts` | Chase camera |
-| `src/input/` | Keyboard and touch |
-| `src/render/` | Water, lip and foam, spray, trail, surfer, sky, mountains and beach |
+| `src/input/` | Keyboard, touch and looking around with the mouse |
+| `src/render/` | Water, lip, spray, trail, surfer, sky, mountains and beach |
 | `src/render/lineup.ts` | The other surfers |
+| `src/render/seaFloor.ts` | Sand, reef and rocks under the water |
 | `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |
 | `src/hud/` | Score, prompts and warnings, plus the title and pause screens |
 | `src/debug/debugPanel.ts` | Sliders, FPS, live readout |

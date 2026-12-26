@@ -126,6 +126,7 @@ export class GameAudio {
         this.burst(0.7, 2600, 260, 0.95, 0.75);
         return this.boing(120, 0.6, 0.5, 0.9);
       case 'dive': this.tone('sine', 320, 90, 0.5, 0.5, 0.08, 14); return this.burst(0.45, 1500, 250, 0.7);
+      case 'surface': this.tone('sine', 110, 330, 0.3, 0.35, 0, 12); return this.burst(0.3, 500, 2000, 0.4, 0.15);
       case 'washed': this.boing(110, 0.5, 0.35, 0.3); return this.burst(1.2, 2200, 220, 0.95);
       case 'start': return this.tone('sine', 420, 1500, 0.4, 0.35, 0, 7);
     }

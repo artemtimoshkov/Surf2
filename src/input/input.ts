@@ -7,7 +7,6 @@ export const isTyping = (e: Event) => e.target instanceof HTMLInputElement;
 export class Input {
   private held = new Set<string>();
   private spaceQueued = false;
-  private strokes = 0; // taps of W not yet used
   private shortcuts = new Map<string, () => void>();
 
   constructor(private touch: Touch) {
@@ -22,7 +21,6 @@ export class Input {
           e.preventDefault(); // no scrolling, no re-clicking a focused button
           if (!e.repeat) this.spaceQueued = true;
         }
-        if (!e.repeat && (e.code === 'KeyW' || e.code === 'ArrowUp')) this.strokes++;
         if (!e.repeat) this.shortcuts.get(e.code)?.();
         this.held.add(e.code);
       },
@@ -48,7 +46,6 @@ export class Input {
   /** Forget presses made on a menu, so they do not leak into the game. */
   flush() {
     this.takeAction();
-    this.takeStrokes();
   }
 
   get up(): boolean {
@@ -64,13 +61,6 @@ export class Input {
     const pressed = this.spaceQueued || this.touch.action;
     this.spaceQueued = this.touch.action = false;
     return pressed;
-  }
-
-  /** How many times W went down since last asked. Counting presses means none get lost between frames. */
-  takeStrokes(): number {
-    const taps = this.strokes + this.touch.taps;
-    this.strokes = this.touch.taps = 0;
-    return taps;
   }
 
   /** -1 = carve left, +1 = carve right, 0 = neither or both. */

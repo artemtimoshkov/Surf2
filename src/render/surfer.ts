@@ -77,6 +77,7 @@ export class Surfer {
     this.head = makeHead();
     this.group.add(this.board, this.head, this.hips, ...this.hands, ...this.feet, ...Object.values(this.limbs));
     this.group.scale.setScalar(SCALE);
+    this.shadow.renderOrder = 2; // on top of the water
   }
 
   update(dt: number) {
@@ -99,7 +100,7 @@ export class Surfer {
     } else {
       this.twist = lerp(offTurn(this.twist), 0, damp(9, dt));
       // Diving: nose down, then nose up.
-      const nose = p.dive < 0 ? 0 : Math.cos(p.dive * Math.PI) * tuning.pose.divePitch;
+      const nose = (p.diving ? 1 : -1) * 4 * p.under * (1 - p.under) * tuning.pose.divePitch;
       this.pitch = lerp(offTurn(this.pitch), nose, damp(12, dt));
     }
 

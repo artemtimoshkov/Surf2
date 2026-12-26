@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { tuning } from '../tuning';
 import { damp, hash, lerp, smoothstep } from '../utils/math';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
@@ -10,24 +9,17 @@ const LIP_ROW = 1; // metres between slices of the lip
 const LIP_ROWS = 38;
 const LIP_SEGMENTS = 12;
 
-const PUFF_ROW = 1.5;
-const PUFF_ROWS = 34;
-const PUFFS_PER_ROW = 5;
-const PUFF_WAVES = [-1, 0, 1]; // the wave you are on or nearest to, and its neighbours
-
 /**
- * The breaking part of the wave, decoration on top of the height function:
- *   - the lip: a sheet of water spilling off the crest, or thrown right over in a barrel
- *   - puffs: chunky foam balls tumbling where the wave has already broken
+ * The lip: a sheet of water spilling off the crest, or thrown right over in a
+ * barrel. Decoration on top of the height function. The white water behind it
+ * is part of the water itself, see waveMesh.ts.
  */
 export class Whitewater {
   readonly group = new THREE.Group();
   private lipMaterials: THREE.MeshLambertMaterial[];
   private lipPos: THREE.BufferAttribute;
   private lipCol: THREE.BufferAttribute;
-  private puffs: THREE.InstancedMesh;
   private slice = makeSlice();
-  private dummy = new THREE.Object3D();
   private tint = new THREE.Color();
 
   constructor(
@@ -55,15 +47,12 @@ export class Whitewater {
       new THREE.MeshLambertMaterial({ ...sheet, side: THREE.FrontSide, color: '#3f8f9c', emissive: palette.waterDeep, emissiveIntensity: 0.16 }),
     ];
     const sheets = this.lipMaterials.map((material) => new THREE.Mesh(geo, material));
-    for (const mesh of sheets) mesh.frustumCulled = false;
+    for (const mesh of sheets) {
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2; // on top of the water
+    }
 
-    this.puffs = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshLambertMaterial({ color: palette.foamBall, emissive: palette.foamShade, emissiveIntensity: 0.05, flatShading: true }),
-      PUFF_ROWS * PUFFS_PER_ROW * PUFF_WAVES.length,
-    );
-    this.puffs.frustumCulled = false;
-    this.group.add(...sheets, this.puffs);
+    this.group.add(...sheets);
   }
 
   private get wave() {
@@ -78,7 +67,6 @@ export class Whitewater {
     const opacity = hidden && cameraInside < 0.8 ? 0.35 : 1;
     for (const m of this.lipMaterials) m.opacity = lerp(m.opacity, opacity, damp(10, dt));
     this.updateLip();
-    this.updatePuffs();
   }
 
   private updateLip() {
@@ -114,44 +102,5 @@ export class Whitewater {
     }
     this.lipPos.needsUpdate = true;
     this.lipCol.needsUpdate = true;
-  }
-
-  private updatePuffs() {
-    const { sea, player, dummy } = this;
-    let i = 0;
-    for (const k of PUFF_WAVES) {
-      const wave = sea.at(k);
-      if (!wave || wave.breaking <= 0) continue;
-      const offset = k * tuning.sea.spacing;
-      // Start at the breaking point, or next to the player if the foam runs on past them.
-      const from = Math.min(wave.pocketZ, player.z + (PUFF_ROWS * PUFF_ROW) / 2);
-      const firstRow = Math.floor((wave.phase === 'dying' ? player.z + (PUFF_ROWS * PUFF_ROW) / 2 : from) / PUFF_ROW);
-      const size = Math.min(1, wave.amount * 1.3) * wave.spec.size;
-      for (let r = 0; r < PUFF_ROWS; r++) {
-        const cell = firstRow - r; // a fixed place in the world, so puffs stay put as we pass
-        const z = cell * PUFF_ROW;
-        const s = z - wave.pocketZ;
-        const sl = wave.slice(s, this.slice);
-        if (sl.foam < 0.02) continue;
-        const age = Math.abs(s) / (tuning.wave.peelSpeed * wave.spec.pace); // seconds since the wave broke here
-        const grow = sl.foam * size;
-        for (let n = 0; n < PUFFS_PER_ROW; n++) {
-          const rnd = hash(cell * PUFFS_PER_ROW + n);
-          const rnd2 = hash(cell * 31 + n * 7 + 5);
-          const u = (0.02 + ((n + rnd) / PUFFS_PER_ROW) * 0.8) * sl.width;
-          const bounce = Math.abs(Math.sin(age * 5 + rnd * 6.3)) * (0.2 + 0.5 * Math.exp(-age * 0.8));
-          dummy.position.set(u + offset, wave.heightInSlice(u, sl) + bounce, z - this.group.position.z + (rnd2 - 0.5) * PUFF_ROW);
-          // Shrink foam right around the surfer, so you can always see yourself.
-          const gap = Math.hypot(u + offset - player.u, z - player.z);
-          const clear = 0.25 + 0.75 * smoothstep(1.2, 4, gap);
-          dummy.rotation.set(age * 2.5 + rnd * 6, rnd2 * 6, rnd * 3);
-          dummy.scale.setScalar(Math.max(0.001, grow * clear * (0.55 + rnd2 * 0.75)));
-          dummy.updateMatrix();
-          this.puffs.setMatrixAt(i++, dummy.matrix);
-        }
-      }
-    }
-    this.puffs.count = i;
-    this.puffs.instanceMatrix.needsUpdate = true;
   }
 }

@@ -77,7 +77,7 @@ export class Scenery {
  * them: once you pass one it hops to the front. Number `id` always gets the same
  * random look, so the beach never flickers.
  */
-class ShoreRow {
+export class ShoreRow {
   readonly mesh: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private first = NaN;

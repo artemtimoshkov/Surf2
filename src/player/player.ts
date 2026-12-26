@@ -1,6 +1,7 @@
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
+import { depthAt } from '../wave/seabed';
 
 const DEG = Math.PI / 180;
 
@@ -125,8 +126,11 @@ export class Player {
   // --- Swimming
   /** 0 = on the surface, 1 = as deep as a dive goes. */
   under = 0;
-  /** 0..1 through the current dive, or -1 when not diving. */
-  dive = -1;
+  /** Heading down, or staying down. False = on the surface or coming up. */
+  diving = false;
+  private down = 0; // `under` before smoothing
+  private breath = 0; // seconds spent under so far
+  private sinceStroke = 0;
   private idle = 0; // seconds without touching the controls
   private immune = 0; // seconds in which whitewater cannot hit us
 
@@ -157,18 +161,25 @@ export class Player {
   startSwimming() {
     this.heading = offTurn(this.heading);
     this.immune = tuning.swim.immune;
-    this.idle = this.under = 0;
-    this.dive = -1;
+    this.idle = 0;
+    this.surface();
     this.drive = this.surge = this.foamDanger = this.loseDanger = 0;
     this.carve = this.lipHit = this.absorb = this.jumpWanted = this.kickOut = 0;
     this.wentDown = this.inBarrel = this.tubing = this.stalling = this.tumbling = false;
     this.updatePlace();
   }
 
+  /** Out of the water at once, whatever the dive was doing. */
+  private surface() {
+    this.diving = false;
+    this.under = this.down = this.breath = 0;
+  }
+
   /**
    * SWIMMING. Free to go anywhere: `turn` is -1..1, `go` is 1 forwards, -1 back.
    * Leave the controls alone and you sit up. Space dives, which is how you get
-   * under a wall of whitewater. Returns true if one hits you.
+   * under a wall of whitewater, and Space again brings you back up. Returns true
+   * if a wall hits you.
    *
    * We work in the wave's frame, so just floating there means drifting backwards
    * at `travelSpeed`: it is really the wave that moves.
@@ -176,12 +187,17 @@ export class Player {
   swim(turn: number, go: number, dive: boolean, dt: number): boolean {
     const s = tuning.swim;
     this.immune -= dt;
-    if (dive && this.dive < 0) {
-      this.dive = 0;
-      this.splashes.push({ u: this.u, z: this.z, size: 0.35 });
+    if (dive) {
+      this.diving = !this.diving;
+      if (this.diving) this.splashes.push({ u: this.u, z: this.z, size: 0.35 });
     }
-    const diving = this.dive >= 0;
-    this.idle = turn || go || diving ? 0 : this.idle + dt;
+    const wasUnder = this.down > 0;
+    this.breath = wasUnder ? this.breath + dt : 0;
+    if (this.breath > s.breath) this.diving = false;
+    this.down = clamp(this.down + (this.diving ? dt / s.diveDown : -dt / s.diveUp), 0, 1);
+    this.under = smoothstep(0, 1, this.down);
+    if (wasUnder && this.down === 0) this.splashes.push({ u: this.u, z: this.z, size: 0.4 });
+    this.idle = turn || go || this.isUnder ? 0 : this.idle + dt;
 
     const want = go > 0 ? s.speed : go < 0 ? -s.backSpeed : 0;
     this.speed = lerp(this.speed, want, damp(s.startStop, dt));
@@ -191,16 +207,6 @@ export class Player {
     this.stand = lerp(this.stand, 0, damp(4, dt));
     this.wobble *= 1 - damp(3, dt);
     this.effort = lerp(this.effort, Math.min(1, Math.abs(want) / s.speed + Math.abs(turn) * 0.4), damp(5, dt));
-
-    if (diving) {
-      this.dive += dt / s.diveTime;
-      if (this.dive >= 1) {
-        this.dive = -1;
-        this.splashes.push({ u: this.u, z: this.z, size: 0.4 });
-      }
-    }
-    // Down quickly, level out, and back up.
-    this.under = this.dive < 0 ? 0 : smoothstep(0, 0.22, this.dive) * (1 - smoothstep(0.75, 1, this.dive));
 
     const step = (this.speed + this.under * s.diveSpeed) * dt;
     this.u += -Math.sin(this.heading) * step - tuning.wave.travelSpeed * dt;
@@ -212,11 +218,16 @@ export class Player {
     this.slope.du = (sea.surface(u + e, z) - sea.surface(u - e, z)) / (2 * e);
     this.slope.dz = (sea.surface(u, z + e) - sea.surface(u, z - e)) / (2 * e);
     const water = sea.surface(u, z);
-    this.y = lerp(water, -s.diveDepth, this.under);
+    this.y = lerp(water, -Math.min(s.diveDepth, Math.max(0.2, depthAt(this.x) - s.offBottom)), this.under);
     this.updatePlace();
 
     if (this.immune > 0 || water - this.y > s.safeDepth) return false;
     return u > 0 && u < this.wave.faceWidth * s.hitReach && this.wave.hits(this.ahead);
+  }
+
+  /** Anywhere below the surface, on the way down or up included. */
+  get isUnder() {
+    return this.diving || this.down > 0;
   }
 
   /** Just back from a ride or a fall, nothing can hit us for a moment. */
@@ -229,13 +240,22 @@ export class Player {
     this.heading += offTurn(tuning.paddle.startHeadingDeg * DEG - this.heading) * damp(2.5, dt);
   }
 
+  /** True once for every stroke of the arms, for a splash and a sound. */
+  strokes(go: boolean, dt: number): boolean {
+    this.sinceStroke = go ? this.sinceStroke + dt : 0;
+    if (this.sinceStroke < tuning.paddle.strokeEvery) return false;
+    this.sinceStroke = 0;
+    this.splashes.push({ u: this.u, z: this.z, size: 0.12 });
+    return true;
+  }
+
   /** Lie down, facing the right way, for a wave that is nearly here. */
   startPaddling() {
     const pd = tuning.paddle;
     this.heading = clamp(offTurn(this.heading), pd.minHeadingDeg * DEG, pd.maxHeadingDeg * DEG);
     this.speed = clamp(this.speed, 0, pd.maxSpeed);
-    this.surge = this.under = 0;
-    this.dive = -1;
+    this.surge = 0;
+    this.surface();
   }
 
   /**
@@ -243,24 +263,21 @@ export class Player {
    * lifts you, its slope pulls you along: that is `surge`. Paddling plus surge
    * has to match the wave's own speed before the crest slips underneath.
    *
-   * Holding W does nothing: every fresh tap is one stroke, and the board slows
-   * down between strokes. So it is all about tapping fast.
+   * Hold W to paddle. It takes a moment to get up to speed, so start early.
    *
    * Returns 'caught', 'missed', or null while still trying.
    */
-  paddle(input: number, stroke: boolean, dt: number): 'caught' | 'missed' | null {
+  paddle(input: number, go: boolean, dt: number): 'caught' | 'missed' | null {
     const pd = tuning.paddle;
     const waveSpeed = tuning.wave.travelSpeed;
 
     this.sit = lerp(this.sit, 0, damp(5, dt));
     this.steer = lerp(this.steer, input, damp(tuning.steering.attack, dt));
+    // Not aiming? Then the board swings to the best angle by itself, so a wave that comes before you have turned round is still yours.
+    if (!input) this.heading = lerp(this.heading, pd.startHeadingDeg * DEG, damp(pd.selfTurn, dt));
     this.heading = clamp(this.heading + this.steer * pd.turnRate * dt, pd.minHeadingDeg * DEG, pd.maxHeadingDeg * DEG);
 
-    this.speed *= 1 - damp(pd.drag, dt);
-    if (stroke) {
-      this.speed = Math.min(pd.maxSpeed, this.speed + pd.stroke);
-      this.splashes.push({ u: this.u, z: this.z, size: 0.12 });
-    }
+    this.speed = lerp(this.speed, go ? pd.maxSpeed : 0, damp(pd.getGoing, dt));
     this.effort = lerp(this.effort, this.speed / pd.maxSpeed, damp(6, dt));
 
     this.wave.gradient(this.u, this.z, this.slope);
@@ -527,8 +544,8 @@ export class Player {
     this.tumbling = true;
     this.airborne = this.inBarrel = this.tubing = this.stalling = false;
     this.hitWater = false;
-    this.steer = this.carve = this.lipHit = this.sit = this.under = 0;
-    this.dive = -1;
+    this.steer = this.carve = this.lipHit = this.sit = 0;
+    this.surface();
     this.splashes.push({ u: this.u, z: this.z, size: 0.7 });
   }
 
