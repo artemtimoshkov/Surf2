@@ -10,7 +10,7 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
   paddle: { stroke: [0.2, 3, 0.01], drag: [0, 4, 0.05], maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1] },
   popup: { duration: [0.4, 3, 0.05], sweetStart: [0, 1, 0.01], sweetEnd: [0, 1, 0.01], speed: [5, 27, 0.5] },
   audio: { master: [0, 1, 0.01], ocean: [0, 1, 0.01], roar: [0, 1, 0.01], hiss: [0, 1, 0.01], effects: [0, 1, 0.01] },
-  waiting: { minTime: [0, 30, 0.5], maxTime: [0, 40, 0.5], retryTime: [0, 20, 0.5] },
+  swim: { speed: [2, 25, 0.5], turnRate: [0.5, 5, 0.1], diveTime: [0.5, 4, 0.1], washTime: [0.5, 5, 0.1], hitHeight: [0, 8, 0.1] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
   air: {
     minUpSpeed: [0, 15, 0.1], baseLift: [0, 12, 0.1], speedLift: [0, 1, 0.01], driveLift: [0, 1, 0.01], jumpLift: [0, 8, 0.1],
@@ -23,7 +23,7 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
   },
   stall: { drag: [0, 6, 0.1], spill: [0, 1, 0.01], grip: [0, 1, 0.01] },
   drive: { perTurn: [0, 1, 0.01], rhythm: [0.5, 8, 0.1], fade: [0, 2, 0.01], keptAfterAir: [0, 1, 0.01], dragCut: [0, 0.9, 0.01] },
-  variety: { minSize: [0.3, 1.5, 0.01], maxSize: [0.5, 2, 0.01], leftChance: [0, 1, 0.05] },
+  variety: { minSize: [0.3, 1.5, 0.01], maxSize: [0.5, 2, 0.01] },
   wipeout: { duration: [0.4, 3, 0.1], launchUp: [0, 20, 0.5], launchOut: [-5, 15, 0.5], spin: [0, 25, 0.5] },
   wave: {
     height: [2, 12, 0.1], peelSpeed: [4, 22, 0.1], travelSpeed: [0, 20, 0.1], faceWidth: [6, 16, 0.1],
@@ -40,6 +40,7 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
   },
   bounds: { lipZone: [0.6, 5, 0.1], lipTurnRate: [0, 20, 0.5], flatReturn: [0, 15, 0.1], foamPush: [0, 20, 0.5] },
   camera: {
+    swimDistance: [3, 20, 0.5], swimHeight: [1, 12, 0.1],
     distance: [3, 18, 0.1], height: [0.5, 10, 0.1], side: [-5, 10, 0.1], faceBiasDeg: [-20, 45, 1], lookAhead: [0, 30, 0.5],
     yawFollow: [0, 1, 0.01], crossFollow: [0, 1, 0.01], heightFollow: [0, 1, 0.01], followRate: [0.5, 20, 0.1],
     yawRate: [0.5, 20, 0.1], airDistance: [0, 10, 0.1], barrelDistance: [1.5, 9, 0.1], barrelHeight: [0, 3, 0.05], barrelSide: [-3, 3, 0.1], fov: [40, 100, 1], fovSpeedKick: [0, 45, 1], rollDeg: [0, 25, 0.5],
@@ -76,7 +77,7 @@ export class DebugPanel {
       copy: () => void navigator.clipboard.writeText(JSON.stringify(tuning, null, 2)),
       defaults: () => void this.gui.reset(),
     };
-    this.gui.add(actions, 'restart').name('Restart the run');
+    this.gui.add(actions, 'restart').name('Start over');
     this.gui.add(actions, 'copy').name('Copy values');
     this.gui.add(actions, 'defaults').name('Back to defaults');
 
@@ -109,6 +110,7 @@ export class DebugPanel {
         `wave    size ${size.toFixed(2)} pace ${pace.toFixed(2)}`,
         `fps     ${Math.round(this.frames / this.elapsed)}`,
         `speed   ${p.speed.toFixed(1)} m/s  drive ${Math.round(p.drive * 100)}%`,
+        `world   x ${p.x.toFixed(0)} z ${p.z.toFixed(0)}  waves ${this.game.sea.waves.length}`,
         `ahead   ${p.ahead.toFixed(1)} m  ${zone}`,
         `power   ${Math.round(p.pocket * 100)}%`,
         `danger  foam ${Math.round(p.foamDanger * 100)}% lose ${Math.round(p.loseDanger * 100)}%`,

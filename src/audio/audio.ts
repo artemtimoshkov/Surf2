@@ -71,7 +71,7 @@ export class GameAudio {
   }
 
   /** Every frame: steer the endless sounds, then play whatever just happened. */
-  update(dt: number, time: number) {
+  update(dt: number, time: number, underwater: boolean) {
     const { game } = this;
     const { player: p, wave, sounds } = game;
     const queue = sounds.splice(0);
@@ -84,7 +84,7 @@ export class GameAudio {
     // Two slow, unrelated swells make the wash feel endless.
     const wash = 0.65 + 0.2 * Math.sin(time * 0.55) + 0.15 * Math.sin(time * 0.23 + 1);
     this.glide(this.ocean.gain, a.ocean * wash);
-    const near = wave.breaking * wave.amount * (1 - clamp(p.ahead / 40, 0, 0.85)) * (1 + wave.tube);
+    const near = wave.breaking * wave.amount * (1 - clamp(p.ahead / 40, 0, 0.85)) * (1 + wave.tube) * (1 - clamp((Math.abs(p.u) - 12) / 60, 0, 1));
     this.glide(this.roar.gain, a.roar * near * quiet);
     this.glide(this.roar.filter.frequency, lerp(500, 1500, clamp(p.foam + (p.inBarrel ? 0.5 : 0), 0, 1)));
     const fast = p.speed / tuning.speed.max;
@@ -98,7 +98,7 @@ export class GameAudio {
     this.glide(this.whoosh.gain, p.airborne ? a.whoosh * (0.15 + rate) * quiet : 0);
     this.glide(this.whoosh.filter.frequency, 500 + 1400 * rate);
 
-    this.glide(this.muffle.frequency, playing && p.inBarrel ? a.muffledHz : a.openHz);
+    this.glide(this.muffle.frequency, playing && (p.inBarrel || underwater) ? a.muffledHz : a.openHz);
 
     if (!playing) return; // the demo surfs in silence
     const big = queue.includes('bigScore');
@@ -125,6 +125,8 @@ export class GameAudio {
         this.tone('sine', 1500, 260, 0.8, 0.4, 0.05, 9);
         this.burst(0.7, 2600, 260, 0.95, 0.75);
         return this.boing(120, 0.6, 0.5, 0.9);
+      case 'dive': this.tone('sine', 320, 90, 0.5, 0.5, 0.08, 14); return this.burst(0.45, 1500, 250, 0.7);
+      case 'washed': this.boing(110, 0.5, 0.35, 0.3); return this.burst(1.2, 2200, 220, 0.95);
       case 'start': return this.tone('sine', 420, 1500, 0.4, 0.35, 0, 7);
     }
   }

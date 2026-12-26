@@ -1,14 +1,16 @@
 import type { Game } from '../game/game';
 import { promptsFor } from '../hud/prompts';
 import { tuning } from '../tuning';
+import { clamp } from '../utils/math';
 import './touch.css';
 
 /** What a finger was doing when it landed. It keeps that job until it lifts. */
-type Job = 'left' | 'right' | 'down' | 'up' | 'none';
+type Job = 'left' | 'right' | 'down' | 'up' | 'swim' | 'none';
 
 /**
- * Thumbs. Hold the left or right half of the screen to steer, tap anywhere to
- * paddle, swipe up to pop up or jump. Two buttons whose labels change with the
+ * Thumbs. Swimming: hold anywhere to go forwards, drag sideways to turn. Surfing:
+ * hold the left or right half of the screen to steer, tap anywhere to paddle,
+ * swipe up to pop up or jump. Two buttons whose labels change with the
  * situation do the rest.
  */
 export class Touch {
@@ -22,7 +24,7 @@ export class Touch {
   private actionButton: HTMLButtonElement;
   private leftHint: HTMLElement;
   private rightHint: HTMLElement;
-  private fingers = new Map<number, { job: Job; y: number; time: number }>();
+  private fingers = new Map<number, { job: Job; startX: number; x: number; y: number; time: number }>();
   private labelAge = 0; // seconds the big button has had its current label
   private seen = performance.now();
 
@@ -49,9 +51,14 @@ export class Touch {
     for (const f of this.fingers.values()) if (f.job === job) return true;
     return false;
   }
-  get up() { return this.holding('up'); }
+  get up() { return this.holding('up') || (this.game.state === 'swimming' && this.holding('swim')); }
   get down() { return this.holding('down'); }
-  get steer() { return (this.holding('right') ? 1 : 0) - (this.holding('left') ? 1 : 0); }
+  get steer() {
+    if (this.game.state === 'swimming') {
+      for (const f of this.fingers.values()) if (f.job === 'swim') return clamp((f.x - f.startX) / tuning.touch.dragFull, -1, 1);
+    }
+    return (this.holding('right') ? 1 : 0) - (this.holding('left') ? 1 : 0);
+  }
 
   private press(e: PointerEvent) {
     e.preventDefault();
@@ -64,13 +71,16 @@ export class Touch {
       // Someone drumming on the screen to paddle must not pop up by accident.
       else if (this.labelAge > tuning.touch.newButtonDelay) this.action = true;
     } else if (state === 'paddling') this.taps++;
+    else if (state === 'swimming') job = 'swim';
     else job = e.clientX < window.innerWidth / 2 ? 'left' : 'right';
-    this.fingers.set(e.pointerId, { job, y: e.clientY, time: e.timeStamp });
+    this.fingers.set(e.pointerId, { job, startX: e.clientX, x: e.clientX, y: e.clientY, time: e.timeStamp });
   }
 
   private move(e: PointerEvent) {
     const finger = this.fingers.get(e.pointerId);
-    if (!finger || this.game.state === 'paddling') return;
+    if (!finger) return;
+    finger.x = e.clientX;
+    if (finger.job === 'swim' || this.game.state === 'paddling') return;
     const quick = e.timeStamp - finger.time < tuning.touch.swipeTime * 1000;
     if (quick && finger.y - e.clientY > tuning.touch.swipeDistance) {
       finger.time = -Infinity; // one swipe, one action

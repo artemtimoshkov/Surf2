@@ -1,6 +1,6 @@
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
-import type { Wave } from '../wave/wave';
+import type { Sea } from '../wave/sea';
 
 const DEG = Math.PI / 180;
 
@@ -14,8 +14,10 @@ const DEG = Math.PI / 180;
  *           -90  = straight down, towards the beach
  *   Beyond +-90 you are heading back at the whitewater: a cutback.
  *
- * This class knows HOW to move in each situation: `paddle`, `popUp`, `ride`,
- * `fly`, `tumble` and `coast`, exactly one of which runs per step. It does not decide
+ * Swimming uses the same heading, but any direction is allowed.
+ *
+ * This class knows HOW to move in each situation: `swim`, `paddle`, `popUp`, `ride`,
+ * `fly` and `tumble`, exactly one of which runs per step. It does not decide
  * WHICH: that is the state machine's job, in game/game.ts.
  */
 
@@ -41,7 +43,7 @@ export interface Splash { u: number; z: number; size: number }
 
 export class Player {
   // --- Where we are and where we are going
-  u = 0; // distance in front of the crest
+  u = 0; // distance in front of the crest of `sea.wave`
   z = 0; // distance down the line
   heading = 0;
   speed = 0;
@@ -120,35 +122,120 @@ export class Player {
   private surge = 0;
   private hitWater = false;
 
-  constructor(private wave: Wave) {}
+  // --- Swimming
+  /** 0 = on the surface, 1 = as deep as a dive goes. */
+  under = 0;
+  /** 0..1 through the current dive, or -1 when not diving. */
+  dive = -1;
+  private idle = 0; // seconds without touching the controls
+  private immune = 0; // seconds in which whitewater cannot hit us
 
-  /** Sit on the board in flat water, `seconds` ahead of the next wave. */
-  startWaiting(seconds: number) {
-    const pd = tuning.paddle;
-    this.u = pd.startDistance + seconds * tuning.wave.travelSpeed;
-    this.sit = 1;
-    this.drive = 0;
-    this.wentDown = false;
-    this.heading = pd.startHeadingDeg * DEG;
-    this.speed = 0;
-    this.surge = 0;
+  constructor(private sea: Sea) {}
+
+  /** The wave we are on, or the nearest one. */
+  private get wave() {
+    return this.sea.wave;
+  }
+  /** Where we are in the world, from the open sea (negative) to the beach. */
+  get x() {
+    return this.u + this.sea.wave.x;
+  }
+
+  /** Put us somewhere in the world, lying on the board and with everything else reset. */
+  place(x: number, z: number, heading: number) {
+    this.u = x - this.wave.x;
+    this.z = z;
+    this.heading = heading;
+    this.speed = this.surge = this.drive = 0;
     this.steer = this.carve = this.lipHit = this.foam = 0;
-    this.effort = this.stand = this.wobble = 0;
-    this.foamDanger = this.loseDanger = 0;
-    this.tumbling = this.airborne = this.inBarrel = this.tubing = this.stalling = false;
-    this.absorb = this.jumpWanted = this.kickOut = 0;
+    this.sit = this.effort = this.stand = this.wobble = 0;
+    this.airborne = this.tumbling = false;
+    this.startSwimming();
+  }
+
+  /** Back in the water, after a ride or a fall. Keeps speed and direction. */
+  startSwimming() {
+    this.heading = offTurn(this.heading);
+    this.immune = tuning.swim.immune;
+    this.idle = this.under = 0;
+    this.dive = -1;
+    this.drive = this.surge = this.foamDanger = this.loseDanger = 0;
+    this.carve = this.lipHit = this.absorb = this.jumpWanted = this.kickOut = 0;
+    this.wentDown = this.inBarrel = this.tubing = this.stalling = this.tumbling = false;
     this.updatePlace();
   }
 
-  /** WAITING. Sit still while the ocean, and the wave, roll towards us. True once it is time to paddle. */
-  wait(dt: number): boolean {
-    this.u -= tuning.wave.travelSpeed * dt;
-    // Tilt with whatever swell is passing underneath.
-    const e = 0.5;
-    this.slope.du = (this.wave.surface(this.u + e, this.z) - this.wave.surface(this.u - e, this.z)) / (2 * e);
-    this.slope.dz = 0;
+  /**
+   * SWIMMING. Free to go anywhere: `turn` is -1..1, `go` is 1 forwards, -1 back.
+   * Leave the controls alone and you sit up. Space dives, which is how you get
+   * under a wall of whitewater. Returns true if one hits you.
+   *
+   * We work in the wave's frame, so just floating there means drifting backwards
+   * at `travelSpeed`: it is really the wave that moves.
+   */
+  swim(turn: number, go: number, dive: boolean, dt: number): boolean {
+    const s = tuning.swim;
+    this.immune -= dt;
+    if (dive && this.dive < 0) {
+      this.dive = 0;
+      this.splashes.push({ u: this.u, z: this.z, size: 0.35 });
+    }
+    const diving = this.dive >= 0;
+    this.idle = turn || go || diving ? 0 : this.idle + dt;
+
+    const want = go > 0 ? s.speed : go < 0 ? -s.backSpeed : 0;
+    this.speed = lerp(this.speed, want, damp(s.startStop, dt));
+    this.steer = lerp(this.steer, turn, damp(tuning.steering.attack, dt));
+    this.heading += this.steer * s.turnRate * dt;
+    this.sit = lerp(this.sit, this.idle > s.sitAfter ? 1 : 0, damp(4, dt));
+    this.stand = lerp(this.stand, 0, damp(4, dt));
+    this.wobble *= 1 - damp(3, dt);
+    this.effort = lerp(this.effort, Math.min(1, Math.abs(want) / s.speed + Math.abs(turn) * 0.4), damp(5, dt));
+
+    if (diving) {
+      this.dive += dt / s.diveTime;
+      if (this.dive >= 1) {
+        this.dive = -1;
+        this.splashes.push({ u: this.u, z: this.z, size: 0.4 });
+      }
+    }
+    // Down quickly, level out, and back up.
+    this.under = this.dive < 0 ? 0 : smoothstep(0, 0.22, this.dive) * (1 - smoothstep(0.75, 1, this.dive));
+
+    const step = (this.speed + this.under * s.diveSpeed) * dt;
+    this.u += -Math.sin(this.heading) * step - tuning.wave.travelSpeed * dt;
+    this.z += Math.cos(this.heading) * step;
+    this.u = Math.min(this.u, tuning.coast.shore - s.shallow - this.wave.x);
+
+    const { sea, u, z } = this;
+    const e = 0.7;
+    this.slope.du = (sea.surface(u + e, z) - sea.surface(u - e, z)) / (2 * e);
+    this.slope.dz = (sea.surface(u, z + e) - sea.surface(u, z - e)) / (2 * e);
+    const water = sea.surface(u, z);
+    this.y = lerp(water, -s.diveDepth, this.under);
     this.updatePlace();
-    return this.u <= tuning.paddle.startDistance;
+
+    if (this.immune > 0 || water - this.y > s.safeDepth) return false;
+    return u > 0 && u < this.wave.faceWidth * s.hitReach && this.wave.hits(this.ahead);
+  }
+
+  /** Just back from a ride or a fall, nothing can hit us for a moment. */
+  isSafe(seconds: number) {
+    return seconds < this.immune;
+  }
+
+  /** Turn to lie ready for a wave coming from behind. */
+  lineUp(dt: number) {
+    this.heading += offTurn(tuning.paddle.startHeadingDeg * DEG - this.heading) * damp(2.5, dt);
+  }
+
+  /** Lie down, facing the right way, for a wave that is nearly here. */
+  startPaddling() {
+    const pd = tuning.paddle;
+    this.heading = clamp(offTurn(this.heading), pd.minHeadingDeg * DEG, pd.maxHeadingDeg * DEG);
+    this.speed = clamp(this.speed, 0, pd.maxSpeed);
+    this.surge = this.under = 0;
+    this.dive = -1;
   }
 
   /**
@@ -184,7 +271,6 @@ export class Player {
     const towardsBeach = -Math.sin(this.heading) * this.speed + this.surge;
     this.u += (towardsBeach - waveSpeed) * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
-    this.z = clamp(this.z, this.wave.pocketZ + pd.minAhead, this.wave.pocketZ + pd.maxAhead);
     this.updatePlace();
 
     if (towardsBeach >= waveSpeed) return 'caught';
@@ -417,12 +503,8 @@ export class Player {
 
   /** Skip straight to surfing. Used behind the menus. */
   startMidRide(ahead: number) {
-    this.startWaiting(0);
-    this.sit = 0;
+    this.place(this.wave.x + this.wave.faceWidth * tuning.popup.dropTo, this.wave.pocketZ + ahead, 0);
     this.stand = 1;
-    this.u = this.wave.faceWidth * tuning.popup.dropTo;
-    this.z = this.wave.pocketZ + ahead;
-    this.heading = 0;
     this.startRiding();
     this.updatePlace();
   }
@@ -430,7 +512,7 @@ export class Player {
   /** WIPEOUT begins: body and board fly off separately. */
   startTumble() {
     const w = tuning.wipeout;
-    const y = Math.max(this.y, this.wave.height(this.u, this.z));
+    const y = Math.max(this.airborne ? this.y : 0, this.wave.height(this.u, this.z));
     const alongZ = Math.cos(this.heading) * this.speed * w.keepSpeed;
     Object.assign(this.body, {
       u: this.u, y: y + 0.6, z: this.z,
@@ -445,7 +527,8 @@ export class Player {
     this.tumbling = true;
     this.airborne = this.inBarrel = this.tubing = this.stalling = false;
     this.hitWater = false;
-    this.steer = this.carve = this.lipHit = 0;
+    this.steer = this.carve = this.lipHit = this.sit = this.under = 0;
+    this.dive = -1;
     this.splashes.push({ u: this.u, z: this.z, size: 0.7 });
   }
 
@@ -480,25 +563,6 @@ export class Player {
     f.vu *= slow;
     f.vz *= slow;
     f.spinRate *= slow;
-  }
-
-  /**
-   * RIDE OVER. Sit back down and glide to a stop. If the wave left without us
-   * (`left behind`) the crest rolls on, which in its frame means we drift back.
-   */
-  coast(leftBehind: boolean, dt: number) {
-    const slow = damp(tuning.rideEnd.coastDrag, dt);
-    this.steer = lerp(this.steer, 0, slow);
-    this.carve = this.lipHit = this.effort = this.absorb = 0;
-    this.inBarrel = this.tubing = this.stalling = false;
-    this.wobble *= 1 - slow;
-    this.speed *= 1 - slow;
-    this.heading = lerp(this.heading, 0, slow);
-    this.stand = lerp(this.stand, 0, damp(3, dt));
-    this.z += Math.cos(this.heading) * this.speed * dt;
-    if (leftBehind) this.u -= Math.max(0, tuning.wave.travelSpeed - this.speed * 0.5) * dt;
-    this.wave.gradient(this.u, this.z, this.slope);
-    this.updatePlace();
   }
 
   /** 1. Steering: rotate the heading. */

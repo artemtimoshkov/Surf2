@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { damp } from '../utils/math';
 import type { Player } from '../player/player';
-import type { Wave } from '../wave/wave';
+import type { Sea } from '../wave/sea';
 import { palette } from './palette';
 
 /** One drop. Plain numbers in a fixed pool, so riding never allocates memory. */
@@ -23,7 +23,7 @@ export class Spray {
   private dummy = new THREE.Object3D();
 
   constructor(
-    private wave: Wave,
+    private sea: Sea,
     private player: Player,
   ) {
     const n = tuning.spray.maxParticles;
@@ -36,6 +36,15 @@ export class Spray {
     for (let i = 0; i < n; i++) {
       this.drops.push({ life: 0, total: 1, size: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
     }
+  }
+
+  private get wave() {
+    return this.sea.wave;
+  }
+
+  /** The scene moved over by `dx`: another wave is now the reference. */
+  shift(dx: number) {
+    for (const d of this.drops) d.x += dx;
   }
 
   update(dt: number, riding: boolean) {
@@ -62,7 +71,7 @@ export class Spray {
     const side = Math.sign(p.steer) || 1;
     const outX = fwdZ * side;
     const outZ = -fwdX * side;
-    const y = this.wave.surface(p.u, p.z);
+    const y = this.sea.surface(p.u, p.z);
 
     while (this.owed.board >= 1) {
       this.owed.board--;
@@ -94,7 +103,7 @@ export class Spray {
   /** A ring of water thrown up and out by something falling in. */
   private splash(u: number, z: number, size: number) {
     const sp = tuning.spray;
-    const y = this.wave.height(u, z);
+    const y = this.sea.surface(u, z);
     for (let i = 0; i < sp.splashDrops * size; i++) {
       const angle = Math.random() * Math.PI * 2;
       const out = sp.splashSpeed * size * (0.15 + Math.random() * 0.6);

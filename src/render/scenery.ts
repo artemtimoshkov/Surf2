@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { hash, lerp, smoothstep } from '../utils/math';
 import { palette } from './palette';
+import { shape, weld } from './shapes';
 
 // Where things stand. Looks only: none of this touches the ride.
-const SHORE = 135; // metres from the wave to the waterline
-const BEACH_LENGTH = 700; // drawn this far each way down the line
+const BEACH_LENGTH = 720; // drawn this far each way down the line
+const BEACH_STEP = 12;
+const BEACH_REPEAT = 240; // the bumps repeat after this, so the strip can follow you unnoticed
 
 /** Mountains, by compass angle from "straight down the line": positive is towards the beach. */
 const MOUNTAINS = [
@@ -27,7 +29,8 @@ const CLOUD_DISTANCE = 1250;
  *
  * You surf for kilometres, so the coast has no ends. The mountains, clouds and
  * sand simply travel with the camera. Everything on the sand is pinned to the
- * world, which is what makes the shore slide by (see `ShoreRow`).
+ * world, which is what makes the shore slide by (see `ShoreRow`). The beach is
+ * built with its waterline at x = 0 and then moved to where the shore is.
  */
 export class Scenery {
   readonly group = new THREE.Group();
@@ -45,26 +48,27 @@ export class Scenery {
     this.far.add(makeClouds());
     this.rows = [
       new ShoreRow(makePalm(), 64, 11, (id, d) => {
-        d.position.set(SHORE + lerp(22, 52, hash(id * 7.1)), 1.5, hash(id * 1.3) * 8);
+        d.position.set(lerp(22, 52, hash(id * 7.1)), 1.5, hash(id * 1.3) * 8);
         d.scale.setScalar(lerp(0.8, 1.35, hash(id * 3.7)));
       }),
       new ShoreRow(makeUmbrella(), 60, 9, (id, d) => {
-        d.position.set(SHORE + lerp(8, 19, hash(id * 4.3)), 0.8, hash(id * 2.9) * 7);
+        d.position.set(lerp(8, 19, hash(id * 4.3)), 0.8, hash(id * 2.9) * 7);
         d.rotation.z = (hash(id * 8.3) - 0.5) * 0.35;
       }, UMBRELLA_COLORS),
       new ShoreRow(makeTower(), 5, 190, (_, d) => {
-        d.position.set(SHORE + 13, 0.6, 60);
+        d.position.set(13, 0.6, 60);
         d.rotation.y = 0; // looking out to sea
       }),
     ];
     this.group.add(this.far, this.beach, ...this.rows.map((r) => r.mesh));
   }
 
-  /** `x` and `z` are the camera's place in the un-mirrored world. */
-  update(x: number, z: number) {
+  /** `x` and `z` are the camera's place in the un-mirrored world, `shore` is where the waterline is. */
+  update(x: number, z: number, shore: number) {
     this.far.position.set(x, 0, z);
-    this.beach.position.z = z;
-    for (const row of this.rows) row.update(z);
+    // Move in whole steps: the bumps on the sand then stay where they are.
+    this.beach.position.set(shore, 0, Math.round(z / BEACH_REPEAT) * BEACH_REPEAT);
+    for (const row of this.rows) row.update(shore, z);
   }
 }
 
@@ -90,8 +94,9 @@ class ShoreRow {
     this.mesh.frustumCulled = false;
   }
 
-  update(z: number) {
-    const first = Math.floor((z - 130) / this.gap); // some behind us, the rest ahead
+  update(shore: number, z: number) {
+    this.mesh.position.x = shore;
+    const first = Math.floor((z - (this.count * this.gap) / 2) / this.gap);
     if (first === this.first) return;
     this.first = first;
     const d = this.dummy;
@@ -161,15 +166,14 @@ function makeBeach() {
     [0, 0.35, 0, palette.sandWet], [7, 0.9, 0.1, palette.sand], [24, 2.6, 0.5, palette.sand],
     [30, 5, 2.5, palette.jungle], [44, 11, 5, palette.jungleDark], [75, 19, 8, palette.jungle], [130, 30, 16, palette.jungleDark], [220, 0, 0, palette.jungleDark],
   ];
-  const STEP = 12;
   const positions: number[] = [];
   const colors: number[] = [];
   const index: number[] = [];
-  const rows = Math.floor((BEACH_LENGTH * 2) / STEP);
+  const rows = Math.floor((BEACH_LENGTH * 2) / BEACH_STEP);
   for (let r = 0; r <= rows; r++) {
     PROFILE.forEach(([inland, height, bump, color], i) => {
-      const jag = hash(r * 13.7 + i * 5.1);
-      positions.push(SHORE + inland + (i > 1 ? (jag - 0.5) * 3 : jag * 4), height + (jag - 0.5) * bump, r * STEP - BEACH_LENGTH);
+      const jag = hash((r % (BEACH_REPEAT / BEACH_STEP)) * 13.7 + i * 5.1);
+      positions.push(inland + (i > 1 ? (jag - 0.5) * 3 : jag * 4), height + (jag - 0.5) * bump, r * BEACH_STEP - BEACH_LENGTH);
       colors.push(color.r, color.g, color.b);
       if (r < rows && i < PROFILE.length - 1) {
         const a = r * PROFILE.length + i;
@@ -227,35 +231,7 @@ function makePalm() {
   return shape(positions, colors, index);
 }
 
-function shape(positions: number[], colors: number[], index: number[]) {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 const UMBRELLA_COLORS = ['#ff5a36', '#ffd21f', '#e8348b', '#37c978', '#7a5cff'].map((c) => new THREE.Color(c));
-
-/** Glue simple shapes together into one geometry, each in its own colour. */
-function weld(parts: [THREE.BufferGeometry, THREE.ColorRepresentation][]) {
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const index: number[] = [];
-  for (const [geometry, color] of parts) {
-    const base = positions.length / 3;
-    const c = new THREE.Color(color);
-    const pos = geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
-      colors.push(c.r, c.g, c.b);
-    }
-    const idx = geometry.index;
-    for (let i = 0; i < (idx ? idx.count : pos.count); i++) index.push(base + (idx ? idx.getX(i) : i));
-  }
-  return shape(positions, colors, index);
-}
 
 /** White, so each one can be tinted. Every other panel is a shade darker. */
 function makeUmbrella() {

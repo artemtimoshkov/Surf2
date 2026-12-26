@@ -8,6 +8,7 @@ export class Stage {
   readonly scene = new THREE.Scene();
   private sky = new THREE.Group();
   private scale = 1;
+  private fog = new THREE.Fog(palette.skyHorizon);
   /**
    * Everything lives in here. Waves only ever peel towards +Z, so for a left
    * we flip this group like a mirror. `mirrored` must match the camera's.
@@ -19,7 +20,7 @@ export class Stage {
     this.setQuality(1);
     document.body.appendChild(this.renderer.domElement);
 
-    this.scene.fog = new THREE.Fog(palette.skyHorizon, 70, 480);
+    this.scene.fog = this.fog;
 
     const sunDir = new THREE.Vector3(0.55, 0.42, 0.8).normalize();
     // Cheat: the light comes from over the camera's shoulder rather than from the
@@ -65,6 +66,15 @@ export class Stage {
   resize(width: number, height: number) {
     this.setQuality(this.scale); // the window may have moved to a sharper screen
     this.renderer.setSize(width, height);
+  }
+
+  /** Under the surface you see blue, and not very far. */
+  setUnderwater(under: boolean) {
+    this.fog.color.copy(under ? palette.underwater : palette.skyHorizon);
+    this.fog.near = under ? 4 : 70;
+    this.fog.far = under ? 60 : 480;
+    this.sky.visible = !under;
+    this.scene.background = under ? palette.underwater : null;
   }
 
   render(camera: THREE.Camera, dir: 1 | -1) {

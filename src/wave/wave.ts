@@ -23,19 +23,18 @@ import type { WaveSpec } from './nextWave';
  *   __/     \___ flat                 @@@@@@@@@@@|      \_______
  *     u=0                                        s=0  ------> z
  *
- * The world really moves in two ways, and we only track how far:
- *   - `travelled`: the wave has rolled this far to the beach (+X). Only visible
- *     as water texture streaming up the face.
- *   - `pocketZ`: the breaking point has run this far down the line. This is the
- *     thing you race against.
+ * The wave moves in two ways:
+ *   - `x`: the crest rolls towards the beach. This decides its whole life: a low
+ *     swell far out, growing over the reef, breaking, dying as it nears the sand.
+ *   - `pocketZ`: the breaking point runs down the line. This is the thing you
+ *     race against.
  *
- * One Wave object is reused for every wave. `begin` gives it a new character
- * (size, pace...) and it then lives through three phases:
+ *   swell    -> not broken yet. You paddle for it here.
+ *   breaking -> you caught it, or it reached the reef on its own (`startBreaking`).
+ *   dying    -> nearly at the beach: it shrinks and turns to foam all along.
  *
- *   swell    -> rising out of flat water, not broken yet. You paddle for it.
- *   breaking -> started by `startBreaking` when you catch it. The lip pitches and
- *               the pocket starts running.
- *   dying    -> its time is up, it shrinks back to nothing.
+ * ALONG THE COAST the same reef repeats every `spotGap` metres, and one wave
+ * breaks at all of them at once. So the shape repeats too: see `wrap`.
  *
  * LEFT AND RIGHT: all this maths only knows waves that peel towards +Z, which
  * the surfer sees as a right. For a left we mirror the picture and the steering
@@ -64,16 +63,21 @@ export interface WaveSlice {
 export const makeSlice = (): WaveSlice => ({ crest: 0, width: 1, steep: 0, foam: 0 });
 
 export class Wave {
-  travelled = 0;
+  /** Where the crest is in the world. */
+  x = 0;
+  /** The breaking point, and where along the coast it started. */
   pocketZ = 0;
+  private startZ = 0;
 
-  spec: WaveSpec = { size: 1, pace: 1, dir: 1, duration: 30 };
+  spec: WaveSpec = { size: 1, pace: 1, dir: 1 };
   phase: WavePhase = 'swell';
   /** 0..1 how much of its full height the wave has right now. */
   amount = 0;
   /** 0..1 how far it has gone from clean swell to properly breaking. */
   breaking = 0;
   private age = 0; // seconds since it started breaking
+  /** Somebody is paddling for it, so it waits for them before it breaks. */
+  held = false;
 
   barrelPhase: BarrelPhase = 'none';
   /** 0..1 how far the current barrel has opened. */
@@ -94,47 +98,86 @@ export class Wave {
     return tuning.wave.peelSpeed * this.spec.pace * this.breaking;
   }
 
-  /** Start a fresh swell whose breaking point will be at `pocketZ`. */
-  begin(spec: WaveSpec, pocketZ: number) {
+  /** Put a wave at world `x`. If that is past the reef, it has been breaking for a while. */
+  begin(spec: WaveSpec, x: number) {
     this.spec = spec;
-    this.pocketZ = pocketZ;
+    this.x = x;
+    this.startZ = this.pocketZ = 0;
     this.phase = 'swell';
-    this.amount = 0;
     this.breaking = 0;
-    this.age = 0;
-    this.tube = 0;
-    this.setBarrel('none');
-  }
-
-  /** Skip the build-up: a wave already in full swing. Used behind the menus. */
-  beginMidRide(spec: WaveSpec) {
-    this.begin(spec, 0);
-    this.amount = 1;
-    this.startBreaking();
-    this.breaking = 1;
+    const past = x - tuning.coast.breakAt;
+    if (past > 0) {
+      this.startBreaking();
+      this.breaking = 1;
+      this.age = past / tuning.wave.travelSpeed;
+      this.pocketZ = this.age * this.peelSpeed;
+      this.startZ = -this.age * tuning.wave.foamSpread;
+    }
+    this.amount = this.amountAt(x);
   }
 
   startBreaking() {
-    this.phase = 'breaking';
-    this.age = 0;
+    if (this.phase === 'swell') this.phase = 'breaking';
   }
 
-  update(dt: number) {
-    const life = tuning.waveLife;
-    this.travelled += tuning.wave.travelSpeed * dt;
-
-    if (this.phase === 'dying') {
-      this.amount = Math.max(0, this.amount - dt / life.dieTime);
-    } else {
-      this.amount = Math.min(1, this.amount + dt / life.riseTime);
-    }
+  /** `rolling` is false behind the title screen, where the wave breaks on the spot. */
+  update(dt: number, rolling: boolean) {
+    const c = tuning.coast;
+    if (rolling) this.x += tuning.wave.travelSpeed * dt;
+    this.amount = this.amountAt(this.x);
+    if (this.x > c.breakAt && !this.held) this.startBreaking();
+    if (this.x > c.shore - c.dieFrom) this.phase = 'dying';
     if (this.phase !== 'swell') {
-      this.breaking = Math.min(1, this.breaking + dt / life.breakTime);
+      this.breaking = Math.min(1, this.breaking + dt / tuning.waveLife.breakTime);
       this.age += dt;
-      if (this.age > this.spec.duration) this.phase = 'dying';
       this.updateBarrel(dt);
     }
     this.pocketZ += this.peelSpeed * dt;
+    this.startZ -= tuning.wave.foamSpread * this.breaking * dt;
+  }
+
+  /** The life of a wave: how much of its full height it has at world `x`. */
+  private amountAt(x: number): number {
+    const c = tuning.coast;
+    const grown = lerp(c.swell, 1, clamp((x - c.growFrom) / (c.growTo - c.growFrom), 0, 1));
+    const dying = clamp((x - (c.shore - c.dieFrom)) / (c.dieFrom - c.dieTo), 0, 1);
+    return grown * (1 - dying);
+  }
+
+  /** The wave breaks at every spot along the coast. Measure from the one nearest `z`. */
+  nearest(z: number) {
+    const gap = tuning.coast.spotGap;
+    const jump = Math.round((z - this.pocketZ) / gap) * gap;
+    this.pocketZ += jump;
+    this.startZ += jump;
+  }
+
+  /** Not broken yet: slide the peak along to where somebody is paddling. */
+  movePeak(z: number, amount: number) {
+    if (this.phase !== 'swell') return;
+    this.startZ = this.pocketZ = lerp(this.pocketZ, z, amount);
+  }
+
+  /** Would this part of the wave knock a swimmer over? Only big whitewater does. */
+  hits(s: number): boolean {
+    const sl = this.slice(s, this.a);
+    return sl.foam > tuning.swim.hitFoam && sl.crest > tuning.swim.hitHeight;
+  }
+
+  /** The same question about the future: will it, at place `z`, `seconds` from now? */
+  willHit(z: number, seconds: number): boolean {
+    const w = tuning.wave;
+    const s = this.wrap(z - this.pocketZ);
+    // Already breaking: the foam grows at both ends on its way here.
+    if (this.breaking >= 1) return this.hits(s - this.peelSpeed * seconds) || this.hits(s + w.foamSpread * (seconds + 1));
+    // Not broken yet, or only just. How long will it have been breaking by then, and how far has that spread?
+    const age = (this.x - tuning.coast.breakAt) / w.travelSpeed + seconds;
+    return age > 0 && s > -w.foamSpread * age - 14 && s < w.peelSpeed * age;
+  }
+
+  /** Metres of clean water left before it starts dying. */
+  private get runway() {
+    return tuning.coast.shore - tuning.coast.dieFrom - this.x;
   }
 
   private setBarrel(phase: BarrelPhase) {
@@ -145,8 +188,8 @@ export class Wave {
   /** Throw a barrel, if there is still time for a whole one. True if it worked. */
   startBarrel(): boolean {
     const b = tuning.barrel;
-    const timeLeft = this.spec.duration - this.age;
-    if (this.barrelPhase !== 'none' || this.breaking < 1 || timeLeft < b.formTime + b.openTime + b.closeTime) return false;
+    const timeLeft = this.runway / tuning.wave.travelSpeed;
+    if (this.barrelPhase !== 'none' || this.age < b.notBefore || timeLeft < b.formTime + b.openTime + b.closeTime) return false;
     this.setBarrel('forming');
     return true;
   }
@@ -169,20 +212,33 @@ export class Wave {
     }
   }
 
+  /** The shape repeats at every spot, so fold `s` back to the nearest one. */
+  private wrap(s: number): number {
+    const gap = tuning.coast.spotGap;
+    return s - Math.ceil((s - tuning.wave.shoulderEnd) / gap) * gap;
+  }
+
   /** Step 1 of the height function: how does the wave look at this s? */
-  slice(s: number, out: WaveSlice): WaveSlice {
+  slice(along: number, out: WaveSlice): WaveSlice {
     const w = tuning.wave;
-    // 0 in the pocket, growing to 1 far out on the shoulder.
-    const shoulder = smoothstep(w.shoulderStart, w.shoulderEnd, s);
+    const c = tuning.coast;
+    const s = this.wrap(along);
+    // Everything from the starting point up to the breaking point has broken.
+    // Behind that is unbroken water again, the shoulder of the next spot along.
+    const broken = Math.min(this.pocketZ - this.startZ, w.foamLength);
+    const behind = 1 - smoothstep(-broken - lerp(w.backShoulderClean, w.backShoulder, this.breaking), -broken - 10, s);
+    // 0 in the pocket, growing to 1 far out on the shoulder, on either side.
+    const shoulder = Math.max(smoothstep(w.shoulderStart, w.shoulderEnd, s), behind);
     // 0 on the clean face, growing to 1 once the wave has collapsed.
-    const foam = (1 - smoothstep(-w.breakLength, 0, s)) * this.breaking;
-    // Whitewater eventually dies away far behind.
-    const alive = smoothstep(-w.foamFadeEnd, -w.foamFadeStart, s);
+    const collapsed = (1 - smoothstep(-w.breakLength, 0, s)) * smoothstep(-broken - 14, -broken - 2, s) * this.breaking;
+    // By the beach the whole line turns to foam.
+    const closeOut = smoothstep(c.shore - c.dieFrom, c.shore - c.dieFrom * 0.5, this.x);
+    const foam = Math.max(collapsed, closeOut);
 
     // Ease the growth so swells rise smoothly out of flat water.
     const size = this.height0 * smoothstep(0, 1, this.amount);
 
-    out.crest = size * lerp(1, w.shoulderHeight, shoulder) * lerp(1, w.foamHeight, foam) * alive;
+    out.crest = size * lerp(1, w.shoulderHeight, shoulder) * lerp(1, w.foamHeight, collapsed);
     out.width = lerp(w.faceWidth, w.shoulderWidth, shoulder) * this.widthScale;
     out.steep = (1 - shoulder) * (1 - foam);
     out.foam = foam;
@@ -290,46 +346,5 @@ export class Wave {
     const start = this.lipStart;
     const full = lerp(-tuning.wave.breakLength * 0.6, tuning.barrel.fullReach, this.tube);
     return (1 - smoothstep(full, start, s)) * this.breaking * this.amount;
-  }
-
-  /**
-   * Small ripples. Decoration only: the physics uses the smooth height so the
-   * ride never feels jittery. Anchored to the real water, so they stream past.
-   * Pass `height` if you already know it: working it out is the slow part.
-   */
-  chop(u: number, z: number, sl: WaveSlice, height = this.heightInSlice(u, sl)): number {
-    const x = u + this.travelled;
-    const onFace = sl.crest > 0.01 ? height / sl.crest : 0;
-    const amount = lerp(tuning.wave.chopFlat, tuning.wave.chopFace, clamp(onFace * 3, 0, 1));
-    return (
-      amount *
-      (Math.sin(x * 0.62 + z * 0.31) + Math.sin(z * 0.83 - x * 0.27) * 0.7 + Math.sin(x * 0.19 - z * 0.47) * 0.6)
-    );
-  }
-
-  /**
-   * The other swells of the ocean. Same speed as our wave, so in this frame they
-   * stand still too. Not part of `height`, so they never affect the ride.
-   */
-  swell(u: number, z: number): number {
-    let total = 0;
-    for (const [at, height, thickness] of tuning.ocean.swells) {
-      const d = (u - at) / thickness;
-      if (d > 3 || d < -3) continue; // too far away to matter
-      total += height * this.swellPatch(at, z) * Math.exp(-d * d);
-    }
-    return total;
-  }
-
-  /** 0.25..1: swells are taller in some places along their length than others. */
-  swellPatch(at: number, z: number): number {
-    const k = tuning.ocean.patchLength;
-    return 0.62 + 0.38 * Math.sin(z * k + at) * Math.cos(z * k * 0.37 + at * 2);
-  }
-
-  /** What you see: height plus ripples. Used to place anything that floats. */
-  surface(u: number, z: number): number {
-    const sl = this.slice(z - this.pocketZ, this.a);
-    return this.heightInSlice(u, sl) + this.swell(u, z) + this.chop(u, z, sl);
   }
 }

@@ -9,6 +9,8 @@ export const palette = {
   waterFace: new THREE.Color('#12b9c4'),
   waterCrest: new THREE.Color('#5fe6d4'),
   pocketGlow: new THREE.Color('#a4ffd9'),
+  underwater: new THREE.Color('#0a7f9e'),
+  waterShallow: new THREE.Color('#5fdccb'),
   barrelDark: new THREE.Color('#04586b'),
   foam: new THREE.Color('#ffffff'),
   foamShade: new THREE.Color('#c4eef2'),

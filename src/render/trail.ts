@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp } from '../utils/math';
 import type { Player } from '../player/player';
-import type { Wave } from '../wave/wave';
+import type { Sea } from '../wave/sea';
 import { palette } from './palette';
 
 const POINTS = 90;
@@ -26,7 +26,7 @@ export class Trail {
   private color: THREE.BufferAttribute;
 
   constructor(
-    private wave: Wave,
+    private sea: Sea,
     private player: Player,
   ) {
     const geo = new THREE.BufferGeometry();
@@ -54,22 +54,29 @@ export class Trail {
     this.points.length = 0;
   }
 
+  /** The scene moved over by `dx`: another wave is now the reference. */
+  shift(dx: number) {
+    for (const pt of this.points) pt.u += dx;
+  }
+
   /** `drawing` is false when the board is not cutting the water: the old wake just fades. */
-  update(dt: number, drawing: boolean) {
-    const { trailLife, trailDrift } = tuning.spray;
+  update(dt: number, drawing: boolean, swimming: boolean) {
+    const { trailLife } = tuning.spray;
+    // On the face the wave draws the wake up with it. Swimming, it stays behind in the water.
+    const drift = swimming ? tuning.wave.travelSpeed : tuning.spray.trailDrift;
 
     for (const pt of this.points) {
       pt.age += dt;
-      pt.u -= trailDrift * dt; // the wave draws water up its face
+      pt.u -= drift * dt;
     }
     while (this.points.length && this.points[this.points.length - 1].age > trailLife) this.points.pop();
 
-    if (drawing) this.extend(dt);
+    if (drawing) this.extend(dt, swimming);
     this.drape();
   }
 
   /** The newest point is glued to the tail. Every so often we leave it behind. */
-  private extend(dt: number) {
+  private extend(dt: number, swimming: boolean) {
     const { trailLife } = tuning.spray;
     const p = this.player;
     const sin = Math.sin(p.heading);
@@ -86,7 +93,7 @@ export class Trail {
     head.sideU = cos;
     head.sideZ = sin;
     head.age = 0;
-    head.strength = clamp(0.5 + p.carve * 0.6, 0, 1);
+    head.strength = swimming ? clamp(p.speed / tuning.swim.speed, 0, 1) * 0.45 : clamp(0.5 + p.carve * 0.6, 0, 1);
   }
 
   private drape() {
@@ -105,7 +112,7 @@ export class Trail {
         const z = pt.z + pt.sideZ * half * dir;
         const v = (i * 2 + k) * 3;
         pos[v] = u;
-        pos[v + 1] = this.wave.surface(u, z) + 0.05;
+        pos[v + 1] = this.sea.surface(u, z) + 0.05;
         pos[v + 2] = z - p.z;
         const c = (i * 2 + k) * 4;
         palette.foam.toArray(col, c);

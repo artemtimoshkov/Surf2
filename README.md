@@ -2,7 +2,7 @@
 
 Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: Milestone 6, clean water and real barrels.** No clock and no end: ride wave after wave. Your best wave ever is kept in this browser.
+**Status: Milestone 7, open sea.** One endless coast with no clock and no loading between waves. Swim out from the beach, dive under the whitewater, wait with the other surfers and catch a wave. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -14,17 +14,19 @@ npm run build    # type-check and build the static site into dist/
 
 | Key | Does |
 | --- | --- |
-| W or up arrow | Tap fast to paddle: each tap is one stroke. In the air: front flip |
-| S or down arrow | Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
-| A / D or left / right arrows | Riding: drop / climb. In the air: spin |
-| Space | Pop up in the green, or the wave leaves without you. Near the lip: jump. After a ride: next wave |
+| W or up arrow | Hold to swim. When your wave arrives, tap fast to paddle: each tap is one stroke. In the air: front flip |
+| S or down arrow | Swimming: back up. Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
+| A / D or left / right arrows | Swimming: turn. Riding: drop / climb. In the air: spin |
+| Space | Swimming: dive. Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
 | P or Escape | Pause |
 | R | Start over |
 | C | Near or far camera |
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
 
-**Touch:** tap anywhere to paddle, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: go inside a barrel, kick out, jump and flips.
+**Touch:** hold anywhere to swim and drag sideways to turn, tap anywhere to paddle, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips.
+
+**Getting out there:** the white pill points to the nearest surf spot. Dive just before a wall of whitewater reaches you, or it washes you back. Among the other surfers, let go of the keys and sit: the next wave is yours.
 
 **Barrels:** about once a minute the lip throws right over and makes a tunnel. Hold S to go in, deeper the longer you hold. Let go to shoot out of the front before it shuts.
 
@@ -38,15 +40,17 @@ npm run build    # type-check and build the static site into dist/
 | --- | --- |
 | `src/tuning.ts` | Every gameplay number |
 | `src/wave/wave.ts` | The wave as a height function. **Start reading here** |
-| `src/game/game.ts` | The state machine: waiting, paddling, popup, riding, airborne, wipeout, rideEnd. **Read this second** |
+| `src/game/game.ts` | The state machine: swimming, paddling, popup, riding, airborne, wipeout. **Read this second** |
 | `src/game/score.ts` | Pot, multiplier, banking and trick names |
 | `src/game/autopilot.ts` | Surfs behind the menus |
 | `src/audio/audio.ts` | Every sound, made from tones and noise |
+| `src/wave/sea.ts` | The train of waves rolling in, and everything about where things are in the world. **Then this** |
 | `src/wave/nextWave.ts` | Rolls the dice for each new wave |
 | `src/player/player.ts` | How the surfer moves in each state |
 | `src/camera/chaseCamera.ts` | Chase camera |
 | `src/input/` | Keyboard and touch |
 | `src/render/` | Water, lip and foam, spray, trail, surfer, sky, mountains and beach |
+| `src/render/lineup.ts` | The other surfers |
 | `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |
 | `src/hud/` | Score, prompts and warnings, plus the title and pause screens |
 | `src/debug/debugPanel.ts` | Sliders, FPS, live readout |

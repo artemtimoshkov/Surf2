@@ -19,6 +19,10 @@ const JUDGED = {
 } as const;
 const number = (n: number) => Math.round(n).toLocaleString('en-GB');
 const ANNOUNCE = 1.0; // seconds the "You're up!" stays up
+const HELLO = 6; // seconds the very first instruction stays up
+
+/** Which way to turn. 0 = straight ahead, + = right. */
+const arrow = (turn: number) => '↑↗→↘↓↙←↖'[(Math.round(turn / (Math.PI / 4)) + 8) % 8];
 
 /**
  * Just enough HUD to understand the ride loop: what is happening, what your
@@ -72,11 +76,14 @@ export class Hud {
     let keys = '';
 
     switch (game.state) {
-      case 'waiting':
-        if (game.waveIsClose) {
-          title = game.isBigWave ? 'Big one coming!' : 'Here comes your wave';
-          sub = touch ? 'Get ready to tap fast' : 'Get ready to tap W';
-        } else sub = 'Waiting for a wave...';
+      case 'swimming':
+        [title, sub] = this.swimmingBanner();
+        if (!game.inLineup) {
+          const { distance, turn } = game.toLineup;
+          status = `${arrow(turn)} ${Math.round(distance / 5) * 5} m ${touch ? 'to go' : 'to the surf spot'}`;
+        }
+        keys = hint('swim', 'W') + hint('turn', 'A', 'D');
+        keys += hint(does.action, 'Space').replace('<span', does.actionReady ? '<span' : '<span class="off"');
         break;
       case 'paddling':
         title = 'Paddle!';
@@ -103,20 +110,9 @@ export class Hud {
         [status, mood] = player.foam > tuning.air.foamCrash ? ['Whitewater below!', 'bad'] : JUDGED[player.judge()];
         break;
       case 'wipeout':
-        title = 'WIPEOUT!';
-        sub = game.wipeoutReason + (score.lastLost ? `. ${number(score.lastLost)} points gone` : '');
-        if (does.action) keys = hint(does.action, 'Space');
-        break;
-      case 'rideEnd':
-        if (does.action) keys = hint(does.action, 'Space');
-        title = END_TITLE[game.endReason];
-        if (game.endReason === 'missed') sub = 'Tap faster to catch the next one';
-        else if (game.neverStood) sub = 'The wave rolled under you. Pop up in the green';
-        else {
-          sub = `${number(score.lastBank)} points banked`;
-          if (game.endReason === 'lost' && score.lastLost) sub += ', multiplier lost';
-          else if (game.isRecord) sub += '. Your best wave ever!';
-        }
+        title = game.washed ? 'Washed back!' : 'WIPEOUT!';
+        if (game.washed) sub = touch ? 'Hit dive just before the next one' : 'Press Space just before the next one';
+        else sub = game.wipeoutReason + (score.lastLost ? `. ${number(score.lastLost)} points gone` : '');
         break;
     }
 
@@ -139,6 +135,36 @@ export class Hud {
       span(parts.sweet, sweetStart, sweetEnd);
       parts.marker.style.left = `${game.popupProgress * 100}%`;
     }
+  }
+
+  /** While swimming: most urgent first. */
+  private swimmingBanner(): [title: string, sub: string] {
+    const { game } = this;
+    const touch = this.isTouch();
+    const { warnTime, diveNow } = tuning.swim;
+    const impact = game.player.dive < 0 ? game.secondsToImpact : Infinity;
+    if (impact < diveNow) return ['DIVE!', touch ? 'Hit the button' : 'Press Space'];
+    if (game.hasNews) return [END_TITLE[game.endReason], this.howItEnded()];
+    if (impact < warnTime) return ['', 'Wave coming, get ready to dive'];
+    if (game.isWaiting) {
+      const next = game.nextWave;
+      if (!next || next.seconds > tuning.paddle.readyTime) return ['', 'Waiting for a wave...'];
+      return [next.big ? 'Big one coming!' : 'Here comes your wave', touch ? 'Get ready to tap fast' : 'Get ready to tap W'];
+    }
+    if (game.inLineup) return ['', touch ? 'Let go and wait here for a wave' : 'Stop and wait here for a wave'];
+    if (!game.foundLineup && game.time < HELLO) return ['Swim out to the surfers', touch ? 'Hold to swim, drag to turn' : 'Hold W, and dive under the waves'];
+    return ['', ''];
+  }
+
+  private howItEnded() {
+    const { game } = this;
+    const { score } = game;
+    if (game.endReason === 'missed') return 'Tap faster to catch the next one';
+    if (game.neverStood) return 'The wave rolled under you. Pop up in the green';
+    let text = `${number(score.lastBank)} points banked`;
+    if (game.endReason === 'lost' && score.lastLost) text += ', multiplier lost';
+    else if (game.isRecord) text += '. Your best wave ever!';
+    return text;
   }
 
   /** The most urgent thing the player should know, and how alarming it is. */

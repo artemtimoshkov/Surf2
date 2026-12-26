@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp } from '../utils/math';
 import type { Player } from '../player/player';
-import type { Wave } from '../wave/wave';
+import type { Sea } from '../wave/sea';
 import { palette } from './palette';
 
 const SCALE = 1.3; // toy proportions: bigger than life so you read well from the camera
@@ -70,7 +70,7 @@ export class Surfer {
   private jointsC = makeJoints();
 
   constructor(
-    private wave: Wave,
+    private sea: Sea,
     private player: Player,
   ) {
     this.board = makeBoard();
@@ -98,7 +98,9 @@ export class Surfer {
       this.pitch = p.flip;
     } else {
       this.twist = lerp(offTurn(this.twist), 0, damp(9, dt));
-      this.pitch = lerp(offTurn(this.pitch), 0, damp(12, dt));
+      // Diving: nose down, then nose up.
+      const nose = p.dive < 0 ? 0 : Math.cos(p.dive * Math.PI) * tuning.pose.divePitch;
+      this.pitch = lerp(offTurn(this.pitch), nose, damp(12, dt));
     }
 
     // Squash and stretch: a spring that `absorb` keeps pushing down.
@@ -117,7 +119,7 @@ export class Surfer {
     }
 
     const bob = Math.sin(this.time * 2.6) * 0.05 * (1 - p.stand);
-    const y = p.airborne ? p.y : this.wave.surface(p.u, p.z);
+    const y = p.airborne || p.under > 0 ? p.y : this.sea.surface(p.u, p.z);
     this.group.position.set(p.u, y + 0.06 + bob, p.z);
     this.aimBoard();
     this.standing(this.jointsA);
@@ -140,7 +142,7 @@ export class Surfer {
     const { fwd, up, right, left, body } = this;
     const { du, dz } = p.slope;
     if (p.airborne) up.copy(WORLD_UP);
-    else up.set(-du, 1, -dz).normalize();
+    else up.set(-du * (1 - p.under), 1, -dz * (1 - p.under)).normalize();
     const facing = p.heading + this.twist;
     fwd.set(-Math.sin(facing), 0, Math.cos(facing));
     fwd.addScaledVector(up, -fwd.dot(up)).normalize();
@@ -208,7 +210,7 @@ export class Surfer {
   private dropShadow() {
     const p = this.player;
     const { du, dz } = p.slope;
-    this.shadow.position.set(p.u, this.wave.surface(p.u, p.z) + 0.12, p.z);
+    this.shadow.position.set(p.u, this.sea.surface(p.u, p.z) + 0.12, p.z);
     this.shadow.quaternion.setFromUnitVectors(FACE, this.tmp.set(-du, 1, -dz).normalize());
   }
 

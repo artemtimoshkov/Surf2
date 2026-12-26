@@ -19,6 +19,10 @@ export function promptsFor(game: Game): Prompts {
   const { player, wave } = game;
   const p: Prompts = { action: '', actionReady: true, down: '', up: '', left: '', right: '' };
   switch (game.state) {
+    case 'swimming':
+      p.action = 'dive';
+      p.actionReady = player.dive < 0;
+      break;
     case 'popup':
       p.action = 'pop up';
       break;
@@ -35,10 +39,6 @@ export function promptsFor(game: Game): Prompts {
       p.up = 'front flip';
       p.down = 'back flip';
       p.left = p.right = 'spin';
-      break;
-    case 'wipeout':
-    case 'rideEnd':
-      if (game.canSkip) p.action = 'next wave';
       break;
   }
   return p;

@@ -23,9 +23,11 @@ export const tuning = {
 
     // Behind the breaking point: whitewater
     breakLength: 9, // metres for the face to collapse into foam
-    foamHeight: 0.55, // whitewater height (fraction of `height`)
-    foamFadeStart: 30, // whitewater starts dying this far behind the break...
-    foamFadeEnd: 75, // ...and is flat by here
+    foamHeight: 0.5, // whitewater height (fraction of `height`)
+    foamLength: 215, // the wall of whitewater is never longer than this
+    foamSpread: 5, // it also spreads back the other way along the coast, m/s
+    backShoulderClean: 80, // before it breaks, this side slopes away gently
+    backShoulder: 20, // the unbroken water beyond that takes this long to settle
 
     // The visible throwing lip
     lipStart: 3.5, // starts pitching this far ahead of the break
@@ -35,12 +37,65 @@ export const tuning = {
     chopFace: 0.05, // and on the face
   },
 
-  /** The life of one wave: swell -> breaking -> dying. */
   waveLife: {
-    riseTime: 2.5, // seconds for a new swell to stand up
-    breakTime: 1.3, // seconds from catching it to it breaking at full power
-    dieTime: 3.2, // seconds to fade away at the end
+    breakTime: 1.3, // seconds from starting to break to breaking at full power
     endHeight: 0.4, // the ride is over once it has shrunk to this fraction
+  },
+
+  /**
+   * The coast, in world X: metres from the reef where waves break, towards the
+   * beach. The reef and everything around it repeats every `spotGap` metres.
+   */
+  coast: {
+    shore: 240, // the waterline. Further = longer rides, and a longer swim out
+    spotGap: 320, // from one surf spot to the next
+    breakAt: 6, // a wave nobody catches breaks here
+    growFrom: -210, // swells start to feel the bottom here...
+    growTo: -45, // ...and are full size here
+    swell: 0.3, // size far out at sea (fraction)
+    dieFrom: 75, // metres before the shore where waves start to die
+    dieTo: 5, // and where nothing is left
+    // The line-up: where you can catch waves, and where the other surfers float
+    lineupFrom: -64,
+    lineupTo: 4,
+    lineupWide: 42, // metres each way along the coast
+    lineupMiddle: -30,
+    crowdX: -40, // the other surfers float from here...
+    crowdDeep: 14, // ...to this much further out
+    crowdWide: 34, // and this far each way along the coast
+    demoAt: 40, // where the wave behind the title screen breaks
+  },
+
+  /** The train of waves. */
+  sea: {
+    spacing: 128, // metres from one wave to the next. 128 = one every 16 seconds
+    reach: 420, // waves exist this far each way from you
+    betweenHeight: 1.7, // lower swells halfway between
+    betweenThickness: 9,
+    patchLength: 0.021, // how quickly those rise and fall along their length
+  },
+
+  /** Swimming about on your board. */
+  swim: {
+    speed: 8, // m/s. As fast as the waves
+    backSpeed: 2,
+    startStop: 2.2, // how quickly you get going and glide to a stop
+    turnRate: 1.9, // rad/s
+    sitAfter: 0.7, // seconds of doing nothing before you sit up
+    diveTime: 1.5, // seconds under water
+    diveDepth: 2.6,
+    diveSpeed: 2, // extra speed while under
+    safeDepth: 0.7, // whitewater cannot touch you below this
+    hitFoam: 0.4, // how white the water has to be to knock you over
+    hitHeight: 1.3, // and how high the wave, m. Smaller ones are harmless
+    hitReach: 0.55, // the foam hits you this far down the face (0 crest, 1 trough)
+    immune: 2.6, // seconds after a fall or a ride in which nothing hits you
+    washTime: 2.1, // seconds it carries you along if it does hit you
+    warnTime: 2.6, // "wave coming" this long before it hits...
+    diveNow: 0.9, // ...and "dive!" from here
+    firstWave: 75, // when you start, the nearest wave is this far out from you
+    startBefore: 16, // you begin this far from the waterline
+    shallow: 9, // you cannot get closer to it than this. For now
   },
 
   /** Every wave is a little different. These scale the numbers in `wave` above. */
@@ -50,26 +105,7 @@ export const tuning = {
     widthWithSize: 0.55, // 1 = big waves are just scaled up, 0 = big waves are much steeper
     minPace: 0.92, // multiplies peelSpeed
     maxPace: 1.08,
-    minDuration: 24, // seconds before the wave dies out
-    maxDuration: 34,
-    bigSize: 1.1, // at or above this it is announced as a big one
-    leftChance: 0, // chance of a wave peeling the other way, which also swaps climb and drop. 0 = never
-  },
-
-  /** The wait between waves, sitting on your board. */
-  waiting: {
-    minTime: 7, // seconds before you need to paddle
-    maxTime: 11,
-    firstTime: 6, // shorter for the very first wave
-    retryTime: 5, // and when you just missed one
-    readyTime: 3, // seconds of "get ready" at the end
-  },
-
-  /** Other swells rolling in around yours. Scenery: they lift you but never break on you. */
-  ocean: {
-    // Each is [metres in front of your wave (minus = behind), height, thickness]
-    swells: [[-62, 4.6, 9], [-115, 5.2, 10], [-180, 6, 12], [48, 2.1, 6], [88, 2.9, 6.5]],
-    patchLength: 0.021, // how quickly they rise and fall along their length
+    bigSize: 1.1, // from here up it is announced as a big one
   },
 
   /**
@@ -91,9 +127,10 @@ export const tuning = {
 
   /** Barrels: now and then the lip throws right over and makes a tunnel. */
   barrel: {
-    first: 14, // seconds of riding before the very first one
-    gapMin: 34, // and between one and the next. With the waits, that is about one a minute
-    gapMax: 46,
+    first: 6, // seconds of riding before the very first one
+    gapMin: 16, // and between one and the next. With the swim out, that is about one a minute
+    gapMax: 32,
+    notBefore: 4.5, // seconds a wave must have been breaking first
     formTime: 1.8, // your warning
     openTime: 6.5,
     closeTime: 2.2,
@@ -182,8 +219,10 @@ export const tuning = {
   paddle: {
     startDistance: 17, // metres in front of the crest when it is time to paddle
     startAhead: 10, // metres down the line from where it will break
-    minAhead: 5, // how close to the peak you may paddle
-    maxAhead: 20, // and how far from it
+    tooLate: 10, // turn round when it is closer than this and it just rolls under you
+    peakFrom: 60, // from this far away...
+    peakRate: 2.5, // ...the peak shifts along to suit you, this quickly
+    readyTime: 3, // seconds of "get ready" before that
     stroke: 0.88, // speed gained by each tap of W
     maxSpeed: 5.2,
     drag: 1.35, // how quickly you slow down between strokes
@@ -235,16 +274,6 @@ export const tuning = {
     boardUp: 11,
     boardSide: 3.5,
   },
-
-  rideEnd: {
-    duration: 1.8, // seconds before the next wave comes by itself
-    missedDuration: 2.2, // if you never stood up: long enough to watch it roll away
-    coastDrag: 1.4,
-  },
-  /** Seconds before Space can skip a wipeout or ride summary. */
-  skipAfter: 0.4,
-  /** White-out between waves, each way, in seconds. */
-  fadeTime: 0.22,
 
   /** The sweet spot, measured in metres ahead of the breaking point. */
   pocket: {
@@ -299,6 +328,15 @@ export const tuning = {
   },
 
   camera: {
+    // Swimming: straight behind you
+    swimDistance: 8.5,
+    swimHeight: 3.4,
+    swimLook: 6,
+    swimYawRate: 3,
+    swimRate: 2.6, // how fast it blends in and out
+    diveCloser: 2.5, // under water it comes this much nearer
+    diveHeight: 0.5, // just above you
+    diveLookUp: 0.6, // looking up a little, at the wave going over
     distance: 7.6, // behind the surfer
     height: 2.7, // above the surfer
     side: 4.2, // towards the beach, so we look onto the face
@@ -350,6 +388,7 @@ export const tuning = {
 
   /** Touch controls. */
   touch: {
+    dragFull: 70, // swimming: pixels sideways for the sharpest turn
     swipeDistance: 42, // pixels upwards that count as a swipe
     swipeTime: 0.4, // and it must happen within this many seconds
     newButtonDelay: 0.25, // a button that just appeared ignores you this long, so paddling taps cannot press it
@@ -411,12 +450,16 @@ export const tuning = {
     crouchSpeed: 0.45, // crouch from speed
     crouchCarve: 0.5, // crouch from turning
     strokeRate: 8, // paddling arm speed
+    divePitch: 0.7, // how steeply the nose goes down and up, radians
     squash: 0.2, // squash and stretch on pop-ups and landings
     squashSpring: 190, // how fast it springs back
     squashDamping: 11, // how soon it settles
     tuck: 0.6, // crouch in the air and in the barrel
     absorbRate: 4, // how fast the knees recover after a landing or a driving turn
   },
+
+  fadeTime: 0.5, // seconds to fade in when you start over
+  newsTime: 2.6, // seconds the HUD keeps telling you how the last wave ended
 
   /** Physics is cut into steps no longer than this, so feel is the same at any FPS. */
   maxStep: 1 / 120,
