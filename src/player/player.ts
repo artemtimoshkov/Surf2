@@ -269,6 +269,9 @@ export class Player implements Rider {
     this.updatePlace();
   }
 
+  /** See `Rider`. */
+  drinking = 0;
+
   /** True once for every step, for a sound. In the water each one splashes. */
   steps(dt: number): boolean {
     this.sinceStep += Math.abs(this.speed) * dt;

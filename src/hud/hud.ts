@@ -19,6 +19,8 @@ const JUDGED = {
 } as const;
 const number = (n: number) => Math.round(n).toLocaleString('en-GB');
 const ANNOUNCE = 1.0; // seconds the "You're up!" stays up
+const FEELING = 5; // seconds of wondering what was in that shake
+const SHACK_NEAR = 130; // metres
 const HELLO = 6; // seconds the very first instruction stays up
 
 /** Which way to turn. 0 = straight ahead, + = right. */
@@ -78,8 +80,11 @@ export class Hud {
     switch (game.state) {
       case 'walking':
         [title, sub] = this.walkingBanner();
-        status = this.theWay();
-        keys = hint('walk', 'W') + hint('turn', 'A', 'D');
+        status = this.theWay() + this.theShack();
+        keys = hint('walk', 'W') + hint('turn', 'A', 'D') + (does.action && hint(does.action, 'E'));
+        break;
+      case 'drinking':
+        title = 'Slurrrrp...';
         break;
       case 'swimming':
         [title, sub] = this.swimmingBanner();
@@ -129,6 +134,9 @@ export class Hud {
     this.set(parts.total, number(score.total));
     const onWave = game.state === 'riding' || game.state === 'airborne';
     this.set(parts.pot, onWave ? `This wave ${number(score.pot)} <b>x${score.multiplier}</b>` : '');
+    // Even the words sway after a Magic Shake.
+    const { level, time } = game.trip;
+    this.root.style.transform = level > 0 ? `rotate(${Math.sin(time * 0.7) * 1.6 * level}deg) scale(${1 + Math.sin(time * 0.9) * 0.02 * level})` : '';
     parts.vignette.style.opacity = player.inBarrel ? '1' : '0'; // CSS does the fading
     for (const p of score.popups) this.pop(p.text, p.big);
     score.popups.length = 0;
@@ -148,10 +156,19 @@ export class Hud {
     return `${arrow(turn)} ${Math.round(distance / 5) * 5} m ${this.isTouch() ? 'to go' : 'to the surf spot'}`;
   }
 
+  /** The same for the Magic Shake, once you are in the neighbourhood. */
+  private theShack() {
+    const { distance, turn } = this.game.toShack;
+    if (distance > SHACK_NEAR || this.game.atShack) return '';
+    return `<br>${arrow(turn)} ${Math.round(distance / 5) * 5} m ${this.isTouch() ? 'to a shake' : 'to the Magic Shake'}`;
+  }
+
   private walkingBanner(): [title: string, sub: string] {
     const { game } = this;
+    if (game.trip.active && game.trip.time < FEELING) return ['', 'You feel a little funny...'];
+    if (game.atShack && !game.trip.active) return ['', this.isTouch() ? 'Hit the button to buy a Magic Shake' : 'Press E to buy a Magic Shake'];
     if (game.hasNews) return [END_TITLE[game.endReason], this.howItEnded()];
-    if (!game.foundLineup && game.time < HELLO) return ['Swim out to the surfers', this.isTouch() ? 'Hold to walk into the sea, drag to turn' : 'Hold W to walk into the sea'];
+    if (!game.foundLineup && !game.trip.active && game.time < HELLO) return ['Swim out to the surfers', this.isTouch() ? 'Hold to walk into the sea, drag to turn' : 'Hold W to walk into the sea'];
     return ['', ''];
   }
 

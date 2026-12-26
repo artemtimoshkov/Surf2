@@ -18,6 +18,7 @@ import { Spray } from './render/spray';
 import { Surfer } from './render/surfer';
 import { Trail } from './render/trail';
 import { WaveMesh } from './render/waveMesh';
+import { bend, bendable } from './render/worldWarp';
 import { Whitewater } from './render/whitewater';
 import { tuning } from './tuning';
 
@@ -39,6 +40,8 @@ const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);
 const chase = new ChaseCamera(player, sea);
 stage.world.add(scenery.group, seaFloor.group, others.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+
+bendable(stage.world);
 
 const audio = new GameAudio(game);
 const hud = new Hud(game, () => touch.active);
@@ -90,6 +93,7 @@ const debug = new DebugPanel(game, go);
 
 const quality = new Quality((scale) => stage.setQuality(scale));
 
+let tripping = false;
 let shownCut = 0;
 let shownState: StateName = game.state;
 
@@ -104,6 +108,7 @@ resize();
 function simulate(dt: number) {
   const steps = Math.max(1, Math.ceil(dt / tuning.maxStep));
   let action = input.takeAction();
+  let use = input.takeUse();
   for (let i = 0; i < steps; i++) {
     if (game.mode !== 'playing') {
       game.update(autopilot.steer(game), dt / steps);
@@ -112,8 +117,8 @@ function simulate(dt: number) {
     // On a left the picture is mirrored, so the steering has to be too: the key
     // for "towards the wave" is always the side of the screen the wave is on.
     const { up, down } = input;
-    game.update({ steer: input.carve * sea.wave.spec.dir, up, down, action }, dt / steps);
-    action = false; // one press, one step
+    game.update({ steer: input.carve * sea.wave.spec.dir, up, down, action, use }, dt / steps);
+    action = use = false; // one press, one step
   }
 }
 
@@ -144,7 +149,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     const { state } = game;
     const riding = state === 'riding';
     const swimming = state === 'swimming';
-    const walking = state === 'walking';
+    const walking = state === 'walking' || state === 'drinking';
     const { x } = sea.wave; // turns a place in the world into a place in the scene
 
     waveMesh.update(player.z, chase.lookZ);
@@ -163,7 +168,8 @@ stage.renderer.setAnimationLoop((now: number) => {
     seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
     stage.setUnderwater(chase.submerged);
     scenery.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
-    scenery.update(chase.camera.position.x * sea.wave.spec.dir, chase.camera.position.z, tuning.coast.shore - x);
+    scenery.update(chase.camera.position.x * sea.wave.spec.dir, chase.camera.position.z, tuning.coast.shore - x, time);
+    bend(game.trip, x);
     audio.update(dt, time, chase.submerged);
   }
   hud.update();
@@ -171,6 +177,8 @@ stage.renderer.setAnimationLoop((now: number) => {
   touch.update(playing);
   pauseButton.hidden = !playing;
   debug.update(realDt);
+  if (tripping && !game.trip.active) quality.again(); // the melting was hard work
+  tripping = game.trip.active;
   quality.update(realDt);
-  stage.render(chase.camera, sea.wave.spec.dir);
+  stage.render(chase.camera, sea.wave.spec.dir, game.trip, dt);
 });

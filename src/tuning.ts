@@ -103,6 +103,23 @@ export const tuning = {
     firstWave: 20, // when you start, the nearest wave is this far out from you, so the next one is a while off
   },
 
+  /** The Magic Shake, and what comes after it. */
+  trip: {
+    duration: 120, // seconds from the first sip until you are yourself again
+    kickIn: 20, // of which this long to come up...
+    fadeOut: 30, // ...and this long to come down
+    drinkTime: 2.4, // seconds of slurping
+    reach: 4, // metres from the counter where you can order
+    // How strong each part is. 1 = full, 0 = off
+    bend: 1, // the world wobbles
+    melt: 1, // the whole picture swims and swirls
+    colour: 1, // purple, and colours that drift
+    sky: 1, // the kaleidoscope up there
+    maxPixels: 1.6e6, // big screens melt at a lower resolution, which nobody will notice
+    trails: 0.11, // seconds a moving thing leaves its ghost behind
+    sound: 1, // echoes and the hum
+  },
+
   /** The other surfers. */
   crowd: {
     perSpot: 8,
@@ -407,6 +424,7 @@ export const tuning = {
     swimDistance: 8.5,
     swimHeight: 3.4,
     swimLook: 6,
+    drinkDeg: 5, // it looks this way along the beach while you drink a shake, to see you from the side
     swimYawRate: 3,
     walkLift: 0.5, // on your feet you are taller
     swimRate: 2.6, // how fast it blends in and out
@@ -500,6 +518,8 @@ export const tuning = {
     hiss: 0.22,
     whoosh: 0.5,
     effects: 0.6,
+    hum: 0.2, // dreamy chord after a Magic Shake
+    echo: 0.5,
     menuVolume: 0.35, // the wave behind the menus
     openHz: 18000, // everything passes this filter...
     muffledHz: 480, // ...which closes to here inside a barrel

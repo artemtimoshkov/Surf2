@@ -132,7 +132,7 @@ export class ChaseCamera {
     this.focusY = lerp(this.focusY, surferY * lerp(c.heightFollow, 1, Math.max(tube, free)), ease(c.followRate));
     this.wide = lerp(this.wide, shot === 'wide' ? 1 : 0, ease(c.paddleRate));
     const bias = (c.faceBiasDeg * (1 - tube) + c.paddleBiasDeg * this.wide + c.showBiasDeg * show + c.glanceDeg * this.glance) * DEG;
-    const wantYaw = shot === 'free' ? p.heading : p.heading * c.yawFollow * (1 - this.wide) + bias;
+    const wantYaw = shot === 'free' ? (p.drinking > 0 ? c.drinkDeg * DEG : p.heading) : p.heading * c.yawFollow * (1 - this.wide) + bias;
     // Turn the short way round.
     const turn = Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw));
     this.yaw += turn * ease(shot === 'free' ? c.swimYawRate : c.yawRate);

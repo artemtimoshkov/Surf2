@@ -1,10 +1,12 @@
 import { tuning } from '../tuning';
-import { clamp, damp, lerp } from '../utils/math';
+import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import { Player, type Landing } from '../player/player';
 import { Sea, spotNear } from '../wave/sea';
 import { load, save } from '../utils/storage';
 import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
+import { counterNear } from '../wave/beach';
+import { Trip } from './trip';
 
 /**
  * THE STATE MACHINE
@@ -12,6 +14,7 @@ import { describeTrick, Score } from './score';
  *
  *   walking     on the beach, board under your arm. You start here
  *      |  ^     wade in past your waist: swimming. Swim in to knee deep: walking
+ *      |  |     press E at the Magic Shake shack: drinking, then walking again
  *      v  |
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
  *      |        in the line-up, and a wave arrives behind you
@@ -40,7 +43,7 @@ import { describeTrick, Score } from './score';
  * only way to change state is `go`. So to understand any behaviour, find the
  * state it happens in and read that one block.
  */
-export type StateName = 'walking' | 'swimming' | 'paddling' | 'popup' | 'riding' | 'airborne' | 'wipeout';
+export type StateName = 'walking' | 'drinking' | 'swimming' | 'paddling' | 'popup' | 'riding' | 'airborne' | 'wipeout';
 /** `finished`: all the way to the beach. `missed`: too slow paddling. `early` / `late`: pop-up outside the green. */
 export type EndReason = 'missed' | 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
@@ -49,7 +52,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump';
+  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
@@ -60,6 +63,8 @@ export interface Controls {
   down: boolean;
   /** True only on the step Space went down. */
   action: boolean;
+  /** The same for E: order something. */
+  use?: boolean;
 }
 
 interface State {
@@ -77,6 +82,8 @@ export class Game {
     return this.sea.wave;
   }
   readonly score = new Score();
+  /** The Magic Shake at work. */
+  readonly trip = new Trip();
 
   mode: Mode = 'title';
   /** The most points anybody has banked from one wave on this device. */
@@ -127,6 +134,7 @@ export class Game {
     this.newsLeft = 0;
     this.foundLineup = false;
     this.score.reset();
+    this.trip.reset();
     this.untilBarrel = tuning.barrel.first;
     this.sea.reset(x - tuning.swim.firstWave, x, 0, false);
     this.player.place(x, 0, Math.PI / 2);
@@ -150,6 +158,7 @@ export class Game {
   update(controls: Controls, dt: number) {
     this.time += dt;
     this.newsLeft -= dt;
+    this.trip.update(dt);
     this.fade = Math.max(0, this.fade - dt / tuning.fadeTime);
     this.sea.update(dt, this.player.x, this.player.z);
     this.states[this.state].update(controls, dt);
@@ -165,7 +174,7 @@ export class Game {
     this.you.inLineup = this.inLineup && (state === 'swimming' || state === 'paddling');
     this.you.wave = onWave ? this.wave : null;
     crowd.update(dt, this.you);
-    if (state === 'wipeout' || state === 'walking' || state === 'popup') return;
+    if (state === 'wipeout' || state === 'walking' || state === 'drinking' || state === 'popup') return;
     const meeting = crowd.meet(onWave ? 'riding' : state === 'paddling' ? 'paddling' : 'floating');
     if (!meeting) return;
     this.sounds.push('bump');
@@ -178,6 +187,19 @@ export class Game {
   /** Who won the shoving match for this wave, for the HUD. */
   shove: 'shoved' | 'shovedYou' | null = null;
   private you: You = { inLineup: false, wave: null };
+
+  // ----------------------------------------------------------- the Magic Shake
+
+  /** The way to the nearest shack: how far, and how much to turn (+ = right). */
+  get toShack() {
+    const counter = counterNear(this.player.z);
+    return this.wayTo(counter.x, counter.z);
+  }
+
+  /** Close enough to order? */
+  get atShack() {
+    return this.state === 'walking' && this.toShack.distance < tuning.trip.reach;
+  }
 
   // ----------------------------------------------------------- finding a wave
 
@@ -195,9 +217,13 @@ export class Game {
 
   /** The way to the nearest line-up: how far, and how much to turn (+ = right). */
   get toLineup() {
+    return this.wayTo(tuning.coast.lineupMiddle, spotNear(this.player.z));
+  }
+
+  private wayTo(toX: number, toZ: number) {
     const { x, z, heading } = this.player;
-    const dx = tuning.coast.lineupMiddle - x;
-    const dz = spotNear(z) - z;
+    const dx = toX - x;
+    const dz = toZ - z;
     const turn = Math.atan2(-dx, dz) - heading;
     return { distance: Math.hypot(dx, dz), turn: Math.atan2(Math.sin(turn), Math.cos(turn)) };
   }
@@ -239,6 +265,24 @@ export class Game {
         player.u += sea.follow(player.u);
         if (player.steps(dt)) this.sounds.push(player.isWet ? 'wetStep' : 'step');
         if (player.depth > tuning.walk.swimDeep) this.go('swimming');
+        else if ((c.use || c.action) && this.atShack) this.go('drinking');
+      },
+    },
+
+    /** One Magic Shake, bottoms up. It starts to work a little later: see trip.ts. */
+    drinking: {
+      enter: () => this.sounds.push('slurp'),
+      update: (_, dt) => {
+        const { player, sea } = this;
+        const all = tuning.trip.drinkTime;
+        player.walk(0, 0, dt);
+        player.u += sea.follow(player.u);
+        player.drinking = smoothstep(0, 0.4, this.time) * (1 - smoothstep(all - 0.35, all, this.time));
+        if (this.time < all) return;
+        player.drinking = 0;
+        this.trip.drink();
+        this.sounds.push('woah');
+        this.go('walking');
       },
     },
 

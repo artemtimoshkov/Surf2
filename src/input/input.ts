@@ -7,6 +7,7 @@ export const isTyping = (e: Event) => e.target instanceof HTMLInputElement;
 export class Input {
   private held = new Set<string>();
   private spaceQueued = false;
+  private useQueued = false;
   private shortcuts = new Map<string, () => void>();
 
   constructor(private touch: Touch) {
@@ -21,6 +22,7 @@ export class Input {
           e.preventDefault(); // no scrolling, no re-clicking a focused button
           if (!e.repeat) this.spaceQueued = true;
         }
+        if (e.code === 'KeyE' && !e.repeat) this.useQueued = true;
         if (!e.repeat) this.shortcuts.get(e.code)?.();
         this.held.add(e.code);
       },
@@ -46,6 +48,7 @@ export class Input {
   /** Forget presses made on a menu, so they do not leak into the game. */
   flush() {
     this.takeAction();
+    this.takeUse();
   }
 
   get up(): boolean {
@@ -60,6 +63,13 @@ export class Input {
   takeAction(): boolean {
     const pressed = this.spaceQueued || this.touch.action;
     this.spaceQueued = this.touch.action = false;
+    return pressed;
+  }
+
+  /** The same for E. */
+  takeUse(): boolean {
+    const pressed = this.useQueued;
+    this.useQueued = false;
     return pressed;
   }
 

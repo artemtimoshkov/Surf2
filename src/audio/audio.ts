@@ -15,6 +15,8 @@ const note = (step: number) => 392 * Math.pow(2, SCALE[clamp(step, 0, SCALE.leng
  *   everything in `play`       -> short one-offs
  *
  * It all runs through `muffle`, a filter that closes when you are in a barrel.
+ * After a Magic Shake everything also goes through an echo whose length keeps
+ * changing, which bends the pitch, and a slow chord hums along: see `drift`.
  * Browsers only allow sound after a click or key, so nothing exists until `unlock`.
  */
 export class GameAudio {
@@ -28,6 +30,8 @@ export class GameAudio {
   private hiss!: Loop;
   private whoosh!: Loop;
   private lastTurn = 0;
+  private echo!: { gain: AudioParam; time: AudioParam };
+  private hum!: { gain: AudioParam; voices: AudioParam[] };
 
   constructor(private game: Game) {}
 
@@ -51,6 +55,7 @@ export class GameAudio {
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
+    this.makeDrift(ctx, limiter);
     this.ocean = this.loop('lowpass', 420, 0.6);
     this.roar = this.loop('lowpass', 900, 0.5);
     this.hiss = this.loop('highpass', 3200, 0.7);
@@ -100,6 +105,8 @@ export class GameAudio {
 
     this.glide(this.muffle.frequency, playing && (p.inBarrel || underwater) ? a.muffledHz : a.openHz);
 
+    this.drift(game.trip.level * tuning.trip.sound, game.trip.time);
+
     if (!playing) return; // the demo surfs in silence
     const big = queue.includes('bigScore');
     for (const s of new Set(queue)) if (!(big && s === 'score')) this.play(s);
@@ -128,12 +135,64 @@ export class GameAudio {
       case 'dive': this.tone('sine', 320, 90, 0.5, 0.5, 0.08, 14); return this.burst(0.45, 1500, 250, 0.7);
       case 'surface': this.tone('sine', 110, 330, 0.3, 0.35, 0, 12); return this.burst(0.3, 500, 2000, 0.4, 0.15);
       case 'bump': this.boing(170, 0.35, 0.5); this.tone('triangle', 330, 150, 0.22, 0.45, 0.03); return this.burst(0.25, 1400, 400, 0.5);
+      case 'slurp': // up the straw, then the gurgle at the bottom
+        for (let i = 0; i < 5; i++) this.tone('sine', 240 + i * 40, 420 + i * 60, 0.3, 0.3, 0.35 + i * 0.3, 24);
+        this.burst(1.5, 500, 1500, 0.35, 0.35);
+        return this.burst(0.4, 1700, 300, 0.6, 1.9);
+      case 'woah': // up, and up
+        this.tone('sine', 180, 900, 1.8, 0.35, 0, 5);
+        this.tone('triangle', 270, 1350, 1.8, 0.15, 0.15, 6);
+        return this.chime(2, 6);
       case 'step': return this.burst(0.07, 900, 300, 0.16);
       case 'wetStep': return this.burst(0.16, 1300, 500, 0.28);
       case 'ashore': this.tone('sine', 150, 330, 0.16, 0.3); return this.burst(0.3, 1800, 600, 0.35);
       case 'washed': this.boing(110, 0.5, 0.35, 0.3); return this.burst(1.2, 2200, 220, 0.95);
       case 'start': return this.tone('sine', 420, 1500, 0.4, 0.35, 0, 7);
     }
+  }
+
+  // ------------------------------------------------------- after a Magic Shake
+
+  private makeDrift(ctx: AudioContext, out: AudioNode) {
+    // The echo: what comes out goes back in, a little softer.
+    const delay = ctx.createDelay(1.5);
+    delay.delayTime.value = 0.35;
+    const again = ctx.createGain();
+    again.gain.value = 0.55;
+    const echo = ctx.createGain();
+    echo.gain.value = 0;
+    this.muffle.connect(delay);
+    delay.connect(again).connect(delay);
+    delay.connect(echo).connect(out);
+    this.echo = { gain: echo.gain, time: delay.delayTime };
+
+    // The hum: four soft voices, each swelling at its own pace.
+    const all = ctx.createGain();
+    all.gain.value = 0;
+    all.connect(out);
+    const voices = [110, 164.8, 220, 277.2].map((hz, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = i < 2 ? 'triangle' : 'sine';
+      osc.frequency.value = hz;
+      const g = ctx.createGain();
+      osc.connect(g).connect(all);
+      osc.start();
+      return { gain: g.gain, detune: osc.detune };
+    });
+    this.hum = { gain: all.gain, voices: voices.flatMap((v) => [v.gain, v.detune]) };
+  }
+
+  private drift(level: number, time: number) {
+    const a = tuning.audio;
+    this.glide(this.echo.gain, a.echo * level);
+    this.glide(this.echo.time, 0.35 + 0.05 * Math.sin(time * 0.8) * level);
+    this.glide(this.hum.gain, a.hum * level);
+    if (level <= 0) return;
+    this.hum.voices.forEach((param, i) => {
+      const voice = i >> 1;
+      if (i % 2) this.glide(param, 35 * Math.sin(time * (0.5 + voice * 0.13) + voice)); // out of tune, in cents
+      else this.glide(param, 0.25 + 0.2 * Math.sin(time * (0.31 + voice * 0.11) + voice * 2));
+    });
   }
 
   // ------------------------------------------------------- building blocks

@@ -5,6 +5,7 @@ import { palms, type PropRow, towers, umbrellas } from '../wave/beach';
 import { DUNE_REPEAT, groundAt } from '../wave/ground';
 import { palette } from './palette';
 import { shape, weld } from './shapes';
+import { Shacks } from './shacks';
 
 // Where things stand. Looks only: none of this touches the ride.
 const BEACH_LENGTH = 720; // drawn this far each way down the line
@@ -40,6 +41,7 @@ export class Scenery {
   private far = new THREE.Group(); // moves with the camera
   private beach = makeBeach();
   private rows: ShoreRow[];
+  private shacks = new Shacks();
 
   constructor() {
     for (const m of MOUNTAINS) {
@@ -54,15 +56,16 @@ export class Scenery {
       propRow(makeUmbrella(), 60, umbrellas, (id, d) => (d.rotation.z = (hash(id * 8.3) - 0.5) * 0.25), UMBRELLA_COLORS),
       propRow(makeTower(), 5, towers, (_, d) => (d.rotation.y = 0)), // looking out to sea
     ];
-    this.group.add(this.far, this.beach, ...this.rows.map((r) => r.mesh));
+    this.group.add(this.far, this.beach, this.shacks.group, ...this.rows.map((r) => r.mesh));
   }
 
   /** `x` and `z` are the camera's place in the un-mirrored world, `shore` is where the waterline is. */
-  update(x: number, z: number, shore: number) {
+  update(x: number, z: number, shore: number, time: number) {
     this.far.position.set(x, 0, z);
     // Move in whole steps: the bumps on the sand then stay where they are.
     this.beach.position.set(shore, 0, Math.round(z / DUNE_REPEAT) * DUNE_REPEAT);
     for (const row of this.rows) row.update(shore, z);
+    this.shacks.update(shore, z, time);
   }
 }
 

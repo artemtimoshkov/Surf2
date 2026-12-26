@@ -40,6 +40,7 @@
   padding: 8px 20px;
   border-radius: 24px;
   font-size: clamp(15px, 2.6vmin, 24px);
+  line-height: 1.35;
   white-space: nowrap;
   color: #083b4d;
   background: #fff;

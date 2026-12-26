@@ -2,7 +2,7 @@
 
 Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: Milestone 9, surfers who surf.** One endless coast with no clock and no loading between waves. Walk into the sea and swim out, dive under the whitewater, wait with the other surfers and catch a wave. They catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. Your best wave ever is kept in this browser.
+**Status: Milestone 10, the Magic Shake.** One endless coast with no clock and no loading between waves. Walk into the sea and swim out, dive under the whitewater, wait with the other surfers and catch a wave. They catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -18,12 +18,15 @@ npm run build    # type-check and build the static site into dist/
 | S or down arrow | Walking and swimming: go backwards. Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
 | A / D or left / right arrows | Walking and swimming: turn. Riding: drop / climb. In the air: spin |
 | Space | Swimming: dive, and press again to come up (after 4 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
+| E | At the Magic Shake shack: buy one and drink it |
 | Click and drag | Look around. The camera swings back behind you once you move |
 | P or Escape | Pause |
 | R | Start over |
 | C | Near or far camera |
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
+
+**The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 
 **Touch:** hold anywhere to walk, swim or paddle and drag sideways to turn, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips.
 
@@ -43,7 +46,7 @@ npm run build    # type-check and build the static site into dist/
 | --- | --- |
 | `src/tuning.ts` | Every gameplay number |
 | `src/wave/wave.ts` | The wave as a height function. **Start reading here** |
-| `src/game/game.ts` | The state machine: walking, swimming, paddling, popup, riding, airborne, wipeout. **Read this second** |
+| `src/game/game.ts` | The state machine: walking, drinking, swimming, paddling, popup, riding, airborne, wipeout. **Read this second** |
 | `src/game/score.ts` | Pot, multiplier, banking and trick names |
 | `src/game/autopilot.ts` | Surfs behind the menus |
 | `src/audio/audio.ts` | Every sound, made from tones and noise |
@@ -51,6 +54,10 @@ npm run build    # type-check and build the static site into dist/
 | `src/wave/ground.ts` | Height of the sea floor and the beach |
 | `src/wave/beach.ts` | Where the palms, umbrellas and towers stand, and bumping into them |
 | `src/wave/nextWave.ts` | Rolls the dice for each new wave |
+| `src/game/trip.ts` | The Magic Shake: how far gone you are right now |
+| `src/render/worldWarp.ts` | Bends the whole world after a shake |
+| `src/render/tripView.ts` | Melts the picture: purple, trails, the kaleidoscope sky |
+| `src/render/shacks.ts` | The Magic Shake shack |
 | `src/game/crowd.ts` | The other surfers: who gets which wave, and what happens when you meet |
 | `src/game/buddy.ts` | What one of them does: wait, paddle, ride, fall, swim, walk |
 | `src/player/rider.ts` | What you and they have in common, so all share one body |

@@ -19,20 +19,42 @@ export interface PropRow {
   solid: [number, number, number][];
 }
 
+const SHACK_AT = 20; // metres along the coast from the middle of the surf spot
+
+/** One Magic Shake shack at every surf spot. */
+export const shacks: PropRow = {
+  gap: tuning.coast.spotGap,
+  at: (id) => ({ inland: 27, z: id * tuning.coast.spotGap + SHACK_AT, scale: 1 }),
+  solid: [[-0.9, -2.2, 1.7], [-0.9, 0, 1.7], [-0.9, 2.2, 1.7], [1.2, -2.2, 1.7], [1.2, 0, 1.7], [1.2, 2.2, 1.7]],
+};
+
+/** Metres along the coast to the nearest shack. Others leave some room around it. */
+const toShack = (z: number) => Math.abs(z - shacks.at(Math.round((z - SHACK_AT) / shacks.gap)).z);
+
+/** Where you stand to order at the shack nearest to `z`. */
+export function counterNear(z: number) {
+  const shack = shacks.at(Math.round((z - SHACK_AT) / shacks.gap));
+  return { x: tuning.coast.shore + shack.inland - 3.4, z: shack.z };
+}
+
 export const palms: PropRow = {
   gap: 11,
-  at: (id) => ({
+  at: (id) => {
+    const z = id * 11 + hash(id * 1.3) * 8;
     // Most grow along the edge of the jungle, a few out on the sand.
-    inland: hash(id * 2.7) < 0.22 ? lerp(28, 42, hash(id * 7.1)) : lerp(48, 80, hash(id * 7.1)),
-    z: id * 11 + hash(id * 1.3) * 8,
-    scale: lerp(0.8, 1.35, hash(id * 3.7)),
-  }),
+    const onSand = hash(id * 2.7) < 0.22 && toShack(z) > 9;
+    return { inland: onSand ? lerp(28, 42, hash(id * 7.1)) : lerp(48, 80, hash(id * 7.1)), z, scale: lerp(0.8, 1.35, hash(id * 3.7)) };
+  },
   solid: [[0, 0, 0.6]],
 };
 
 export const umbrellas: PropRow = {
   gap: 9,
-  at: (id) => ({ inland: lerp(15, 34, hash(id * 4.3)), z: id * 9 + hash(id * 2.9) * 7, scale: 1 }),
+  at: (id) => {
+    const z = id * 9 + hash(id * 2.9) * 7;
+    const inland = lerp(15, 34, hash(id * 4.3));
+    return { inland: toShack(z) < 9 ? 37 + inland * 0.1 : inland, z, scale: 1 }; // behind the shack, not in it
+  },
   solid: [[0, 0, 0.2]],
 };
 
@@ -42,7 +64,7 @@ export const towers: PropRow = {
   solid: [[-2.2, -2.2, 0.4], [-2.2, 2.2, 0.4], [2.2, -2.2, 0.4], [2.2, 2.2, 0.4], [-6, 0, 1]], // four legs and the ramp
 };
 
-const ROWS = [palms, umbrellas, towers];
+const ROWS = [palms, umbrellas, towers, shacks];
 
 /** Push somebody of size `body` out of anything solid, so you slide round things instead of getting stuck. */
 export function bump(place: { x: number; z: number }, body: number) {

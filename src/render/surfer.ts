@@ -4,6 +4,7 @@ import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Rider } from '../player/rider';
 import type { Sea } from '../wave/sea';
 import { palette } from './palette';
+import { makeCup } from './shacks';
 
 const SCALE = 1.3; // toy proportions: bigger than life so you read well from the camera
 const DEG = Math.PI / 180;
@@ -40,6 +41,7 @@ export class Surfer {
   private board: THREE.Group;
   private limbs: Record<'frontThigh' | 'frontShin' | 'backThigh' | 'backShin' | 'torso' | 'neck' | 'frontUpper' | 'frontFore' | 'backUpper' | 'backFore', THREE.Mesh>;
   private head: THREE.Group;
+  private cup?: THREE.Mesh;
   private hips: THREE.Mesh;
   private hands: THREE.Mesh[];
   private feet: THREE.Mesh[];
@@ -87,6 +89,12 @@ export class Surfer {
     this.hips = blob(0.2, shorts);
     this.hands = [blob(0.115, skin), blob(0.115, skin)];
     this.feet = [blob(0.13, skin), blob(0.13, skin)];
+    if (player.drinking !== undefined) {
+      this.cup = new THREE.Mesh(makeCup(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+      this.cup.scale.setScalar(0.42);
+      this.cup.visible = false;
+      this.group.add(this.cup);
+    }
     this.board = makeBoard(look);
     this.head = makeHead(look);
     this.group.add(this.board, this.head, this.hips, ...this.hands, ...this.feet, ...Object.values(this.limbs));
@@ -157,6 +165,10 @@ export class Surfer {
       this.carryBoard(t);
     }
     this.drawBody(this.jointsA);
+    if (this.cup) {
+      this.cup.visible = !!p.drinking;
+      this.cup.position.copy(this.jointsA.frontHand).y -= 0.1;
+    }
   }
 
   /** Board axes: lie flat on the water, point along the heading, bank into the turn. */
@@ -272,6 +284,12 @@ export class Surfer {
     foot(j.backFoot, this.stride + Math.PI, 1);
     const swing = Math.sin(this.stride + Math.PI) * 0.36 * effort;
     this.at(j.frontHand, 0.06 + swing, -0.46 + Math.abs(swing) * 0.35, -0.1, j.frontShoulder);
+    if (p.drinking) {
+      // Lift the shake, and lean back for the last of it.
+      const t = p.drinking;
+      j.chest.addScaledVector(this.fwd, -0.06 * t);
+      j.frontHand.lerp(this.at(this.tmp, 0.36, -0.12, -0.06, j.head), t);
+    }
     this.at(j.backHand, 0.05, -0.5, 0.26, j.backShoulder); // round the outside of the board
   }
 

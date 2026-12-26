@@ -41,6 +41,8 @@ export interface Rider {
   readonly body: Floater;
   readonly board: Floater;
   readonly isWet: boolean;
+  /** 0..1, a Magic Shake at the lips. Only you do that. */
+  readonly drinking?: number;
 }
 
 /** A fall begins: throw body and board into the air, each its own way. `vz` is the speed down the line. */

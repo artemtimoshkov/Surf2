@@ -44,6 +44,13 @@ export class Quality {
     }
   }
 
+  /** Something heavy is over: go back to full resolution and judge again. */
+  again() {
+    this.done = false;
+    this.frames = this.elapsed = 0;
+    if (this.scale < 1) this.change(1);
+  }
+
   private change(scale: number) {
     this.scale = scale;
     this.skip = tuning.quality.settle;

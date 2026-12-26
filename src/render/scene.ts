@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
+import type { Trip } from '../game/trip';
 import { palette } from './palette';
+import { TripView } from './tripView';
 
 /** Renderer, lights, sky and fog. Nothing here affects gameplay. */
 export class Stage {
@@ -14,12 +16,14 @@ export class Stage {
    * we flip this group like a mirror. `mirrored` must match the camera's.
    */
   readonly world = new THREE.Group();
+  private tripView: TripView;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.setQuality(1);
     document.body.appendChild(this.renderer.domElement);
 
+    this.tripView = new TripView(this.renderer);
     this.scene.fog = this.fog;
 
     const sunDir = new THREE.Vector3(0.55, 0.42, 0.8).normalize();
@@ -77,10 +81,10 @@ export class Stage {
     this.scene.background = under ? palette.underwater : null;
   }
 
-  render(camera: THREE.Camera, dir: 1 | -1) {
+  render(camera: THREE.PerspectiveCamera, dir: 1 | -1, trip: Trip, dt: number) {
     this.world.scale.x = dir;
     this.sky.position.copy(camera.position); // the sky is infinitely far away
     this.sky.position.x *= dir; // from scene position back to un-mirrored world position
-    this.renderer.render(this.scene, camera);
+    if (!this.tripView.render(this.scene, camera, trip, dt)) this.renderer.render(this.scene, camera);
   }
 }
