@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tuning } from '../tuning';
 import { palette } from './palette';
 
 /** Renderer, lights, sky and fog. Nothing here affects gameplay. */
@@ -6,6 +7,7 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   private sky = new THREE.Group();
+  private scale = 1;
   /**
    * Everything lives in here. Waves only ever peel towards +Z, so for a left
    * we flip this group like a mirror. `mirrored` must match the camera's.
@@ -14,8 +16,7 @@ export class Stage {
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    // Phones report 3x or more: capping saves a lot of pixels nobody can see.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.setQuality(1);
     document.body.appendChild(this.renderer.domElement);
 
     this.scene.fog = new THREE.Fog(palette.skyHorizon, 70, 480);
@@ -55,7 +56,14 @@ export class Stage {
     this.world.add(this.sky);
   }
 
+  /** `scale` 1 = as sharp as is useful, lower = fewer pixels. */
+  setQuality(scale: number) {
+    this.scale = scale;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, tuning.quality.maxPixelRatio) * scale);
+  }
+
   resize(width: number, height: number) {
+    this.setQuality(this.scale); // the window may have moved to a sharper screen
     this.renderer.setSize(width, height);
   }
 

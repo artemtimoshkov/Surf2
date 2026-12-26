@@ -7,6 +7,7 @@
   padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   box-sizing: border-box;
   overflow: auto;
+  touch-action: pan-y;
   color: #fff;
   text-align: center;
   font-family: var(--font);
@@ -14,7 +15,7 @@
 }
 #menus.none { display: none; }
 #menus.title { justify-content: space-between; }
-#menus.pause, #menus.over { background: rgba(6, 60, 84, 0.42); }
+#menus.pause, #menus.over, #menus.help { background: rgba(6, 60, 84, 0.42); }
 #menus h1 {
   margin: 2vh 0 0;
   font-size: clamp(56px, 17vmin, 168px);
@@ -52,11 +53,11 @@
   background: #ff5a36;
   box-shadow: 0 0.13em 0 #b8330f, 0 0.24em 0.5em rgba(6, 60, 84, 0.4);
 }
+#menus .card .go { font-size: clamp(30px, 8vmin, 48px); white-space: nowrap; }
 #menus .go:hover { background: #ff6d4c; }
 #menus .go:active { transform: translateY(0.09em); box-shadow: 0 0.04em 0 #b8330f; }
-#menus .best, #menus .help { font-size: clamp(16px, 2.8vmin, 22px); text-shadow: 0 2px 6px rgba(4, 50, 72, 0.9); }
+#menus .best, #menus .keys { font-size: clamp(16px, 2.8vmin, 22px); text-shadow: 0 2px 6px rgba(4, 50, 72, 0.9); }
 #menus .best b { color: #ffe75c; }
-#menus .help { padding: 8px 14px; border-radius: 16px; background: rgba(6, 60, 84, 0.55); line-height: 1.7; }
 #menus kbd { margin: 0 3px 0 16px; padding: 2px 10px; border-radius: 8px; font: inherit; color: #083b4d; background: #fff; box-shadow: 0 3px 0 #9fcbd6; text-shadow: none; }
 #menus kbd:first-child, #menus kbd + kbd { margin-left: 0; }
 #menus .card {
@@ -73,7 +74,7 @@
   background: #e9fbff;
   box-shadow: 0 10px 0 rgba(6, 60, 84, 0.45);
 }
-#menus .card .best, #menus .card .help { padding: 0; background: none; text-shadow: none; }
+#menus .card .best, #menus .card .keys { padding: 0; background: none; text-shadow: none; }
 #menus .card .best b { color: #d63e18; }
 #menus .total { font-size: clamp(54px, 15vmin, 116px); line-height: 0.95; color: #ff5a36; font-variant-numeric: tabular-nums; }
 #menus dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 0; }

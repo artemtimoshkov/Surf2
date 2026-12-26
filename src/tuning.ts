@@ -383,6 +383,17 @@ export const tuning = {
     newButtonDelay: 0.25, // a button that just appeared ignores you this long, so paddling taps cannot press it
   },
 
+  /** Draws fewer pixels if the device cannot keep up. See render/quality.ts. */
+  quality: {
+    maxPixelRatio: 2, // phones report 3 or more, but nobody can see the difference
+    lowFps: 50, // below this, lower the resolution
+    step: 0.8, // each step keeps this much of the width and height
+    minScale: 0.5, // never blurrier than this
+    worthIt: 1.1, // the lowest resolution must be this much faster, or we go back to full
+    window: 1.5, // seconds measured before deciding
+    settle: 1, // seconds ignored after loading and after each change
+  },
+
   /** Volumes, 0 to 1. */
   audio: {
     master: 0.8,

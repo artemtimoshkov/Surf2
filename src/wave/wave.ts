@@ -288,10 +288,11 @@ export class Wave {
   /**
    * Small ripples. Decoration only: the physics uses the smooth height so the
    * ride never feels jittery. Anchored to the real water, so they stream past.
+   * Pass `height` if you already know it: working it out is the slow part.
    */
-  chop(u: number, z: number, sl: WaveSlice): number {
+  chop(u: number, z: number, sl: WaveSlice, height = this.heightInSlice(u, sl)): number {
     const x = u + this.travelled;
-    const onFace = sl.crest > 0.01 ? this.heightInSlice(u, sl) / sl.crest : 0;
+    const onFace = sl.crest > 0.01 ? height / sl.crest : 0;
     const amount = lerp(tuning.wave.chopFlat, tuning.wave.chopFace, clamp(onFace * 3, 0, 1));
     return (
       amount *

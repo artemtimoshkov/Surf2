@@ -36,6 +36,15 @@ const COLUMN_SWELLS = COLUMNS.map((u) =>
 /** Beyond these our own wave is too flat to see, so only the swells need drawing. */
 const WAVE_FROM = -45;
 const WAVE_TO = 45;
+/** How strong the small ripples are in each column. */
+const RIPPLES = COLUMNS.map((u) => 1 - smoothstep(35, 60, Math.abs(u)));
+
+/**
+ * Random numbers for the colours, rolled once and reused. The pattern repeats
+ * every 256 rows (460 m), which is further than you can see.
+ */
+const RANDOM_ROWS = 256;
+const RANDOM = Float32Array.from({ length: RANDOM_ROWS * COLUMNS.length }, (_, i) => hash(i));
 
 /** Cells the foam-fleck noise repeats after. Lets the scroll wrap without a jump. */
 const NOISE_PERIOD = 256;
@@ -103,7 +112,8 @@ export class WaveMesh {
       const sl = wave.slice(s, this.slice);
       const glow = wave.pocketness(s) * (1 - sl.foam) * wave.breaking * wave.amount;
 
-      const rowId = Math.round(z / ROW);
+      // `& 255` wraps a row number round to 0..255.
+      const random = (Math.round(z / ROW) & (RANDOM_ROWS - 1)) * COLUMNS.length;
       this.patches.forEach((_, n) => (this.patches[n] = wave.swellPatch(tuning.ocean.swells[n][0], z)));
       for (let c = 0; c < COLUMNS.length; c++) {
         const u = COLUMNS[c];
@@ -114,11 +124,12 @@ export class WaveMesh {
           swell += s.height * share;
           if (s.rise > 0.78) crest = share * 1.15;
         }
-        const h = (u > WAVE_FROM && u < WAVE_TO ? wave.heightInSlice(u, sl) : 0) + swell;
+        const own = u > WAVE_FROM && u < WAVE_TO ? wave.heightInSlice(u, sl) : 0;
+        const h = own + swell;
         // Ripples fade out where the grid gets too coarse to show them.
-        const near = 1 - smoothstep(35, 60, Math.abs(u));
+        const near = Math.abs(row) < 170 ? RIPPLES[c] : 0;
         pos[i] = u;
-        pos[i + 1] = h + (near > 0 && Math.abs(row) < 170 ? wave.chop(u, z, sl) * near : 0);
+        pos[i + 1] = h + (near > 0 ? wave.chop(u, z, sl, own) * near : 0);
         pos[i + 2] = row;
 
         // Colour: deep in the trough, bright at the crest, minty in the pocket, white when broken.
@@ -130,10 +141,10 @@ export class WaveMesh {
         // A line of foam feathering along the crest near the pocket.
         const feather = Math.abs(u) < 0.5 ? glow * 0.9 : 0;
         // The other swells get broken white caps where they stand tallest.
-        const cap = swell > 1 ? smoothstep(0.72, 0.92, crest) * (hash(rowId * 7.7 + c) > 0.35 ? 0.85 : 0.2) : 0;
+        const cap = swell > 1 ? smoothstep(0.72, 0.92, crest) * (RANDOM[random + c] > 0.35 ? 0.85 : 0.2) : 0;
         t.lerp(palette.foam, Math.max(white * 0.85, feather, cap));
         // Patchy brightness, fixed to the water, for the chunky low-poly look.
-        t.multiplyScalar(0.92 + 0.14 * hash(rowId * 61 + c));
+        t.multiplyScalar(0.92 + 0.14 * RANDOM[random + c]);
         col[i] = t.r;
         col[i + 1] = t.g;
         col[i + 2] = t.b;

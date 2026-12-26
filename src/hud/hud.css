@@ -150,5 +150,12 @@
 #pause::before, #pause::after { content: ''; position: absolute; top: 14px; width: 7px; height: 20px; border-radius: 3px; background: #fff; }
 #pause::before { left: 14px; }
 #pause::after { right: 14px; }
-/* Phone held upright: the pot moves clear of the wave number. */
-@media (max-width: 600px) { #hud [data-part='pot'] { top: calc(70px + env(safe-area-inset-top)); } }
+/* Phone held upright: score, clock and titles stack instead of sharing a line. */
+@media (max-width: 600px) {
+  #hud [data-part='pot'] { top: calc(70px + env(safe-area-inset-top)); }
+  #hud [data-part='banner'] { top: max(17%, calc(116px + env(safe-area-inset-top))); }
+}
+@media (max-width: 360px) {
+  #hud [data-part='total'], #hud [data-part='clock'] { font-size: 24px; }
+  .touching #hud [data-part='status'] { box-sizing: border-box; padding: 6px; font-size: 14px; }
+}

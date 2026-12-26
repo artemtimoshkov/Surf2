@@ -4,8 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Surfing Game</title>
+    <meta name="description" content="Catch waves, launch huge airs, hide in the barrel and dodge turtles. A 3-minute arcade surfing game that runs in your browser." />
+    <meta name="theme-color" content="#2f9fe0" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <!-- What a shared link looks like. %SITE_URL% is filled in by vite.config.ts. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:title" content="Surfing Game" />
+    <meta property="og:description" content="3 minutes. Big waves. One very calm turtle. Beat my score." />
+    <meta property="og:image" content="%SITE_URL%/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A low-poly surfer flying off a big turquoise wave, with green mountains behind" />
+    <meta name="twitter:card" content="summary_large_image" />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #8fdcf0; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #8fdcf0; overscroll-behavior: none; }
+      /* No double-tap zoom, no long-press menus: on a phone those ruin a wave. */
+      body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
       canvas { display: block; }
       .lil-gui.root { top: 70px !important; }
       #readout {

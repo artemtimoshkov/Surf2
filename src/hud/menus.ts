@@ -1,4 +1,5 @@
 import type { Game } from '../game/game';
+import { howToCards } from './howTo';
 import './menus.css';
 
 export interface MenuActions {
@@ -6,11 +7,16 @@ export interface MenuActions {
   resume: () => void;
   toggleMute: () => void;
   toggleCamera: () => void;
+  openHelp: () => void;
+  closeHelp: () => void;
 }
+
+/** 'first' = shown by itself before somebody's very first run. */
+export type Help = 'closed' | 'open' | 'first';
 
 const number = (n: number) => Math.round(n).toLocaleString('en-GB');
 
-/** Title, pause and end screens. At most one shows at a time. */
+/** Title, how-to-play, pause and end screens. At most one shows at a time. */
 export class Menus {
   private root = document.createElement('div');
   private shown = '';
@@ -27,7 +33,7 @@ export class Menus {
       const button = (e.target as HTMLElement).closest('button');
       const name = button?.dataset.do;
       if (!button || !name) return;
-      if (name === 'copy') void this.copy(button);
+      if (name === 'share') void this.share(button);
       else {
         this.actions[name as keyof MenuActions]();
         this.refresh();
@@ -40,27 +46,36 @@ export class Menus {
     this.shown = '';
   }
 
-  update(paused: boolean) {
+  update(paused: boolean, help: Help) {
     const { mode } = this.game;
-    const screen = mode === 'playing' ? (paused ? 'pause' : 'none') : mode;
+    const screen = help !== 'closed' ? 'help' : mode === 'playing' ? (paused ? 'pause' : 'none') : mode;
     if (screen === this.shown) return;
     this.shown = screen;
     this.root.className = screen;
-    this.root.innerHTML = screen === 'title' ? this.title() : screen === 'pause' ? this.pause() : screen === 'over' ? this.over() : '';
+    this.root.innerHTML = { title: () => this.title(), help: () => this.help(help === 'first'), pause: () => this.pause(), over: () => this.over(), none: () => '' }[screen]();
+    this.root.scrollTop = 0;
   }
 
   private title() {
     const { localBest } = this.game;
-    const help = this.settings().touch
-      ? 'Tap fast to paddle. Hold left or right to carve. Swipe up to jump.'
-      : '<kbd>W</kbd> tap to paddle <kbd>A</kbd><kbd>D</kbd> carve <kbd>Space</kbd> jump';
     return `
       <h1><span>Surfing</span> <span>Game</span></h1>
       <div class="foot">
         ${localBest ? `<p class="best">Your best: <b>${number(localBest)}</b></p>` : ''}
         <button class="go" data-do="go" type="button">GO!</button>
-        <p class="help">${help}</p>
-        ${this.soundButton()}
+        <div class="row">
+          <button data-do="openHelp" type="button">How to play</button>
+          ${this.soundButton()}
+        </div>
+      </div>`;
+  }
+
+  private help(first: boolean) {
+    return `
+      <div class="card">
+        <h2>How to play</h2>
+        ${howToCards(this.settings().touch)}
+        <button class="go" data-do="closeHelp" type="button">${first ? "Let's surf" : 'Got it'}</button>
       </div>`;
   }
 
@@ -74,8 +89,9 @@ export class Menus {
           <button data-do="go" type="button">Restart</button>
           ${this.soundButton()}
           <button data-do="toggleCamera" type="button">Camera: ${this.settings().camera}</button>
+          <button data-do="openHelp" type="button">How to play</button>
         </div>
-        ${touch ? '' : '<p class="help"><kbd>P</kbd> pause <kbd>R</kbd> restart <kbd>C</kbd> camera <kbd>M</kbd> mute</p>'}
+        ${touch ? '' : '<p class="keys"><kbd>P</kbd> pause <kbd>R</kbd> restart <kbd>C</kbd> camera <kbd>M</kbd> mute</p>'}
       </div>`;
   }
 
@@ -93,7 +109,7 @@ export class Menus {
           ${stat('Biggest air', score.biggestAir > 0.05 ? `${score.biggestAir.toFixed(1)} m` : 'None')}
         </dl>
         <button class="go" data-do="go" type="button">One more wave</button>
-        <p class="share"><span>${this.shareLine()}</span> <button data-do="copy" type="button">Copy</button></p>
+        <p class="share"><span>${this.shareLine()}</span> <button data-do="share" type="button">${this.canShare() ? 'Share' : 'Copy'}</button></p>
       </div>`;
   }
 
@@ -110,9 +126,28 @@ export class Menus {
     return `<button data-do="toggleMute" type="button">Sound: ${this.settings().muted ? 'off' : 'on'}</button>`;
   }
 
-  private async copy(button: HTMLButtonElement) {
+  /** The game's own address, unless it is running inside somebody else's page. */
+  private link() {
+    return window.top === window && location.protocol.startsWith('http') ? location.origin + location.pathname : '';
+  }
+
+  /** Phones have a proper share sheet. On a computer, copying is quicker. */
+  private canShare() {
+    return this.settings().touch && window.top === window && 'share' in navigator;
+  }
+
+  private async share(button: HTMLButtonElement) {
+    const text = this.shareLine();
+    const url = this.link();
+    if (this.canShare()) {
+      try {
+        return await navigator.share(url ? { text, url } : { text });
+      } catch (error) {
+        if ((error as Error).name === 'AbortError') return; // they closed the sheet: fine
+      }
+    }
     try {
-      await navigator.clipboard.writeText(this.shareLine());
+      await navigator.clipboard.writeText(`${text} ${url}`.trim());
       button.textContent = 'Copied!';
     } catch {
       // Not allowed here: select the line, so it can be copied by hand.

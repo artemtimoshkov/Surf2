@@ -4,10 +4,11 @@ import { DebugPanel } from './debug/debugPanel';
 import { Autopilot } from './game/autopilot';
 import { Game, type StateName } from './game/game';
 import { Hud } from './hud/hud';
-import { Menus } from './hud/menus';
+import { Menus, type Help } from './hud/menus';
 import { Input } from './input/input';
 import { Touch } from './input/touch';
 import { Stage } from './render/scene';
+import { Quality } from './render/quality';
 import { Scenery } from './render/scenery';
 import { Spray } from './render/spray';
 import { Surfer } from './render/surfer';
@@ -16,6 +17,7 @@ import { Trail } from './render/trail';
 import { WaveMesh } from './render/waveMesh';
 import { Whitewater } from './render/whitewater';
 import { tuning } from './tuning';
+import { load, save } from './utils/storage';
 
 // --- Simulation: knows nothing about graphics or sound.
 const game = new Game();
@@ -47,14 +49,28 @@ function setPaused(on: boolean) {
   audio.pause(on);
   input.flush();
 }
+let help: Help = 'closed';
+function openHelp() {
+  help = 'open';
+}
+function closeHelp() {
+  const first = help === 'first';
+  help = 'closed';
+  save('seenHowTo', 1);
+  if (first) go();
+}
 function go() {
+  if (game.mode === 'title' && !load('seenHowTo', 0)) {
+    help = 'first'; // brand new here: show the ropes before the clock starts
+    return;
+  }
   setPaused(false);
   game.startRun();
   input.flush();
 }
 const menus = new Menus(
   game,
-  { go, resume: () => setPaused(false), toggleMute: () => audio.toggleMute(), toggleCamera: () => chase.nextView() },
+  { go, resume: () => setPaused(false), toggleMute: () => audio.toggleMute(), toggleCamera: () => chase.nextView(), openHelp, closeHelp },
   () => ({ muted: audio.muted, camera: chase.viewName, touch: touch.active }),
 );
 const pauseButton = document.createElement('button');
@@ -66,9 +82,12 @@ document.body.append(pauseButton);
 
 /** On the end screen, a last frantic Space must not skip your score. */
 const menuReady = () => game.mode === 'title' || (game.mode === 'over' && game.overFor > tuning.session.overPause);
-input.onKey(['Space', 'Enter'], () => { if (menuReady()) go(); });
-input.onKey(['KeyR'], () => { if (game.mode === 'playing' || menuReady()) go(); });
-input.onKey(['KeyP', 'Escape'], () => setPaused(!paused));
+const mainButton = () => { if (help !== 'closed') closeHelp(); else if (menuReady()) go(); };
+input.onKey(['Space'], mainButton);
+// Somebody tabbing through the buttons expects Enter to press the one they are on.
+input.onKey(['Enter'], () => { if (!(document.activeElement instanceof HTMLButtonElement)) mainButton(); });
+input.onKey(['KeyR'], () => { if (help === 'closed' && (game.mode === 'playing' || menuReady())) go(); });
+input.onKey(['KeyP', 'Escape'], () => { if (help !== 'closed') help = 'closed'; else setPaused(!paused); });
 input.onKey(['KeyC'], () => { chase.nextView(); menus.refresh(); });
 input.onKey(['KeyM'], () => { audio.toggleMute(); menus.refresh(); });
 window.addEventListener('blur', () => setPaused(true));
@@ -79,6 +98,8 @@ document.addEventListener('visibilitychange', () => {
 for (const event of ['pointerup', 'keydown'] as const) window.addEventListener(event, () => audio.unlock(), { capture: true });
 
 const debug = new DebugPanel(game, go);
+
+const quality = new Quality((scale) => stage.setQuality(scale));
 
 let shownWave = 0;
 let shownState: StateName = game.state;
@@ -144,9 +165,10 @@ stage.renderer.setAnimationLoop((now: number) => {
     audio.update(dt, time);
   }
   hud.update();
-  menus.update(paused);
+  menus.update(paused, help);
   touch.update(playing);
   pauseButton.hidden = !playing;
   debug.update(realDt);
+  quality.update(realDt);
   stage.render(chase.camera, wave.spec.dir);
 });

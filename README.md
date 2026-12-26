@@ -2,7 +2,7 @@
 
 Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: Milestone 4, the whole game.** Press GO and you have 3 minutes to score as much as you can. The clock stops while you wait for a wave, and you always get to finish your last one. Your best score is kept in this browser.
+**Status: Milestone 5, polished.** Press GO and you have 3 minutes to score as much as you can. The clock stops while you wait for a wave, and you always get to finish your last one. Your best score is kept in this browser.
 
 ```bash
 npm install
@@ -48,6 +48,17 @@ npm run build    # type-check and build the static site into dist/
 | `src/camera/chaseCamera.ts` | Chase camera |
 | `src/input/` | Keyboard and touch |
 | `src/render/` | Water, lip and foam, spray, trail, surfer, toys, sky, mountains and beach |
-| `src/hud/` | Score, clock, prompts and warnings, plus the title, pause and end screens |
+| `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |
+| `src/hud/` | Score, clock, prompts and warnings, plus the title, how-to-play, pause and end screens |
 | `src/debug/debugPanel.ts` | Sliders, FPS, live readout |
 | `src/main.ts` | Wires it together and runs the loop |
+
+## Putting it online
+
+`npm run build` makes a `dist/` folder that works on any static host. Link previews (the picture you see when you paste a link in a chat) need the full address, so tell the build where the game will live:
+
+```bash
+SITE_URL=https://your-address.com npm run build
+```
+
+On Vercel this happens by itself. The picture is `public/og.jpg` and the icon is `public/favicon.svg`.
