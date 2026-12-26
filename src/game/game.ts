@@ -7,6 +7,7 @@ import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
 import { counterNear } from '../wave/beach';
 import { Trip } from './trip';
+import { Weather } from './weather';
 
 /**
  * THE STATE MACHINE
@@ -52,7 +53,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah';
+  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'thunder';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
@@ -84,6 +85,7 @@ export class Game {
   readonly score = new Score();
   /** The Magic Shake at work. */
   readonly trip = new Trip();
+  readonly weather = new Weather();
 
   mode: Mode = 'title';
   /** The most points anybody has banked from one wave on this device. */
@@ -135,6 +137,8 @@ export class Game {
     this.foundLineup = false;
     this.score.reset();
     this.trip.reset();
+    this.weather.reset();
+    this.sea.swell = this.sea.roughness = 1;
     this.untilBarrel = tuning.barrel.first;
     this.sea.reset(x - tuning.swim.firstWave, x, 0, false);
     this.player.place(x, 0, Math.PI / 2);
@@ -159,6 +163,11 @@ export class Game {
     this.time += dt;
     this.newsLeft -= dt;
     this.trip.update(dt);
+    if (this.mode === 'playing') {
+      if (this.weather.update(dt)) this.sounds.push('thunder');
+      this.sea.swell = this.weather.swell;
+      this.sea.roughness = this.weather.chop;
+    }
     this.fade = Math.max(0, this.fade - dt / tuning.fadeTime);
     this.sea.update(dt, this.player.x, this.player.z);
     this.states[this.state].update(controls, dt);

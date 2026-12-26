@@ -3,6 +3,7 @@ import { tuning } from '../tuning';
 import { clamp, hash, smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
 import { makeSlice, type Wave } from '../wave/wave';
+import type { Daylight } from './daylight';
 import { palette } from './palette';
 
 /** Spacing of the grid down the line. Smaller = smoother and slower. */
@@ -80,6 +81,7 @@ export class WaveMesh {
   private swells = new Float32Array(REACH * 2 + 1); // height of the swells in between
   private tint = new THREE.Color();
   private flow = { value: new THREE.Vector2() };
+  private shine = { uShine: { value: new THREE.Color() }, uGlint: { value: new THREE.Color() }, uGlintFrom: { value: new THREE.Vector3() } };
 
   constructor(private sea: Sea) {
     for (const far of FAR_ROWS) this.rows.push(-far, far);
@@ -110,6 +112,17 @@ export class WaveMesh {
     this.mesh = new THREE.Mesh(geometry, this.makeMaterial());
     this.mesh.frustumCulled = false; // it is always on screen
     this.mesh.renderOrder = 1; // after the sea floor, before the foam and spray that lie on top
+  }
+
+  /** The sky and the sun in the water, most of it when the sun is low. */
+  setLight(sky: Daylight) {
+    (this.mesh.material as THREE.MeshLambertMaterial).color.copy(sky.water);
+    const { uShine, uGlint, uGlintFrom } = this.shine;
+    const dark = sky.night > 0.5;
+    uGlintFrom.value.copy(dark ? sky.moon : sky.sun);
+    const up = smoothstep(-0.12, 0.05, uGlintFrom.value.y); // nothing to see once it has set
+    uShine.value.copy(sky.horizon).multiplyScalar(sky.shine);
+    uGlint.value.copy(dark ? sky.light : sky.glow).multiplyScalar(up * (0.12 + sky.shine) * (1 - sky.storm) * (dark ? 0.55 : 0.8));
   }
 
   /** `lookZ` is -1..1, how much the camera faces down the line: most of the fine rows go where you look. */
@@ -205,6 +218,7 @@ export class WaveMesh {
     });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uFlow = this.flow;
+      Object.assign(shader.uniforms, this.shine);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform vec2 uFlow;\nvarying vec2 vWater;\nvarying float vDist;')
         .replace(
@@ -215,6 +229,7 @@ export class WaveMesh {
         .replace(
           '#include <common>',
           `#include <common>
+          uniform vec3 uShine, uGlint, uGlintFrom;
           varying vec2 vWater;
           varying float vDist;
           float cellHash(vec2 p) {
@@ -236,6 +251,19 @@ export class WaveMesh {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), fleck * fleckFade * 0.5);
           diffuseColor.a = max(diffuseColor.a, fleck * fleckFade * 0.8);
           if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.85, 0.95), 0.6); // the sun shining through, seen from below`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `if (gl_FrontFacing) {
+            // The flatter you look across it, the more sky you see in it. And every facet
+            // that is tilted just right throws the sun in your face.
+            vec3 eye = normalize(vViewPosition);
+            float across = pow(1.0 - abs(dot(normal, eye)), 3.0);
+            outgoingLight = mix(outgoingLight, outgoingLight * 0.35 + uShine, across * 0.6 * step(0.001, uShine.r));
+            vec3 from = (viewMatrix * vec4(uGlintFrom, 0.0)).xyz;
+            outgoingLight += uGlint * pow(max(dot(reflect(-eye, normal), from), 0.0), 22.0);
+          }
+          #include <opaque_fragment>`,
         );
     };
     return material;

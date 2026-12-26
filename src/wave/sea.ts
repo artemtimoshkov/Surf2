@@ -30,6 +30,9 @@ export class Sea {
   wave = new Wave();
   /** Behind the title screen the waves run on the spot, so that ride never reaches the beach. */
   frozen = false;
+  /** Set by the weather: size of the waves born now, and how rough the surface is. */
+  swell = 1;
+  roughness = 1;
   private drift = 0; // how far the water has moved while frozen
   private shift = 0;
   private a = makeSlice();
@@ -49,7 +52,8 @@ export class Sea {
 
   private make(x: number) {
     const wave = new Wave();
-    wave.begin(nextWave(), x);
+    const spec = nextWave();
+    wave.begin({ ...spec, size: spec.size * this.swell }, x);
     return wave;
   }
 
@@ -142,7 +146,7 @@ export class Sea {
   chop(u: number, z: number, onFace: number): number {
     const x = u + this.flow;
     const calm = 1 - 0.8 * smoothstep(tuning.coast.shore - 30, tuning.coast.shore, u + this.wave.x);
-    const amount = lerp(tuning.wave.chopFlat, tuning.wave.chopFace, clamp(onFace * 3, 0, 1)) * calm;
+    const amount = lerp(tuning.wave.chopFlat, tuning.wave.chopFace, clamp(onFace * 3, 0, 1)) * calm * this.roughness;
     return (
       amount *
       (Math.sin(x * 0.62 + z * 0.31) + Math.sin(z * 0.83 - x * 0.27) * 0.7 + Math.sin(x * 0.19 - z * 0.47) * 0.6)

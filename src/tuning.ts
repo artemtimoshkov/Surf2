@@ -103,6 +103,24 @@ export const tuning = {
     firstWave: 20, // when you start, the nearest wave is this far out from you, so the next one is a while off
   },
 
+  /** Time of day and storms. */
+  sky: {
+    startHour: 8, // you begin on a fine morning
+    hoursPerMinute: 2.7, // how fast the day goes by
+    eveningPace: 0.55, // from 17 to 20 o'clock it goes this much slower: sunsets are worth it
+    nightPace: 1.5, // and at night faster
+    firstStorm: 110, // seconds until the first clouds gather
+    gather: 28, // seconds for a storm to come in, and to clear
+    stormMin: 50, // seconds it then lasts
+    stormMax: 100,
+    calmMin: 190, // seconds of fine weather after it
+    calmMax: 330,
+    stormWaves: 1.22, // waves born in a storm are this much bigger
+    stormChop: 2.2, // and the water this much rougher
+    flashMin: 9, // seconds between flashes of lightning
+    flashMax: 24,
+  },
+
   /** The Magic Shake, and what comes after it. */
   trip: {
     duration: 120, // seconds from the first sip until you are yourself again
@@ -518,6 +536,8 @@ export const tuning = {
     hiss: 0.22,
     whoosh: 0.5,
     effects: 0.6,
+    wind: 0.32, // in a storm
+    rain: 0.16,
     hum: 0.2, // dreamy chord after a Magic Shake
     echo: 0.5,
     menuVolume: 0.35, // the wave behind the menus

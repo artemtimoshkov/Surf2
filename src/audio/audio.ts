@@ -29,6 +29,8 @@ export class GameAudio {
   private roar!: Loop;
   private hiss!: Loop;
   private whoosh!: Loop;
+  private wind!: Loop;
+  private rain!: Loop;
   private lastTurn = 0;
   private echo!: { gain: AudioParam; time: AudioParam };
   private hum!: { gain: AudioParam; voices: AudioParam[] };
@@ -60,6 +62,8 @@ export class GameAudio {
     this.roar = this.loop('lowpass', 900, 0.5);
     this.hiss = this.loop('highpass', 3200, 0.7);
     this.whoosh = this.loop('bandpass', 900, 1.4);
+    this.wind = this.loop('bandpass', 420, 2.2);
+    this.rain = this.loop('highpass', 4200, 0.4);
   }
 
   private paused = false;
@@ -89,6 +93,12 @@ export class GameAudio {
     // Two slow, unrelated swells make the wash feel endless.
     const wash = 0.65 + 0.2 * Math.sin(time * 0.55) + 0.15 * Math.sin(time * 0.23 + 1);
     this.glide(this.ocean.gain, a.ocean * wash);
+    // Gusts: the wind gets louder and higher at the same time.
+    const { storm } = game.weather;
+    const gust = 0.5 + 0.3 * Math.sin(time * 0.7) + 0.2 * Math.sin(time * 1.9 + 2);
+    this.glide(this.wind.gain, a.wind * storm * gust);
+    this.glide(this.wind.filter.frequency, 330 + 420 * gust);
+    this.glide(this.rain.gain, a.rain * storm * storm);
     const near = wave.breaking * wave.amount * (1 - clamp(p.ahead / 40, 0, 0.85)) * (1 + wave.tube) * (1 - clamp((Math.abs(p.u) - 12) / 60, 0, 1));
     this.glide(this.roar.gain, a.roar * near * quiet);
     this.glide(this.roar.filter.frequency, lerp(500, 1500, clamp(p.foam + (p.inBarrel ? 0.5 : 0), 0, 1)));
@@ -143,6 +153,11 @@ export class GameAudio {
         this.tone('sine', 180, 900, 1.8, 0.35, 0, 5);
         this.tone('triangle', 270, 1350, 1.8, 0.15, 0.15, 6);
         return this.chime(2, 6);
+      case 'thunder': // a crack far away, and a long roll
+        this.burst(0.5, 700, 160, 0.5);
+        this.burst(3.2, 240, 50, 0.95, 0.15);
+        this.tone('sine', 62, 34, 2.6, 0.7, 0.1, 3);
+        return this.burst(1.8, 160, 60, 0.8, 1.4);
       case 'step': return this.burst(0.07, 900, 300, 0.16);
       case 'wetStep': return this.burst(0.16, 1300, 500, 0.28);
       case 'ashore': this.tone('sine', 150, 330, 0.16, 0.3); return this.burst(0.3, 1800, 600, 0.35);

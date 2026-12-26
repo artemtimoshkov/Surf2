@@ -3,6 +3,7 @@ import { tuning } from '../tuning';
 import { hash, lerp, smoothstep } from '../utils/math';
 import { palms, type PropRow, towers, umbrellas } from '../wave/beach';
 import { DUNE_REPEAT, groundAt } from '../wave/ground';
+import type { Daylight } from './daylight';
 import { palette } from './palette';
 import { shape, weld } from './shapes';
 import { Shacks } from './shacks';
@@ -26,6 +27,13 @@ const CLOUDS = [
 ];
 const CLOUD_DISTANCE = 1250;
 
+/** Yellow sand in blue light is plain grey, so at night we cheat it bluer. */
+const WHITE = new THREE.Color('#ffffff');
+const NIGHT_SAND = new THREE.Color('#b4c6ff');
+
+/** The dark ones that roll in with a storm: all round, low, fat and overlapping. */
+const STORM_CLOUDS = Array.from({ length: 26 }, (_, i) => [(i * 360) / 13 + hash(i * 3.3) * 14, 260 + (i % 2) * 230 + hash(i * 7.7) * 60, 1.9 + hash(i * 5.1) * 0.8]);
+
 /**
  * The coast: green ridged mountains, a sandy beach, palms, umbrellas and
  * lifeguard towers. Where things stand is decided in beach.ts, how high the sand is
@@ -39,6 +47,8 @@ const CLOUD_DISTANCE = 1250;
 export class Scenery {
   readonly group = new THREE.Group();
   private far = new THREE.Group(); // moves with the camera
+  private clouds = makeClouds(CLOUDS);
+  private stormClouds = makeClouds(STORM_CLOUDS);
   private beach = makeBeach();
   private rows: ShoreRow[];
   private shacks = new Shacks();
@@ -50,7 +60,10 @@ export class Scenery {
       mesh.position.set(Math.sin(a) * m.distance, -2, Math.cos(a) * m.distance);
       this.far.add(mesh);
     }
-    this.far.add(makeClouds());
+    for (const clouds of [this.clouds, this.stormClouds]) {
+      clouds.material.transparent = true;
+      this.far.add(clouds);
+    }
     this.rows = [
       propRow(makePalm(), 64, palms),
       propRow(makeUmbrella(), 60, umbrellas, (id, d) => (d.rotation.z = (hash(id * 8.3) - 0.5) * 0.25), UMBRELLA_COLORS),
@@ -60,8 +73,15 @@ export class Scenery {
   }
 
   /** `x` and `z` are the camera's place in the un-mirrored world, `shore` is where the waterline is. */
-  update(x: number, z: number, shore: number, time: number) {
+  update(x: number, z: number, shore: number, time: number, sky: Daylight) {
+    const { storm } = sky;
+    this.beach.material.color.lerpColors(WHITE, NIGHT_SAND, sky.night);
     this.far.position.set(x, 0, z);
+    // The white ones make way for the dark ones.
+    this.stormClouds.visible = storm > 0.01;
+    this.stormClouds.material.opacity = storm;
+    this.clouds.visible = storm < 0.99;
+    this.clouds.material.opacity = 1 - storm;
     // Move in whole steps: the bumps on the sand then stay where they are.
     this.beach.position.set(shore, 0, Math.round(z / DUNE_REPEAT) * DUNE_REPEAT);
     for (const row of this.rows) row.update(shore, z);
@@ -273,9 +293,9 @@ function makeTower() {
 }
 
 /** Fat, flat-bottomed puffs. All of them are one mesh. */
-function makeClouds() {
+function makeClouds(list: number[][]) {
   const parts: [THREE.BufferGeometry, THREE.ColorRepresentation][] = [];
-  CLOUDS.forEach(([angle, height, size], n) => {
+  list.forEach(([angle, height, size], n) => {
     const a = (angle * Math.PI) / 180;
     for (let i = 0; i < 6; i++) {
       const along = (i - 2.5) * 30 * size;
@@ -284,9 +304,9 @@ function makeClouds() {
       const pos = puff.attributes.position;
       for (let v = 0; v < pos.count; v++) pos.setY(v, Math.max(pos.getY(v), -r * 0.2));
       puff.translate(along, 0, 0).rotateY(a);
-      parts.push([puff.translate(Math.sin(a) * CLOUD_DISTANCE, height, Math.cos(a) * CLOUD_DISTANCE), '#ffffff']);
+      parts.push([puff.translate(Math.sin(a) * CLOUD_DISTANCE, height, Math.cos(a) * CLOUD_DISTANCE), list === CLOUDS ? '#ffffff' : '#66758a']);
     }
   });
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false, emissive: '#cfeef8', emissiveIntensity: 0.42 });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false, emissive: list === CLOUDS ? '#cfeef8' : '#3d4a60', emissiveIntensity: 0.42 });
   return new THREE.Mesh(weld(parts), material);
 }

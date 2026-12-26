@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { GameAudio } from './audio/audio';
 import { ChaseCamera, type Shot } from './camera/chaseCamera';
 import { DebugPanel } from './debug/debugPanel';
@@ -10,6 +11,8 @@ import { Look } from './input/look';
 import { Touch } from './input/touch';
 import { Stage } from './render/scene';
 import { Quality } from './render/quality';
+import { Glowing } from './render/daylight';
+import { Rain } from './render/rain';
 import { CrowdView } from './render/crowdView';
 import { Scenery } from './render/scenery';
 import { SeaFloor } from './render/seaFloor';
@@ -38,9 +41,13 @@ const spray = new Spray(sea, player);
 const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);
+const rain = new Rain();
 const chase = new ChaseCamera(player, sea);
-stage.world.add(scenery.group, seaFloor.group, others.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+const things = new THREE.Group(); // everything but the sky
+things.add(scenery.group, seaFloor.group, others.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh, rain.mesh);
 
+const glowing = new Glowing(things);
+stage.world.add(things);
 bendable(stage.world);
 
 const audio = new GameAudio(game);
@@ -166,9 +173,13 @@ stage.renderer.setAnimationLoop((now: number) => {
     if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot, game.crowd.comingUp);
     seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
-    stage.setUnderwater(chase.submerged);
+    stage.setLight(game.weather, chase.submerged);
+    const { daylight } = stage;
+    glowing.update(daylight);
+    waveMesh.setLight(daylight);
+    rain.update(dt, daylight, x, chase.submerged, chase.tube);
     scenery.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
-    scenery.update(chase.camera.position.x * sea.wave.spec.dir, chase.camera.position.z, tuning.coast.shore - x, time);
+    scenery.update(chase.camera.position.x * sea.wave.spec.dir, chase.camera.position.z, tuning.coast.shore - x, time, daylight);
     bend(game.trip, x);
     audio.update(dt, time, chase.submerged);
   }

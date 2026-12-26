@@ -21,6 +21,7 @@ export class Shacks {
     const cupShape = makeCup();
     const sign = new THREE.MeshLambertMaterial({ map: makeSign(), emissive: '#ffffff', emissiveIntensity: 0.25 });
     sign.emissiveMap = sign.map;
+    sign.userData.neon = true; // see `Glowing`
     for (let i = 0; i < 2; i++) {
       const hut = new THREE.Group();
       const cup = new THREE.Mesh(cupShape, painted);
