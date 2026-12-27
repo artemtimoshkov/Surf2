@@ -33,18 +33,30 @@
 #hud [data-part='timing'] i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #5fe39a; }
 #hud [data-part='timing'] b { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(4, 40, 58, 0.55); }
 #hud [data-part='note'] { top: 20%; font-size: 18px; }
-#hud [data-part='keys'] { bottom: calc(22px + env(safe-area-inset-bottom)); font-size: 14px; }
-#hud [data-part='keys'] span { margin: 0 9px; opacity: 0.85; }
+/* One see-through pill, like smoked glass lying on the picture. */
+#hud [data-part='keys'] {
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(10, 30, 42, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  font-size: 14px;
+  text-shadow: none;
+}
+#hud [data-part='keys']:empty { display: none; }
+#hud [data-part='keys'] span { display: inline-block; margin: 0 7px; transition: opacity 0.15s; }
 #hud [data-part='keys'] .off { opacity: 0.35; }
 #hud [data-part='keys'] .now { opacity: 1; font-weight: 700; }
-#hud [data-part='keys'] .now kbd { color: var(--ink); background: #fff; text-shadow: none; }
+#hud [data-part='keys'] .now kbd { color: var(--ink); background: #fff; }
 #hud kbd, #menus kbd {
   display: inline-block;
   min-width: 12px;
   margin-right: 5px;
   padding: 1px 6px;
-  border: 1px solid currentColor;
   border-radius: 6px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.24);
+  text-shadow: none;
   font: inherit;
   font-size: 12px;
   text-align: center;

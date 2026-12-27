@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Surfing Game</title>
     <meta name="description" content="Swim out, dive under the waves, launch off the lip and hide in the barrel. An arcade surfing game that runs in your browser." />
-    <meta name="theme-color" content="#2f9fe0" />
+    <meta name="theme-color" content="#0c2a3a" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <!-- What a shared link looks like. %SITE_URL% is filled in by vite.config.ts. -->
@@ -19,10 +19,14 @@
     <meta property="og:image:alt" content="A low-poly surfer flying off a big turquoise wave, with green mountains behind" />
     <meta name="twitter:card" content="summary_large_image" />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #8fdcf0; overscroll-behavior: none; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0c2a3a; overscroll-behavior: none; }
       /* No double-tap zoom, no long-press menus: on a phone those ruin a wave. */
       body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
       canvas { display: block; }
+      /* While the textures and people arrive. main.ts takes it away with the first picture. */
+      #loading { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: #0c2a3a; transition: opacity 0.6s; pointer-events: none; }
+      #loading i { width: 120px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, transparent, #9df0d0, transparent) no-repeat -60px 0 / 60px 100% rgba(255, 255, 255, 0.12); animation: load 1.3s ease-in-out infinite; }
+      @keyframes load { to { background-position: 120px 0; } }
       .lil-gui.root { top: 70px !important; }
       #readout {
         position: fixed; bottom: 10px; left: 10px; padding: 8px 12px; border-radius: 10px;
@@ -32,6 +36,7 @@
     </style>
   </head>
   <body>
+    <div id="loading" role="status" aria-label="Loading"><i></i></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
