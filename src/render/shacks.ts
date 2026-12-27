@@ -45,7 +45,9 @@ export class Shacks {
     this.group.add(this.lamp);
   }
 
-  update(shore: number, z: number, time: number, sky: Daylight) {
+  /** `eye` is where the camera is. */
+  update(shore: number, eye: THREE.Vector3, time: number, sky: Daylight) {
+    const { z } = eye;
     const { gap } = shacks;
     const first = Math.floor(z / gap);
     this.huts.forEach(({ hut, cup }, i) => {
@@ -53,7 +55,9 @@ export class Shacks {
       hut.position.set(shore + spot.inland, floorAt(spot), spot.z);
       cup.rotation.y = time * tuning.beach.cupTurn;
       cup.rotation.z = Math.sin(time * 1.3) * 0.05;
-      hut.visible = Math.abs(spot.z - z) < 260; // further off it is lost in the haze
+      const { inTheWay } = tuning.beach; // the camera walks through walls, but nobody wants a screen full of thatch
+      const away = Math.hypot(hut.position.x - eye.x, spot.z - z);
+      hut.visible = away > inTheWay && away < 260; // further off it is lost in the haze
     });
     // One lamp for all: it hangs in the shack nearest to you.
     const spot = shacks.at(Math.round((z - shacks.at(0).z) / gap));

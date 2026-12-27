@@ -563,6 +563,7 @@ export const tuning = {
     wet: '#8a6f4d', // ...and of wet sand
     mirrorTo: 6.5, // sand is so wet that it mirrors the sky up to about here...
     wetTo: 10.5, // ...and dry from here
+    inTheWay: 6.5, // the shack is not drawn while the camera is this close to the middle of it
     footprints: 70, // so many of your own footprints are kept...
     printTime: 45, // ...for this many seconds
     printDepth: 0.55, // how dark they are. 1 = very

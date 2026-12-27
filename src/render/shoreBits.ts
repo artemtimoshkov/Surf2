@@ -97,6 +97,9 @@ class Marks {
           vec3 transformed = position;
           #include <project_vertex>
           vStrong = kind.y * smoothstep(150.0, 60.0, -mvPosition.z);
+          // The big one under the shack leaves together with the shack when the camera is inside it (see shacks.ts).
+          float away = length((modelViewMatrix * instanceMatrix[3]).xz);
+          if (length(instanceMatrix[0].xyz) > 5.0) vStrong *= smoothstep(6.0, 9.0, away);
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tMarks;

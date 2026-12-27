@@ -71,14 +71,15 @@ export class Scenery {
     );
   }
 
-  /** `z` is the camera's place along the coast, `shore` is where the waterline is. */
-  update(z: number, shore: number, time: number, sky: Daylight) {
+  /** `eye` is where the camera is, `shore` is where the waterline is. */
+  update(eye: THREE.Vector3, shore: number, time: number, sky: Daylight) {
+    const { z } = eye;
     breeze.uWindTime.value = time;
     this.sand.update(shore, z);
     this.jungle.update(shore, z);
     this.contacts.update(shore, z);
     for (const row of this.rows) row.update(shore, z);
-    this.shacks.update(shore, z, time, sky);
+    this.shacks.update(shore, eye, time, sky);
   }
 
   /** Somebody walks here, and the sand remembers. */
