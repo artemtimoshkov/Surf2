@@ -98,7 +98,7 @@ export class Stage {
     skyLight.color.copy(d.above);
     skyLight.groundColor.copy(d.below);
     skyLight.intensity = d.fill * tuning.picture.fill * (1 + 2 * low * this.ashore);
-    this.sky.update(d, day.hour, dt);
+    this.sky.update(d, day.hour, dt, this.renderer.getPixelRatio());
     this.reflect(day.hour);
     this.picture.night = d.night;
     if (under) fog.color.copy(d.dim(palette.underwater));
