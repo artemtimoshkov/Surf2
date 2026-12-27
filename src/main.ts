@@ -27,6 +27,8 @@ import { Trail } from './render/trail';
 import { WaveMesh } from './render/waveMesh';
 import { bend, bendable } from './render/worldWarp';
 import { Whitewater } from './render/whitewater';
+import { Underwater } from './render/underwater';
+import { litBySeaAll } from './render/underwaterLight';
 import { tuning } from './tuning';
 
 // --- Simulation: knows nothing about graphics or sound.
@@ -49,9 +51,11 @@ const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);
 const animals = new SeaLifeView(game.life, sea);
+const underwater = new Underwater(player, sea);
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh, underwater.group);
+for (const wet of [surfer.group, others.group, scenery.group]) litBySeaAll(wet); // the same light plays over them, and over the sand at the water's edge
 
 const glowing = new Glowing(things);
 stage.world.add(things);
@@ -138,6 +142,7 @@ function simulate(dt: number) {
 }
 
 const focus = new THREE.Vector3(); // where the shadows are
+const inScene = new THREE.Vector3(); // where the camera is, before the picture is mirrored
 let last = performance.now();
 let time = 0; // seconds of play, stands still while paused
 stage.renderer.setAnimationLoop((now: number) => {
@@ -184,11 +189,12 @@ stage.renderer.setAnimationLoop((now: number) => {
     if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot, game.crowd.comingUp);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
-    seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
+    seaFloor.update(tuning.coast.shore - x, inScene.copy(chase.camera.position).setX(chase.camera.position.x * sea.wave.spec.dir), chase.submerged);
     stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged);
     const { daylight } = stage;
     glowing.update(daylight);
     waveMesh.setLight(daylight);
+    underwater.update(dt, time, chase.camera.position, chase.submerged, daylight);
     const eye = chase.camera.position;
     const shore = tuning.coast.shore - x;
     mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through

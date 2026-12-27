@@ -1,197 +1,266 @@
 import * as THREE from 'three';
+import dolphinUrl from '../assets/sea/dolphin.webp';
+import fishUrl from '../assets/sea/fish.webp';
+import turtleUrl from '../assets/sea/turtle.webp';
+import turtleBumpsUrl from '../assets/sea/turtle_n.webp';
 import type { SeaLife } from '../game/sealife';
+import { tuning } from '../tuning';
+import { clamp, damp, lerp } from '../utils/math';
 import type { Sea } from '../wave/sea';
-import { weld } from './shapes';
+import { FISH_KINDS, HIP, LIMB, makeDolphin, makeFish, makeTurtle, SHOULDER } from './animalShapes';
+import { texture } from './assets';
+import { bendSpine } from './loft';
+import { litBySea } from './underwaterLight';
 
 const nose = new THREE.Vector3();
 const side = new THREE.Vector3();
 const back = new THREE.Vector3();
-const size = new THREE.Vector3(2, 2, 2);
+const size = new THREE.Vector3();
+/** How an animal is swimming right now goes to the GPU with it: a few numbers each. */
+const swim = new THREE.Vector4();
 
-/** Draws the animals. All of one kind share one instanced mesh, so the lot costs four draw calls. */
+/** What we remember of an animal from one frame to the next, to see how it moves. */
+interface Motion { phase: number; heading: number; bend: number }
+const still = (_: unknown, i: number): Motion => ({ phase: i * 2.4, heading: 0, bend: 0 });
+const turnBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/**
+ * Draws the animals. Where they are and where they look comes from game/sealife.ts.
+ * How a body bends while it swims is worked out here, and then corner by corner on the
+ * GPU. All fish are one draw call, and so are the turtles, and the dolphins.
+ */
 export class SeaLifeView {
   readonly group = new THREE.Group();
-  private fish: THREE.InstancedMesh;
+  private fish: THREE.BatchedMesh;
   private turtles: THREE.InstancedMesh;
-  private flippers: THREE.InstancedMesh;
+  private strokes: THREE.InstancedBufferAttribute;
   private dolphins: THREE.InstancedMesh;
-  private time = { value: 0 };
+  private beats: THREE.InstancedBufferAttribute;
+  private fishMoves: Motion[];
+  private turtleMoves: Motion[];
+  private dolphinMoves: Motion[];
   private at = new THREE.Object3D();
-  private limb = new THREE.Object3D();
   private aim = new THREE.Matrix4();
+  private last = 0;
 
   constructor(
     private life: SeaLife,
     private sea: Sea,
   ) {
-    this.fish = this.many(makeFish(), life.fish.length, new THREE.Vector3(0.16, 0, 0), 13);
-    life.fish.forEach((f, i) => this.fish.setColorAt(i, new THREE.Color(f.shoal.kind.color)));
-    this.turtles = this.many(makeTurtle(), life.turtles.length, new THREE.Vector3(), 0);
-    this.flippers = this.many(makeFlipper(), life.turtles.length * 4, new THREE.Vector3(), 0);
-    this.dolphins = this.many(makeDolphin(), life.pod.length, new THREE.Vector3(0, 0.13, 0), 7);
-    this.at.rotation.order = this.limb.rotation.order = 'YXZ';
-    this.at.add(this.limb);
+    this.fishMoves = life.fish.map(still);
+    this.turtleMoves = life.turtles.map(still);
+    this.dolphinMoves = life.pod.map(still);
+    this.fish = this.shoals();
+    [this.turtles, this.strokes] = this.many(makeTurtle(), turtleMaterial(), life.turtles.length, 'aStroke');
+    [this.dolphins, this.beats] = this.many(makeDolphin(), dolphinMaterial(), life.pod.length, 'aSwim');
+    this.group.add(this.fish, this.turtles, this.dolphins);
+    this.at.rotation.order = 'YXZ';
   }
 
-  private many(geometry: THREE.BufferGeometry, count: number, sway: THREE.Vector3, rate: number) {
-    const mesh = new THREE.InstancedMesh(geometry, swims(sway, rate, this.time), count);
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
+  /** Several kinds of fish in one mesh. */
+  private shoals() {
+    const kinds = Array.from({ length: FISH_KINDS }, (_, i) => makeFish(i));
+    const corners = kinds.reduce((n, g) => n + g.attributes.position.count, 0);
+    const edges = kinds.reduce((n, g) => n + g.index!.count, 0);
+    const mesh = new THREE.BatchedMesh(this.life.fish.length, corners, edges, fishMaterial());
+    mesh.frustumCulled = false; // it does that for every fish by itself
+    mesh.sortObjects = false;
+    const ids = kinds.map((g) => mesh.addGeometry(g));
+    let kind = -1;
+    let shoal: unknown = null;
+    for (const f of this.life.fish) {
+      if (f.shoal !== shoal) kind++; // they come shoal by shoal
+      shoal = f.shoal;
+      const id = mesh.addInstance(ids[kind % ids.length]);
+      mesh.setColorAt(id, swim); // spare numbers per fish, meant for a colour
+    }
     return mesh;
+  }
+
+  private many(geometry: THREE.BufferGeometry, material: THREE.Material, count: number, name: string): [THREE.InstancedMesh, THREE.InstancedBufferAttribute] {
+    const numbers = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(name, numbers);
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    return [mesh, numbers];
   }
 
   /** `playing` is false behind the title screen. `submerged`: is the camera under water? From above you cannot see the fish. */
   update(time: number, originZ: number, playing: boolean, submerged: boolean) {
-    const { life, sea, at } = this;
-    this.time.value = time;
+    const { life } = this;
+    const dt = clamp(time - this.last, 1e-4, 0.1);
+    this.last = time;
     this.group.position.z = originZ; // measured from the player, to keep GPU numbers small
-    const x = sea.wave.x;
     this.fish.visible = playing && submerged;
-    this.turtles.visible = this.flippers.visible = playing;
+    this.turtles.visible = playing;
     this.dolphins.visible = playing && life.podWave !== null;
+    if (this.fish.visible) this.moveFish(dt, originZ);
+    if (this.turtles.visible) this.moveTurtles(dt, originZ);
+    if (this.dolphins.visible) this.moveDolphins(dt, originZ);
+  }
 
-    if (this.fish.visible) {
-      life.fish.forEach((f, i) => {
-        at.position.set(f.x - x, f.y, f.z - originZ);
-        const flat = Math.hypot(f.vx, f.vz);
-        // Hanging nearly still, a fish keeps looking the way the shoal goes.
-        const calm = Math.max(0, 0.3 - flat);
-        at.rotation.set(-Math.atan2(f.vy, flat + 0.5) * 0.8, Math.atan2(f.vx - Math.sin(f.shoal.heading) * calm, f.vz + Math.cos(f.shoal.heading) * calm), 0);
-        at.scale.setScalar(f.size);
-        at.updateMatrix();
-        this.fish.setMatrixAt(i, at.matrix);
-      });
-      this.fish.instanceMatrix.needsUpdate = true;
-    }
+  private moveFish(dt: number, originZ: number) {
+    const { at, sea } = this;
+    const u = tuning.under;
+    this.life.fish.forEach((f, i) => {
+      const m = this.fishMoves[i];
+      at.position.set(f.x - sea.wave.x, f.y, f.z - originZ);
+      const flat = Math.hypot(f.vx, f.vz);
+      // Hanging nearly still, a fish keeps looking the way the shoal goes.
+      const calm = Math.max(0, 0.3 - flat);
+      const heading = Math.atan2(f.vx - Math.sin(f.shoal.heading) * calm, f.vz + Math.cos(f.shoal.heading) * calm);
+      const turn = turnBetween(m.heading, heading) / dt;
+      m.heading = heading;
+      m.bend = lerp(m.bend, clamp(turn * 0.35, -1, 1), damp(6, dt));
+      const speed = Math.hypot(flat, f.vy);
+      m.phase = (m.phase + dt * (4 + speed * u.fishBeat)) % (Math.PI * 2);
+      at.rotation.set(-Math.atan2(f.vy, flat + 0.5) * 0.8, heading, -m.bend * 0.55); // leaning into the turn shows the shiny side
+      at.scale.setScalar(f.size * u.fishSize);
+      at.updateMatrix();
+      this.fish.setMatrixAt(i, at.matrix);
+      this.fish.setColorAt(i, swim.set(m.phase, 0.09 + Math.min(speed * 0.02, 0.08), m.bend, 0));
+    });
+  }
 
-    if (playing) {
-      life.turtles.forEach((t, i) => {
-        const stroke = Math.sin(time * 2.1 + i * 2);
-        at.position.set(t.x - x, t.y, t.z - originZ);
-        at.rotation.set(-t.up * 0.12 + stroke * 0.05, -t.heading, 0);
-        at.scale.setScalar(1.15);
-        at.updateMatrix();
-        this.turtles.setMatrixAt(i, at.matrix);
-        for (let k = 0; k < 4; k++) {
-          const side = k % 2 ? 1 : -1;
-          const front = k < 2;
-          const { limb } = this;
-          limb.position.set(side * 0.42, -0.02, front ? 0.42 : -0.5);
-          // Front flippers beat like wings, the back ones steer.
-          limb.rotation.set(0, side * (front ? 0.45 : 1.0), side * (front ? stroke * 0.65 : stroke * -0.15));
-          limb.scale.set(side * (front ? 1 : 0.5), 1, front ? 1 : 0.7);
-          limb.updateMatrix();
-          this.flippers.setMatrixAt(i * 4 + k, limb.matrix.premultiply(at.matrix));
-        }
-      });
-      this.turtles.instanceMatrix.needsUpdate = this.flippers.instanceMatrix.needsUpdate = true;
-    }
+  private moveTurtles(dt: number, originZ: number) {
+    const { at, sea } = this;
+    this.life.turtles.forEach((t, i) => {
+      const m = this.turtleMoves[i];
+      const turn = turnBetween(m.heading, t.heading) / dt;
+      m.heading = t.heading;
+      m.bend = lerp(m.bend, clamp(turn, -1, 1), damp(3, dt));
+      m.phase = (m.phase + dt * (1.1 + t.speed * 0.75)) % (Math.PI * 2);
+      const lift = Math.sin(m.phase);
+      at.position.set(t.x - sea.wave.x, t.y - lift * 0.05, t.z - originZ);
+      at.rotation.set(-t.up * 0.25 - Math.cos(m.phase) * 0.05, -t.heading, m.bend * 0.5);
+      at.scale.setScalar(tuning.under.turtleSize);
+      at.updateMatrix();
+      this.turtles.setMatrixAt(i, at.matrix);
+      this.strokes.setXYZ(i, m.phase, clamp(0.7 + t.speed * 0.12, 0.7, 1.25), m.bend);
+    });
+    this.turtles.instanceMatrix.needsUpdate = this.strokes.needsUpdate = true;
+  }
 
-    if (this.dolphins.visible) {
-      life.pod.forEach((d, i) => {
-        // Nose first, then the back as nearly upright as the nose allows.
-        nose.copy(d.nose).normalize();
-        side.crossVectors(back.copy(d.back), nose).normalize();
-        back.crossVectors(nose, side);
-        this.aim.makeBasis(side, back, nose).scale(size).setPosition(d.x - x, d.y, d.z - originZ);
-        this.dolphins.setMatrixAt(i, this.aim);
-      });
-      this.dolphins.instanceMatrix.needsUpdate = true;
-    }
+  private moveDolphins(dt: number, originZ: number) {
+    const { sea } = this;
+    const long = tuning.under.dolphinSize;
+    size.setScalar(long);
+    this.life.pod.forEach((d, i) => {
+      const m = this.dolphinMoves[i];
+      // Nose first, then the back as nearly upright as the nose allows.
+      nose.copy(d.nose);
+      const speed = Math.max(4, nose.length());
+      nose.normalize();
+      side.crossVectors(back.copy(d.back), nose).normalize();
+      back.crossVectors(nose, side);
+      // The body follows its own path: over the top of a leap it is curved like a bow. (`heading` is the pitch here.)
+      const pitch = Math.asin(clamp(nose.y, -1, 1));
+      const curve = clamp(((pitch - m.heading) / dt / speed) * long * tuning.under.dolphinArch, -1.6, 1.6);
+      m.heading = pitch;
+      m.bend = lerp(m.bend, curve, damp(6, dt));
+      const flying = d.y > sea.surface(d.x - sea.wave.x, d.z) + 0.5;
+      m.phase = (m.phase + dt * (flying ? 3 : 7.5)) % (Math.PI * 2);
+      this.aim.makeBasis(side, back, nose).scale(size).setPosition(d.x - sea.wave.x + back.x * 0.12, d.y + back.y * 0.12, d.z - originZ);
+      this.dolphins.setMatrixAt(i, this.aim);
+      this.beats.setXYZ(i, m.phase, flying ? 0.03 : 0.085, m.bend);
+    });
+    this.dolphins.instanceMatrix.needsUpdate = this.beats.needsUpdate = true;
   }
 }
 
-/**
- * A material that makes its animal swim: the further back towards the tail, the more it
- * swings. Fish swing sideways, dolphins up and down: that is `sway`.
- */
-function swims(sway: THREE.Vector3, rate: number, time: { value: number }) {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+// --- How they are painted, and how they bend.
+
+/** A wave that runs down the spine and grows towards the tail, on top of the curve of the whole body. `swimming`: phase, strength, curve. */
+const spine = (swimming: string, waves: number) => /* glsl */ `
+  #include <beginnormal_vertex>
+  vec3 swum = position;
+  {
+    vec3 s = ${swimming};
+    float t = 0.55 - position.z;
+    float a = s.x + position.z * ${waves.toFixed(1)};
+    bendSpine(swum, objectNormal,
+      s.y * t * t * sin(a) + 0.5 * s.z * position.z * position.z,
+      s.y * (${waves.toFixed(1)} * t * t * cos(a) - 2.0 * t * sin(a)) + s.z * position.z);
+  }`;
+const SWUM = '#include <begin_vertex>\ntransformed = swum;';
+
+function fishMaterial() {
+  const material = new THREE.MeshStandardMaterial({ map: texture(fishUrl, { colour: true, repeat: false }), roughness: 0.5, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uSway: { value: sway }, uRate: { value: rate }, uSwimTime: time });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSway;\nuniform float uRate, uSwimTime;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        float back = max(0.0, 0.4 - position.z);
-        transformed += uSway * back * back * sin(uSwimTime * uRate + float(gl_InstanceID) * 1.7 + position.z * 2.5);`,
-      );
+      .replace('#include <common>', `#include <common>\n${bendSpine('x')}`)
+      .replace('#include <color_vertex>', 'vColor = vec4(1.0); // the colour of a fish is how it swims, see setColorAt')
+      .replace('#include <beginnormal_vertex>', spine('getBatchingColor(getIndirectIndex(gl_DrawID)).xyz', 5))
+      .replace('#include <begin_vertex>', SWUM);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat silver = (1.0 - diffuseColor.a) / 0.7;\ndiffuseColor.a = 1.0;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = silver * 0.85;\nroughnessFactor = mix(roughnessFactor, 0.26, silver);');
   };
-  return material;
+  material.customProgramCacheKey = () => 'fish';
+  return litBySea(material);
 }
 
-// --- The animals. They all look along +Z.
-
-const ball = (rx: number, ry: number, rz: number, x = 0, y = 0, z = 0, detail = 1) =>
-  new THREE.IcosahedronGeometry(1, detail).scale(rx, ry, rz).translate(x, y, z);
-
-/** A flat fin between three corners. */
-function fin(...corners: [number, number, number][]) {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
-  return geometry;
+function dolphinMaterial() {
+  // Wet rubber: dark, smooth, and it mirrors the sky.
+  const material = new THREE.MeshPhysicalMaterial({ map: texture(dolphinUrl, { colour: true, repeat: false }), roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.16, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec3 aSwim;\n${bendSpine('y')}`)
+      .replace('#include <beginnormal_vertex>', spine('aSwim', 3.2))
+      .replace('#include <begin_vertex>', SWUM);
+  };
+  material.customProgramCacheKey = () => 'dolphin';
+  return litBySea(material);
 }
 
-/** One metre long and white: every shoal paints it in its own colour. */
-function makeFish() {
-  return weld([
-    [ball(0.13, 0.27, 0.42), '#ffffff'],
-    [ball(0.135, 0.2, 0.1, 0, 0.01, 0.16), '#8a8a94'], // the band behind its eyes
-    [fin([0, 0, -0.32], [0, 0.3, -0.66], [0, -0.3, -0.66]), '#d0d0d8'],
-    [fin([0, 0.2, 0.16], [0, 0.42, -0.14], [0, 0.17, -0.24]), '#d0d0d8'],
-    [fin([0, -0.2, 0.08], [0, -0.36, -0.16], [0, -0.16, -0.22]), '#d0d0d8'],
-    [ball(0.03, 0.05, 0.05, 0.1, 0.06, 0.29, 0), '#14141c'],
-    [ball(0.03, 0.05, 0.05, -0.1, 0.06, 0.29, 0), '#14141c'],
-  ]);
-}
+const vec = (v: THREE.Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(3)).join()})`;
 
-/** The pattern on a turtle's back: a row down the middle and some on either side. [x, z, size] */
-const PLATES = [[0, 0.36, 0.13], [0, 0.02, 0.15], [0, -0.33, 0.13], [0.29, 0.2, 0.12], [-0.29, 0.2, 0.12], [0.29, -0.18, 0.12], [-0.29, -0.18, 0.12]];
-
-/** One of them: a flat hexagon lying on the shell. */
-function plate(x: number, z: number, r: number) {
-  const y = 0.42 * Math.sqrt(Math.max(0, 1 - (x / 0.56) ** 2 - (z / 0.72) ** 2));
-  const up = new THREE.Vector3(x / 0.56 ** 2, y / 0.42 ** 2, z / 0.72 ** 2).normalize();
-  return new THREE.CylinderGeometry(r * 0.8, r, 0.06, 6)
-    .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up))
-    .translate(x, y, z);
-}
-
-function makeTurtle() {
-  const shell = new THREE.IcosahedronGeometry(1, 1).scale(0.56, 0.42, 0.72);
-  const pos = shell.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(-0.04, pos.getY(i))); // flat below
-  return weld([
-    [shell, '#8a6a2c'],
-    ...PLATES.map(([x, z, r]): [THREE.BufferGeometry, string] => [plate(x, z, r), '#c09a45']),
-    [new THREE.CylinderGeometry(0.62, 0.55, 0.1, 10).scale(1, 1, 1.28).translate(0, -0.04, 0), '#5f7f3a'],
-    [ball(0.45, 0.12, 0.62, 0, -0.1, 0), '#f1e2a8'],
-    [ball(0.19, 0.17, 0.25, 0, 0.06, 1.0), '#7fae52'],
-    [ball(0.13, 0.12, 0.2, 0, 0.02, 0.78, 0), '#7fae52'],
-    [ball(0.035, 0.05, 0.05, 0.15, 0.12, 1.08, 0), '#14141c'],
-    [ball(0.035, 0.05, 0.05, -0.15, 0.12, 1.08, 0), '#14141c'],
-  ]);
-}
-
-/** Sticks out along +X and sweeps back. */
-function makeFlipper() {
-  return weld([[ball(0.52, 0.055, 0.19, 0.46, 0, -0.06), '#7fae52']]);
-}
-
-function makeDolphin() {
-  return weld([
-    [ball(0.3, 0.33, 0.95, 0, 0, 0.1), '#86b4da'],
-    [ball(0.24, 0.24, 0.8, 0, -0.12, 0.2), '#eef6fa'], // belly
-    [ball(0.15, 0.17, 0.6, 0, 0.02, -0.85), '#86b4da'],
-    [ball(0.22, 0.22, 0.3, 0, 0.03, 0.95), '#86b4da'],
-    [ball(0.09, 0.07, 0.24, 0, -0.06, 1.28), '#9cc4e4'], // beak
-    [fin([0, 0.28, 0.25], [0, 0.72, -0.25], [0, 0.25, -0.35]), '#5f90ba'],
-    [fin([0, 0.02, -1.2], [0.52, 0.02, -1.66], [0, 0.02, -1.5]), '#5f90ba'],
-    [fin([0, 0.02, -1.2], [-0.52, 0.02, -1.66], [0, 0.02, -1.5]), '#5f90ba'],
-    [fin([0.22, -0.12, 0.55], [0.7, -0.35, 0.1], [0.24, -0.15, 0.2]), '#5f90ba'],
-    [fin([-0.22, -0.12, 0.55], [-0.7, -0.35, 0.1], [-0.24, -0.15, 0.2]), '#5f90ba'],
-    [ball(0.03, 0.045, 0.045, 0.2, 0.05, 1.02, 0), '#14141c'],
-    [ball(0.03, 0.045, 0.045, -0.2, 0.05, 1.02, 0), '#14141c'],
-  ]);
+/**
+ * Turtles do not paddle, they fly: the front flippers beat like wings, the tips a
+ * little later than the shoulders, and the front edge dips on the way down.
+ */
+function turtleMaterial() {
+  const material = new THREE.MeshStandardMaterial({
+    map: texture(turtleUrl, { colour: true, repeat: false }), normalMap: texture(turtleBumpsUrl, { repeat: false }), roughness: 0.55, side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', /* glsl */ `
+        #include <common>
+        attribute vec3 aLimb; // which one, which side, how far along it
+        attribute vec3 aStroke; // phase, strength, turning
+        mat3 turnX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+        mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+        mat3 turnZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+        void moveLimb(inout vec3 p, inout vec3 n) {
+          float limb = aLimb.x, side = aLimb.y, t = aLimb.z;
+          float beat = aStroke.x, strength = aStroke.y;
+          vec3 joint = vec3(0.0);
+          mat3 turn = mat3(1.0);
+          if (limb > ${LIMB.head - 0.5}) {
+            joint = vec3(0.0, 0.0, 0.42);
+            turn = turnY(-aStroke.z * 0.45) * turnX(-0.05 + 0.06 * cos(beat));
+          } else if (limb > ${LIMB.rear - 0.5}) {
+            joint = ${vec(HIP)} * vec3(side, 1.0, 1.0);
+            turn = turnY(side * 0.25 * sin(beat * 1.0 + side)) * turnZ(side * (0.2 * sin(beat + 2.0) - 0.15) * t);
+          } else if (limb > ${LIMB.front - 0.5}) {
+            joint = ${vec(SHOULDER)} * vec3(side, 1.0, 1.0);
+            float flap = strength * (0.62 * sin(beat - 1.0 * t) * (0.6 + 0.6 * t) + 0.08);
+            float dip = -strength * 0.55 * cos(beat - 0.5 * t) * smoothstep(0.0, 0.4, t);
+            float reach = side * strength * 0.22 * cos(beat);
+            // Dip round the middle of the flipper itself.
+            vec3 middle = vec3(p.x, joint.y, joint.z + 0.02 - 0.42 * t * t);
+            p = middle + turnX(dip) * (p - middle);
+            n = turnX(dip) * n;
+            turn = turnY(reach) * turnZ(side * flap);
+          }
+          p = joint + turn * (p - joint);
+          n = turn * n;
+        }`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 swum = position;\nmoveLimb(swum, objectNormal);')
+      .replace('#include <begin_vertex>', SWUM);
+  };
+  material.customProgramCacheKey = () => 'turtle';
+  return litBySea(material);
 }
