@@ -61,7 +61,7 @@ const POSES = {
   /** Telling a story with one hand, the other on the hip. */
   telling: {
     hip: [-0.05, 0.92, 0], chest: [0, 1.39, 0], breast: [0.12, 0, 1], gaze: [0, 0.02, 1], crown: [0.08, 1, 0],
-    handL: [0.27, 1.20, 0.36], elbowL: [0.6, -1, -0.4], pointL: [0.25, 0.7, 0.4], handR: [-0.21, 0.98, 0.02], elbowR: [-1, 0, -0.7], pointR: [0.6, -0.4, 0.8],
+    handL: [0.31, 1.13, 0.31], elbowL: [0.5, -1, -0.5], pointL: [0.35, 0.3, 0.8], handR: [-0.21, 0.98, 0.02], elbowR: [-1, 0, -0.7], pointR: [0.6, -0.4, 0.8],
     footL: [0.20, 0, 0.10], footR: [-0.12, 0, -0.03], loose: [0.05, 0.3, 0.02],
   },
   /** Listening, with a shake in the left hand. */
@@ -115,6 +115,9 @@ export class People {
   private cups: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private palm = new THREE.Vector3();
+  private onSlope = new THREE.Matrix4();
+  private side = new THREE.Vector3();
+  private ahead = new THREE.Vector3();
 
   constructor() {
     this.spots.push(this.spot(sunbathers, 38, 0.4, 1), this.spot(sitters, 18, 0.5, 1), this.spot(chatters, 6, 3, 2));
@@ -165,8 +168,10 @@ export class People {
       this.dress(person, GUESTS[who], poses[each > 1 ? k : Math.floor(chance * 2)], id + k * 0.37);
       const side = k * 2 - 1; // the two of them stand face to face
       const apart = each > 1 ? 0.9 : 0;
-      person.place.set(prop.inland + Math.cos(yaw) * side * apart, ground + (kind < 2 ? 0.03 : 0), prop.z - Math.sin(yaw) * side * apart);
+      person.place.set(prop.inland + Math.cos(yaw) * side * apart, ground + (kind < 2 ? 0.08 : 0), prop.z - Math.sin(yaw) * side * apart);
       person.yaw = each > 1 ? yaw - (side * Math.PI) / 2 : yaw;
+      if (kind < 2) slopeAt(person.slope, tuning.coast.shore + prop.inland, prop.z);
+      else person.slope.set(0, 0);
     }
     if (kind < 2) this.spread(kind * this.spots[0].count + i, spots.people[i], id, kind === 1);
     else this.handOver(i, spots.people[i * each + 1]);
@@ -193,7 +198,10 @@ export class People {
     d.scale.set(size, size, size).multiplyScalar(person.visible ? 1 : 0);
     d.translateZ(across ? 0.25 * size : 0.02 * size);
     d.updateMatrix();
-    this.towels.setMatrixAt(i, d.matrix);
+    // It lies flat on the sand, however steep that is here: every step sideways also goes up a little.
+    this.onSlope.makeBasis(this.side.set(1, person.slope.x, 0), THREE.Object3D.DEFAULT_UP, this.ahead.set(0, person.slope.y, 1));
+    d.matrix.setPosition(d.position.sub(person.place));
+    this.towels.setMatrixAt(i, d.matrix.premultiply(this.onSlope.setPosition(person.place)));
     repaint(this.towels, i, pickBy(TOWELS, id * 4.7), pickBy(TOWELS, id * 8.3 + 1));
   }
 
@@ -229,6 +237,12 @@ export class People {
   private spot(row: PropRow, count: number, wobble: number, each: number): Spots {
     return { row, count, wobble, each, first: NaN, people: Array.from({ length: count * each }, () => this.join('sam', 'leaning')) };
   }
+}
+
+/** How steep the sand is under a towel. */
+function slopeAt(out: THREE.Vector2, x: number, z: number) {
+  const reach = 1.2;
+  out.set(groundAt(x + reach, z) - groundAt(x - reach, z), groundAt(x, z + reach) - groundAt(x, z - reach)).divideScalar(2 * reach);
 }
 
 const pickBy = (colors: THREE.Color[], seed: number) => colors[Math.floor(hash(seed) * colors.length)];

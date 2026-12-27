@@ -54,7 +54,7 @@ CAST = {
         face={'head/head-square': 0.4, 'nose/nose-volume': 0.3, 'nose/nose-scale-horiz': 0.3, 'ears/ear-scale': 0.4, 'chin/chin-jaw-drop': 0.2, 'mouth/mouth-scale-horiz': 0.4,
               'eyes/eye-scale': -0.1, 'eyebrows/eyebrows-trans': -0.3, 'mouth/mouth-angles': 0.32},
         eyes='blue', brows='eyebrow003', brow_color='#a49c90', smile=0.36,
-        tall=1.77, hair=('short04', '#8d8880', '#f1ede4'), dyes=['#e9e4d6', '#c9543c'], beard=0.3),
+        tall=1.77, hair=('short04', '#8d8880', '#f1ede4'), roots=0.45, dyes=['#e9e4d6', '#c9543c'], beard=0.3),
     'zoe': dict(
         male=0, age=27, muscle=0.5, weight=0.38, height=0.6, proportions=0.95, origin={'caucasian': 1},
         skin={'young_caucasian_female': 1}, tan='#fbe0cc', freckles=1.0,

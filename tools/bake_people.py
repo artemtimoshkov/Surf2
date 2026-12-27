@@ -313,12 +313,12 @@ def save_pictures(name, colour, alpha, more):
     steep = 1 / np.sqrt(1 + more[..., 4] ** 2 + more[..., 5] ** 2)
     holes = alpha.min() < 0.9
     picture = np.concatenate([byte(colour), byte(alpha)[..., None]], axis=2) if holes else byte(colour)
-    Image.fromarray(picture).save(f'{OUT}/{name}.webp', quality=82, alpha_quality=70, method=6, use_sharp_yuv=True)
+    Image.fromarray(picture).save(f'{OUT}/{name}.webp', quality=90, alpha_quality=70, method=6, use_sharp_yuv=True)
     surface = Image.fromarray(byte(np.clip(more[..., :3], 0, 1)))
     surface.resize((surface.width // 2, surface.height // 2), Image.BOX).save(  # these are smooth: half the size will do
-        f'{OUT}/{name}_surface.webp', quality=72, method=6)
+        f'{OUT}/{name}_surface.webp', quality=80, method=6)
     bumps = np.stack([more[..., 4] * steep * 0.5 + 0.5, more[..., 5] * steep * 0.5 + 0.5, np.clip(more[..., 3], 0, 1)], axis=2)
-    Image.fromarray(byte(bumps)).save(f'{OUT}/{name}_bumps.webp', quality=78, method=6, use_sharp_yuv=True)
+    Image.fromarray(byte(bumps)).save(f'{OUT}/{name}_bumps.webp', quality=86, method=6, use_sharp_yuv=True)
     return bool(holes)
 
 
@@ -450,7 +450,7 @@ def make(mh, name, person):
     width = person.get('texture', 768)
     holes = save_pictures(name, *paint_all(mh, look, pieces, width))
     m = weld_all(pieces)
-    near = fewer(m, m.tris, person.get('triangles', (4600, 1600)))
+    near = fewer(m, m.tris, person.get('triangles', (7500, 1700)))
     far = fewer(m, near, (1000, 400))
     joints = {bone: mh.joint(points, joint + '____head') for bone, _, joint, _ in BONES}
     joints['lids'] = joints['lids'] * [0, 1, 1]

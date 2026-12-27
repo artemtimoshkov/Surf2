@@ -273,6 +273,7 @@ def skin(person, look):
         # Short hair at the roots, so no bald skin shows between the strands.
         if look.scalp is not None:
             under = t.scalp * step(0.0, 0.02, p[:, 1] - look.eye[1] + 0.05 + 1.6 * np.maximum(0, look.eye[2] - 0.03 - p[:, 2]))
+            under = under * (1 - step(0.2, 0.5, t.normal[:, 2]) * step(look.eye[1] + 0.072, look.eye[1] + 0.06, p[:, 1]))  # never on the forehead
             strands = 0.75 + 0.25 * noise(p, 0.0016, 41, stretch=(1, 3, 1))
             rgb = mix(rgb, look.root * strands[:, None], np.clip(under, 0, 1) * 0.92)
             rough += 0.2 * under

@@ -89,6 +89,8 @@ export class Person {
   visible = true;
   readonly place = new THREE.Vector3();
   yaw = 0;
+  /** How steep the ground is they lie on: up per metre along x and along z. */
+  readonly slope = new THREE.Vector2();
   size = 1;
   wet = 0;
   /** How much they sway by themselves, for people with a fixed pose. */
@@ -165,20 +167,22 @@ export class Bodies {
   }
 
   private add(troop: Troop, p: Person) {
-    const [place, turn, dyeA, dyeB] = troop.lists;
+    const [place, turn, dyeA, dyeB, slope] = troop.lists;
     const i = troop.count++;
     place.setXYZW(i, p.place.x, p.place.y, p.place.z, p.row);
     turn.setXYZW(i, Math.cos(p.yaw), Math.sin(p.yaw), p.size, p.phase);
     dyeA.setXYZW(i, p.dyes[0].r, p.dyes[0].g, p.dyes[0].b, p.wet);
     dyeB.setXYZW(i, p.dyes[1].r, p.dyes[1].g, p.dyes[1].b, p.sway);
+    slope.setXY(i, p.slope.x, p.slope.y);
   }
 
   private troop(body: Body, near: boolean) {
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.setIndex(near ? body.near : body.far);
     for (const [name, list] of Object.entries(body.attributes)) geometry.setAttribute(name, list);
-    const lists = ['aPlace', 'aTurn', 'aDyeA', 'aDyeB'].map((name) => {
-      const list = new THREE.InstancedBufferAttribute(new Float32Array(this.people.length * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    const lists = ['aPlace', 'aTurn', 'aDyeA', 'aDyeB', 'aSlope'].map((name) => {
+      const size = name === 'aSlope' ? 2 : 4;
+      const list = new THREE.InstancedBufferAttribute(new Float32Array(this.people.length * size), size).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute(name, list);
       return list;
     });
@@ -196,7 +200,7 @@ export class Bodies {
 
 const VERTEX_TOP = /* glsl */ `
   attribute vec4 aPlace, aTurn, aDyeA, aDyeB, aBones, aWeights;
-  attribute vec2 aSoft;
+  attribute vec2 aSoft, aSlope;
   uniform highp sampler2D uBones;
   uniform float uLife;
   vec4 bodyRow[3]; // where the bones take this corner
@@ -224,7 +228,9 @@ const VERTEX_TOP = /* glsl */ `
     float high = max(0.0, posed.y - 0.25) * aDyeB.w;
     posed.x += high * 0.022 * sin(uLife * 0.9 + aTurn.w);
     posed.z += high * 0.018 * sin(uLife * 0.6 + aTurn.w * 2.0);
-    return turned(posed * aTurn.z) + aPlace.xyz;
+    posed = turned(posed * aTurn.z);
+    posed.y += dot(posed.xz, aSlope);
+    return posed + aPlace.xyz;
   }`;
 
 const skinned = (shader: THREE.WebGLProgramParametersWithUniforms, bones: THREE.Texture) => {
@@ -270,8 +276,9 @@ const FRAGMENT_LIGHT = /* glsl */ `
     float around = saturate((towards + 0.45) / 1.45) - saturate(towards);
     reflectedLight.directDiffuse += skin * around * directLight.color * diffuseColor.rgb * vec3(0.30, 0.09, 0.05);
   #endif
-  reflectedLight.indirectDiffuse *= vAo * mix(vec3(1.0), vec3(1.0, 0.94, 0.9), skin * (1.0 - vAo));
-  reflectedLight.indirectSpecular *= vAo * vAo;
+  // In the shade skin still glows a little by itself. Cloth and hair do not mirror the sky the way skin does.
+  reflectedLight.indirectDiffuse *= vAo * mix(vec3(1.12), vec3(1.62, 1.30, 1.10), skin);
+  reflectedLight.indirectSpecular *= vAo * vAo * mix(0.45, 0.85, skin);
   reflectedLight.directDiffuse *= mix(1.0, vAo, 0.35);
   reflectedLight.directSpecular *= mix(1.0, vAo, 0.7);`;
 
