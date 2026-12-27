@@ -1,36 +1,47 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { clamp, hash, smoothstep } from '../utils/math';
+import { smoothstep } from '../utils/math';
+import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
+import { depthAt } from '../wave/ground';
 import { makeSlice, type Wave } from '../wave/wave';
-import type { Daylight } from './daylight';
-import { palette } from './palette';
-
-/** Spacing of the grid down the line. Smaller = smoother and slower. */
-const ROW = 1.8;
-const FINE_ROWS = 60; // each way from the middle
-/** From there out to the horizon, metres from the middle. */
-const FAR_ROWS = [127, 150, 180, 220, 270, 350, 500, 800, 1300];
+import type { WaterLook } from './waterMaterial';
 
 /**
- * Grid lines across the waves. The nearest wave sits at u = 0 and gets the finest
+ * Rows of points across the waves, metres from the middle. Close together near you,
+ * then twice as far apart, and then on to the horizon.
+ */
+const ROW = 1.25;
+const NEAR = 48; // up to here
+const MIDDLE = 128;
+const FAR = [135, 145, 160, 180, 205, 240, 285, 350, 450, 620, 900, 1400];
+const ROWS = (() => {
+  const half = [...FAR];
+  for (let z = ROW; z <= NEAR; z += ROW) half.push(z);
+  for (let z = NEAR + ROW * 2; z <= MIDDLE; z += ROW * 2) half.push(z);
+  return [...half.map((z) => -z), 0, ...half].sort((a, b) => a - b);
+})();
+const JUMP = ROW * 2; // the grid follows you in steps of this, so that every row keeps landing on the same places
+
+/**
+ * Lines of points down the coast. The nearest wave sits at u = 0 and gets the finest
  * ones. Waves further away get fewer, and so do the low swells in between.
  */
 const REACH = 3; // waves drawn each way. The next one would be lost in the haze
 const { spacing } = tuning.sea;
 const COLUMNS = (() => {
-  const nearest = [-6.5, -4.5, -3, -1.8, -0.9, -0.3, 0, 0.35, 0.75, 1.2, 1.7, 2.25, 2.85, 3.5, 4.2, 4.95, 5.75, 6.6, 7.5, 8.45, 9.45, 10.5, 11.6, 12.8, 14.1, 15.5, 17];
-  const next = [-20, -13, -8, -4, -1.5, 0, 1, 2.3, 4, 6, 8.5, 11.5, 15, 20];
-  const far = [-14, -6, 0, 3, 7, 14];
-  const swell = [-13, 0, 13];
+  const nearest = [-19, -16, -13.4, -11, -8.8, -6.8, -5, -3.5, -2.2, -1.2, -0.5, 0, 0.35, 0.75, 1.2, 1.7, 2.25, 2.85, 3.5, 4.2, 4.95, 5.75, 6.6, 7.5, 8.45, 9.45, 10.5, 11.6, 12.8, 14.1, 15.5, 17, 18.7];
+  const next = [-22, -16, -11, -7, -4, -1.7, -0.5, 0, 0.7, 1.6, 2.7, 4, 5.4, 7, 8.8, 11, 13.5, 16.5, 20];
+  const far = [-20, -11, -5, -1.5, 0, 1.8, 4, 7, 11, 16];
+  const swell = [-15, -7, 0, 7, 15];
   const lines = [...nearest];
-  for (let u = -74; u <= -9; u += 4.6) lines.push(u);
-  for (let u = 19.5; u <= 75; u += 4.6) lines.push(u);
+  for (let u = -78; u <= -21; u += 2.9) lines.push(u);
+  for (let u = 21.4; u <= 80; u += 2.9) lines.push(u);
   for (let k = 1; k <= REACH; k++) {
     for (const side of [-1, 1]) {
       lines.push(...(k === 1 ? next : far).map((u) => side * k * spacing + u));
       if (k > 1) lines.push(...swell.map((u) => side * (k - 0.5) * spacing + u));
-      if (k === 1) lines.push(side * 82, side * 92, side * 102);
+      if (k === 1) for (let u = 84; u <= 103; u += 4.5) lines.push(side * u);
     }
   }
   lines.push(-900, -620, 620, 900);
@@ -38,105 +49,99 @@ const COLUMNS = (() => {
 })();
 
 /** Which wave and which in-between swell each column belongs to never changes, so work it out once. */
-const COLUMN_INFO = COLUMNS.map((u) => {
+const COLUMN_INFO = COLUMNS.map((u, i) => {
   const k = Math.round(u / spacing);
   const du = u - k * spacing; // metres in front of that wave's crest
   const m = Math.floor(u / spacing);
   const swell = Math.exp(-(((u - (m + 0.5) * spacing) / tuning.sea.betweenThickness) ** 2));
+  const near = Math.abs(k) <= REACH;
   return {
     k, du, m,
+    slice: near ? k + REACH : 0, // which of the waves in `slices`
     swell: swell > 0.0005 ? swell : 0,
-    onWave: Math.abs(k) <= REACH && du > -45 && du < 45, // beyond this a wave is too flat to see
-    ripples: 1 - smoothstep(45, 75, Math.abs(u - 5)),
+    onWave: near && du > -45 && du < 45, // beyond this a wave is too flat to see
+    ripples: 1 - smoothstep(60, 82, Math.abs(u)),
+    // Water is drawn out long as it goes up the face, and bunches up again behind the crest.
+    stretch: !near ? 0 : du > 0 ? (1 - Math.min(1, du / 15)) ** 1.35 : 1 - smoothstep(0, 27, -du),
+    lace: near && du < 6 ? (1 - smoothstep(4, 62, -du)) * (1 - smoothstep(0, 6, du)) : 0, // foam a broken wave leaves behind it
+    across: 1 / ((COLUMNS[i + 1] ?? u) - (COLUMNS[i - 1] ?? u)), // to measure slopes with
   };
 });
 
-/**
- * Random numbers for the colours, rolled once and reused. The pattern repeats
- * every 256 rows (460 m), which is further than you can see.
- */
-const RANDOM_ROWS = 256;
-const RANDOM = Float32Array.from({ length: RANDOM_ROWS * COLUMNS.length }, (_, i) => hash(i));
-
-const shallowFrom = tuning.coast.shore - 130; // from here to the sand the water gets paler, and you can see the bottom
-
-/** Cells the foam-fleck noise repeats after. Lets the scroll wrap without a jump. */
-const NOISE_PERIOD = 256;
+/** 0..1 as a byte. */
+const byte = (v: number) => (v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + 0.5);
 
 /**
  * The water. Every frame we ask `Sea` for the height at each grid point, so
- * what you see is exactly the surface the physics uses.
+ * what you see is exactly the surface the physics uses. The grid only carries the big
+ * shapes: ripples, foam and light are drawn by the graphics chip, see waterShader.ts.
  *
- * Trick: rows are pinned to fixed places in the world and only jump forward in
- * whole ROW steps as you ride. The low-poly facets therefore rush past you,
- * which is a big part of the feeling of speed.
+ * Only broken water is built up higher than the physics says: a real one is a wall.
+ * Never close to you or the camera, though.
  */
 export class WaveMesh {
   readonly mesh: THREE.Mesh;
-  private rows: number[] = [];
-  private position: THREE.BufferAttribute;
-  private color: THREE.BufferAttribute;
+  private position = grid(3, Float32Array);
+  private slope = grid(2, Float32Array);
+  private foam = grid(4, Uint8Array); // broken, old lace, depth, stretch: see waterShader.ts
+  private face = grid(4, Uint8Array); // height, hidden sky, under the lip, light
   private waves: (Wave | undefined)[] = []; // from REACH places further out to REACH places nearer the beach
   private slices = Array.from({ length: REACH * 2 + 1 }, makeSlice); // each of them, cut along the current row
   private swells = new Float32Array(REACH * 2 + 1); // height of the swells in between
-  private tint = new THREE.Color();
-  private flow = { value: new THREE.Vector2() };
-  private shine = { uShine: { value: new THREE.Color() }, uGlint: { value: new THREE.Color() }, uGlintFrom: { value: new THREE.Vector3() } };
+  private depths = new Float32Array(COLUMNS.length);
 
-  constructor(private sea: Sea) {
-    for (const far of FAR_ROWS) this.rows.push(-far, far);
-    for (let i = -FINE_ROWS; i <= FINE_ROWS; i++) this.rows.push(i * ROW);
-    this.rows.sort((a, b) => a - b);
-
-    const nCol = COLUMNS.length;
-    const count = this.rows.length * nCol;
-    this.position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    this.color = new THREE.BufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage); // the 4th is how solid it looks
-
+  constructor(
+    private sea: Sea,
+    private look: WaterLook,
+  ) {
+    const cols = COLUMNS.length;
     const index: number[] = [];
-    for (let r = 0; r < this.rows.length - 1; r++) {
-      for (let c = 0; c < nCol - 1; c++) {
-        const a = r * nCol + c;
-        const b = a + nCol;
-        // Alternate the diagonal so the facets do not all lean one way.
+    for (let r = 0; r < ROWS.length - 1; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const a = r * cols + c;
+        const b = a + cols;
+        // Alternate the diagonal so that the triangles do not all lean one way.
         if ((r + c) % 2) index.push(a, b, a + 1, b, b + 1, a + 1);
         else index.push(a, b, b + 1, a, b + 1, a + 1);
       }
     }
-
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', this.position);
-    geometry.setAttribute('color', this.color);
+    geometry.setAttribute('slope', this.slope);
+    geometry.setAttribute('foam', this.foam);
+    geometry.setAttribute('face', this.face);
     geometry.setIndex(index);
 
-    this.mesh = new THREE.Mesh(geometry, this.makeMaterial());
+    this.mesh = new THREE.Mesh(geometry, look.material('SEA'));
+    this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false; // it is always on screen
     this.mesh.renderOrder = 1; // after the sea floor, before the foam and spray that lie on top
   }
 
-  /** The sky and the sun in the water, most of it when the sun is low. */
-  setLight(sky: Daylight) {
-    const { uShine, uGlint, uGlintFrom } = this.shine;
-    const dark = sky.night > 0.5;
-    uGlintFrom.value.copy(dark ? sky.moon : sky.sun);
-    const up = smoothstep(-0.12, 0.05, uGlintFrom.value.y); // nothing to see once it has set
-    uShine.value.copy(sky.horizon).multiplyScalar(sky.shine);
-    uGlint.value.copy(dark ? sky.light : sky.glow).multiplyScalar(up * (0.12 + sky.shine) * (dark ? 0.55 : 0.8));
+  /** `lookZ` is -1..1, how much the camera faces down the line: most of the fine rows go where you look. */
+  update(dt: number, player: Player, lookZ: number, camera: THREE.Vector3) {
+    const base = Math.floor((player.z + lookZ * 26) / JUMP) * JUMP;
+    this.look.update(dt, base, camera);
+    this.mesh.position.z = base;
+    this.shape(base, player.u >= 0 ? 0 : -1);
+    this.tilt();
+    for (const attribute of [this.position, this.slope, this.foam, this.face]) attribute.needsUpdate = true;
   }
 
-  /** `lookZ` is -1..1, how much the camera faces down the line: most of the fine rows go where you look. */
-  update(playerZ: number, lookZ: number) {
-    const { sea, slices, waves, swells } = this;
+  /** `hitBy` says which wave will reach you next, counted like in `Sea.at`. */
+  private shape(base: number, hitBy: number) {
+    const { sea, slices, waves, swells, depths } = this;
     const { wave } = sea;
-    const base = Math.floor((playerZ + lookZ * 45) / ROW) * ROW;
+    const { eye, cues } = this.look;
     const pos = this.position.array as Float32Array;
-    const col = this.color.array as Float32Array;
-    this.mesh.position.z = base;
+    const foam = this.foam.array as Uint8Array;
+    const face = this.face.array as Uint8Array;
     for (let k = -REACH; k <= REACH; k++) waves[k + REACH] = sea.at(k);
+    COLUMNS.forEach((u, c) => (depths[c] = depthAt(u + wave.x)));
 
     let i = 0;
     let j = 0;
-    for (const row of this.rows) {
+    for (const row of ROWS) {
       const z = base + row;
       const s = z - wave.pocketZ;
       for (let k = 0; k < waves.length; k++) {
@@ -144,127 +149,75 @@ export class WaveMesh {
         if (w) w.slice(z - w.pocketZ, slices[k]);
         swells[k] = sea.betweenHeight((k - REACH + 0.5) * spacing, z);
       }
-      const shade = wave.covered(s) ? 0.55 * wave.tube : 0; // it is dark under a barrel
+      const roof = wave.tube > 0 && s > -4 ? wave.tube * smoothstep(0.35, 0.95, wave.lipProgress(s)) : 0;
       const pocket = wave.pocketness(s) * (1 - slices[REACH].foam) * wave.breaking * wave.amount;
+      const danger = 1 - smoothstep(-6, 5, s);
+      const rippled = Math.abs(row) < 135;
+      const near = Math.abs(z - eye.z) < 9;
 
-      // `& 255` wraps a row number round to 0..255.
-      const random = (Math.round(z / ROW) & (RANDOM_ROWS - 1)) * COLUMNS.length;
-      const rippled = Math.abs(row) < 130;
       for (let c = 0; c < COLUMNS.length; c++) {
         const u = COLUMNS[c];
         const info = COLUMN_INFO[c];
-        const sl = slices[info.k + REACH];
-        const w = info.onWave ? waves[info.k + REACH] : undefined;
-        const own = w ? w.heightInSlice(info.du, sl) : 0;
+        const { du } = info;
+        const sl = slices[info.slice];
+        const w = info.onWave ? waves[info.slice] : undefined;
+        let own = w ? w.heightInSlice(du, sl) : 0;
+        if (w && sl.foam > 0.02 && du > 0) own = Math.max(own, wall(du / sl.width, sl.crest) * sl.foam * (near ? smoothstep(3, 9, Math.hypot(u - eye.x, z - eye.z)) : 1));
         const between = info.swell > 0 ? info.swell * (swells[info.m + REACH] || 0) : 0;
-        const h = own + between;
-        const x = u + wave.x;
-        // Ripples fade out where the grid gets too coarse to show them.
-        const ripples = rippled ? info.ripples : 0;
+        const ripples = rippled && info.ripples > 0 ? info.ripples * sea.chop(u, z, own / (sl.crest + 0.01)) : 0;
+        const h = own + between + ripples;
         pos[i] = u;
-        pos[i + 1] = h + (ripples > 0 ? sea.chop(u, z, own / (sl.crest + 0.01)) * ripples : 0);
+        pos[i + 1] = h;
         pos[i + 2] = row;
-
-        // Colour: deep in the trough, bright at the crest, minty in the pocket, white when broken.
-        const t = this.tint.copy(palette.waterDeep);
-        const high = clamp((h + between) / wave.height0, 0, 1); // counted twice, so small swells catch the light too
-        const raised = high > 0.01; // most of the sea is flat, and flat water is quick
-        if (raised) t.lerp(palette.waterFace, smoothstep(0, 0.35, high));
-        const shallow = x > shallowFrom ? smoothstep(shallowFrom, tuning.coast.shore, x) : 0;
-        if (shallow) t.lerp(palette.waterShallow, shallow * 0.8);
-        let solid = 1 - shallow * 0.55;
-        if (raised) {
-          const glow = info.k === 0 ? pocket : 0;
-          t.lerp(palette.waterCrest, smoothstep(0.35, 1, high) * 0.8);
-          if (info.du > 0) t.lerp(palette.pocketGlow, glow * smoothstep(0.05, 0.6, high) * 0.45);
-          // White on top and in front. Behind it the water is already clear again.
-          const white = info.onWave ? smoothstep(0.25, 0.7, sl.foam) * smoothstep(0.02, 0.2, high) * smoothstep(-7, -1, info.du) : 0;
-          // A line of foam feathering along the crest near the pocket.
-          const feather = Math.abs(info.du) < 0.5 ? glow * 0.9 : 0;
-          // Streaks and patches, pinned to the water, so the foam seems to boil as the wave runs through it.
-          const churn = white > 0 ? 0.5 + 0.5 * Math.sin(x * 1.9 + z * 0.7) * Math.sin(z * 1.3 - x * 0.6) : 0;
-          t.lerp(palette.foam, Math.max(white * (0.68 + 0.27 * churn), feather));
-          pos[i + 1] += white * churn * 0.35;
-          solid = Math.max(solid, white, smoothstep(0.02, 0.25, high) * 0.9);
-          if (shade && u > 0 && u < wave.lipThrow) t.lerp(palette.barrelDark, shade);
-        }
-        // Patchy brightness, fixed to the water, for the chunky low-poly look.
-        t.multiplyScalar(0.92 + 0.14 * RANDOM[random + c]);
-        col[j] = t.r;
-        col[j + 1] = t.g;
-        col[j + 2] = t.b;
-        col[j + 3] = solid;
         i += 3;
+
+        const crest = sl.crest / wave.height0;
+        const high = own / wave.height0 + between * 0.06;
+        // White on top and in front. Behind it the water is already clear again, but for the lace.
+        const broken = info.onWave ? sl.foam * smoothstep(0.02, 0.12, high) * smoothstep(-9, -3, du) : 0;
+        const lace = sl.foam * info.lace * Math.min(1, crest * 3);
+        foam[j] = byte(broken);
+        foam[j + 1] = byte(lace * 0.75);
+        foam[j + 2] = byte(Math.sqrt(Math.max(0, h + depths[c])) / 4);
+        foam[j + 3] = byte(sl.steep * info.stretch);
+        const covered = roof > 0 && info.k === 0 && u > -0.4 && u < wave.lipThrow ? roof * (1 - smoothstep(0.86, 1, u / wave.lipThrow)) : 0;
+        face[j] = byte(high);
+        face[j + 1] = du > 0 && info.onWave ? byte((0.5 * (sl.crest - h)) / Math.max(du, 1)) : 0;
+        face[j + 2] = byte(covered);
+        let light = 0;
+        if (info.k === 0 && du > -2 && du < 16) light = pocket * (0.3 + 0.7 * cues.pocket) - cues.behind * danger;
+        // A wall that is about to hit you throws its shadow on the water ahead of it.
+        if (info.k === hitBy && du > 5) light -= cues.dive * sl.foam * smoothstep(5, 8, du) * (1 - smoothstep(16, 27, du));
+        face[j + 3] = byte(0.5 + light * 0.5);
         j += 4;
       }
     }
-    this.position.needsUpdate = true;
-    this.color.needsUpdate = true;
-
-    // Scroll the flecks with the real water. Wrapping keeps the numbers small
-    // enough for phone GPUs. x cells are 2 m, z cells are 0.5 m (see shader).
-    this.flow.value.set(sea.flow % (NOISE_PERIOD * 2), base % (NOISE_PERIOD / 2));
   }
 
-  /**
-   * Standard flat-shaded material plus one addition: white foam flecks
-   * stretched up the face. They are the main cue for how fast water is moving.
-   */
-  private makeMaterial() {
-    const material = new THREE.MeshLambertMaterial({
-      vertexColors: true, flatShading: true, transparent: true,
-      side: THREE.DoubleSide, forceSinglePass: true, // both sides: you can dive
-    });
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uFlow = this.flow;
-      Object.assign(shader.uniforms, this.shine);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform vec2 uFlow;\nvarying vec2 vWater;\nvarying float vDist;')
-        .replace(
-          '#include <project_vertex>',
-          '#include <project_vertex>\nvWater = position.xz + uFlow;\nvDist = -mvPosition.z;',
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform vec3 uShine, uGlint, uGlintFrom;
-          varying vec2 vWater;
-          varying float vDist;
-          float cellHash(vec2 p) {
-            p = mod(p, ${NOISE_PERIOD}.0);
-            return fract(sin(dot(p, vec2(12.9898, 78.233))) * 4375.5453);
-          }
-          float softNoise(vec2 p) {
-            vec2 i = floor(p), f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(cellHash(i), cellHash(i + vec2(1, 0)), f.x),
-                       mix(cellHash(i + vec2(0, 1)), cellHash(i + vec2(1, 1)), f.x), f.y);
-          }`,
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          float fleck = smoothstep(0.78, 0.84, softNoise(vec2(vWater.x / 2.0, vWater.y * 2.0)));
-          float fleckFade = 1.0 - smoothstep(18.0, 70.0, vDist);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), fleck * fleckFade * 0.5);
-          diffuseColor.a = max(diffuseColor.a, fleck * fleckFade * 0.8);
-          if (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.85, 0.95), 0.6); // the sun shining through, seen from below`,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `if (gl_FrontFacing) {
-            // The flatter you look across it, the more sky you see in it. And every facet
-            // that is tilted just right throws the sun in your face.
-            vec3 eye = normalize(vViewPosition);
-            float across = pow(1.0 - abs(dot(normal, eye)), 3.0);
-            outgoingLight = mix(outgoingLight, outgoingLight * 0.35 + uShine, across * 0.6 * step(0.001, uShine.r));
-            vec3 from = (viewMatrix * vec4(uGlintFrom, 0.0)).xyz;
-            outgoingLight += uGlint * pow(max(dot(reflect(-eye, normal), from), 0.0), 22.0);
-          }
-          #include <opaque_fragment>`,
-        );
-    };
-    return material;
+  /** Which way the surface leans, from the heights of the neighbours. */
+  private tilt() {
+    const pos = this.position.array as Float32Array;
+    const slope = this.slope.array as Float32Array;
+    const cols = COLUMNS.length;
+    for (let r = 0; r < ROWS.length; r++) {
+      const below = Math.max(0, r - 1);
+      const above = Math.min(ROWS.length - 1, r + 1);
+      const along = 1 / (ROWS[above] - ROWS[below]);
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        const left = c ? i - 1 : i;
+        const right = c < cols - 1 ? i + 1 : i;
+        slope[i * 2] = (pos[right * 3 + 1] - pos[left * 3 + 1]) * COLUMN_INFO[c].across;
+        slope[i * 2 + 1] = (pos[(above * cols + c) * 3 + 1] - pos[(below * cols + c) * 3 + 1]) * along;
+      }
+    }
   }
+}
+
+/** Broken water stands up like a wall: nearly level on top, and then a steep front. `t` as in `Wave.heightInSlice`. */
+const wall = (t: number, crest: number) => crest * 0.96 * (1 - smoothstep(0.22, 0.62, t));
+
+function grid(size: number, Kind: typeof Float32Array | typeof Uint8Array) {
+  const array = new Kind(ROWS.length * COLUMNS.length * size);
+  return new THREE.BufferAttribute(array, size, Kind === Uint8Array).setUsage(THREE.DynamicDrawUsage);
 }

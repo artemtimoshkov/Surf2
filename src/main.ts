@@ -24,6 +24,7 @@ import { Shoreline } from './render/shoreline';
 import { Spray } from './render/spray';
 import { Surfer } from './render/surfer';
 import { Trail } from './render/trail';
+import { WaterLook } from './render/waterMaterial';
 import { WaveMesh } from './render/waveMesh';
 import { bend, bendable } from './render/worldWarp';
 import { Whitewater } from './render/whitewater';
@@ -41,8 +42,9 @@ const mountains = new Mountains();
 const scenery = new Scenery();
 const people = new People();
 const seaFloor = new SeaFloor();
-const waveMesh = new WaveMesh(sea);
-const whitewater = new Whitewater(sea, player);
+const waterLook = new WaterLook(sea, player, cues);
+const waveMesh = new WaveMesh(sea, waterLook);
+const whitewater = new Whitewater(sea, player, waterLook);
 const surfer = new Surfer(sea, player);
 const spray = new Spray(sea, player);
 const trail = new Trail(sea, player);
@@ -51,7 +53,7 @@ const shoreline = new Shoreline(sea);
 const animals = new SeaLifeView(game.life, sea);
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.mesh, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const glowing = new Glowing(things);
 stage.world.add(things);
@@ -171,7 +173,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     const walking = state === 'walking' || state === 'drinking';
     const { x } = sea.wave; // turns a place in the world into a place in the scene
 
-    waveMesh.update(player.z, chase.lookZ);
+    waveMesh.update(dt, player, chase.lookZ, chase.camera.position);
     whitewater.update(dt, chase.tube);
     surfer.update(dt);
     others.update(dt, player.z);
@@ -188,7 +190,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged);
     const { daylight } = stage;
     glowing.update(daylight);
-    waveMesh.setLight(daylight);
+    waterLook.setLight(daylight);
     const eye = chase.camera.position;
     const shore = tuning.coast.shore - x;
     mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
