@@ -10,9 +10,6 @@ const VERTEX = /* glsl */ `
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }`;
 
-/** Each bloom step is half the size of the one before. */
-const BLOOM_STEPS = 4;
-
 /**
  * From light to picture, like a film camera.
  *
@@ -25,8 +22,13 @@ const BLOOM_STEPS = 4;
  *   4. a Magic Shake melts the result, if you had one (tripView.ts)
  */
 export class Picture {
+  /** For slow machines. Takes effect with the next picture. */
+  cheap = false;
+  /** 0..1 */
+  night = 0;
+  private wasCheap = false;
   private light: THREE.WebGLRenderTarget | null = null; // the world, in HDR
-  private bloom: THREE.WebGLRenderTarget[] = [];
+  private bloom: THREE.WebGLRenderTarget[] = []; // each half the size of the one before
   private sober: THREE.WebGLRenderTarget | null = null; // the finished picture, only when a trip still has to melt it
   private trip: TripView;
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -39,15 +41,22 @@ export class Picture {
     uniform vec2 uTexel;
     uniform float uFrom;
     varying vec2 vUv;
-    vec3 bright(vec2 uv) {
-      vec3 c = min(texture2D(tFrom, uv).rgb, vec3(24.0)); // one crazy pixel must not flash
+    vec4 sum = vec4(0.0);
+    void add(vec2 uv) {
+      vec3 c = min(texture2D(tFrom, uv).rgb, vec3(24.0));
       float top = max(c.r, max(c.g, c.b));
-      return c * max(0.0, top - uFrom) / max(top, 0.0001);
+      if (uFrom > 0.0) {
+        // One tiny glint must not flash like a lamp, so the brighter it is the less it counts.
+        float share = 1.0 / (1.0 + 0.15 * top);
+        sum += vec4(c * max(0.0, top - uFrom) / max(top, 0.0001) * share, share);
+      } else sum += vec4(c, 1.0);
     }
     void main() {
-      vec3 sum = bright(vUv + uTexel * vec2(-1, -1)) + bright(vUv + uTexel * vec2(1, -1))
-               + bright(vUv + uTexel * vec2(-1, 1)) + bright(vUv + uTexel * vec2(1, 1));
-      gl_FragColor = vec4(sum * 0.25, 1.0);
+      add(vUv + uTexel * vec2(-1, -1));
+      add(vUv + uTexel * vec2(1, -1));
+      add(vUv + uTexel * vec2(-1, 1));
+      add(vUv + uTexel * vec2(1, 1));
+      gl_FragColor = vec4(sum.rgb / sum.a, 1.0);
     }`, { tFrom: { value: null }, uTexel: { value: new THREE.Vector2() }, uFrom: { value: 0 } });
 
   /** Add a smaller, blurrier step back onto the bigger one. */
@@ -66,31 +75,39 @@ export class Picture {
   private develop = pass(/* glsl */ `
     uniform sampler2D tLight, tBloom;
     uniform bool uMore;
-    uniform float uExposure, uBloom, uContrast, uSaturation, uCorners;
+    uniform float uExposure, uBloom, uContrast, uSaturation, uCorners, uShoulder, uBlacks, uNightEyes;
+    uniform vec3 uShadows, uHighlights;
     varying vec2 vUv;
-    // The film curve most games use (ACES, as fitted by Stephen Hill).
+    // Our film. Up to mid grey it is honest, then it rolls off ever more slowly, so white
+    // paper in the sun (1) lands just under white and there is still room for the sun itself.
     vec3 film(vec3 c) {
-      const mat3 into = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
-      const mat3 back = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
-      c = into * (c / 0.6);
-      c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
-      return clamp(back * c, 0.0, 1.0);
+      c = c * c / (c + uBlacks); // a bit of depth in the shadows
+      vec3 over = max(c - uShoulder, 0.0) / (2.0 * (1.0 - uShoulder));
+      return mix(c, 1.0 - (1.0 - uShoulder) / ((1.0 + over) * (1.0 + over)), step(uShoulder, c));
     }
     void main() {
       vec3 c = texture2D(tLight, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
-      c = film(max(c, 0.0) * uExposure);
-      c = sRGBTransferOETF(vec4(c, 1.0)).rgb;
-      c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
-      c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);
       vec2 out_ = vUv - 0.5;
-      c *= 1.0 - uCorners * smoothstep(0.25, 0.8, length(out_));
+      c = max(c, 0.0) * uExposure * (1.0 - uCorners * smoothstep(0.2, 0.85, length(out_))); // a lens loses light at the edges
+      // Very bright colours bleed into their neighbours, so they burn out to white and not to a flat primary.
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))), 0.04);
+      float dim = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(c, dim * vec3(0.5, 0.92, 1.7), uNightEyes * (1.0 - smoothstep(0.04, 0.4, max(c.r, max(c.g, c.b))))); // lamps stay as warm as they are
+      c = film(c);
+      float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = max(mix(vec3(grey), c, uSaturation), 0.0);
+      c *= mix(uShadows, uHighlights, smoothstep(0.0, 0.6, grey));
+      c = sRGBTransferOETF(vec4(min(c, 1.0), 1.0)).rgb;
+      c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
       // A pinch of noise, so skies have no visible steps in them.
-      c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+      vec2 dice = fract(sin(vec2(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)), dot(gl_FragCoord.xy, vec2(39.346, 11.135)))) * 43758.5453);
+      c += (dice.x + dice.y - 1.0) / 255.0;
       if (uMore) c = sRGBTransferEOTF(vec4(c, 1.0)).rgb; // more to come: back to amounts of light
       gl_FragColor = vec4(c, 1.0);
     }`, {
     uMore: { value: false }, tLight: { value: null }, tBloom: { value: null },
     uExposure: { value: 1 }, uBloom: { value: 0 }, uContrast: { value: 0 }, uSaturation: { value: 1 }, uCorners: { value: 0 },
+    uShoulder: { value: 0 }, uBlacks: { value: 0 }, uNightEyes: { value: 0 }, uShadows: { value: new THREE.Color() }, uHighlights: { value: new THREE.Color() },
   });
 
   constructor(private renderer: THREE.WebGLRenderer) {
@@ -108,14 +125,14 @@ export class Picture {
     // Bloom: down the stairs, and back up again.
     const { shrink, grow, develop, bloom } = this;
     let from: THREE.Texture = this.light!.texture;
-    let size = this.size.clone();
-    for (const [i, to] of bloom.entries()) {
+    let { x: width, y: height } = this.size;
+    for (let i = 0; i < bloom.length; i++) {
       shrink.uniforms.tFrom.value = from;
-      shrink.uniforms.uTexel.value.set(1 / size.x, 1 / size.y);
+      shrink.uniforms.uTexel.value.set(1 / width, 1 / height);
       shrink.uniforms.uFrom.value = i ? 0 : tuning.picture.bloomFrom;
-      this.draw(shrink, to);
-      from = to.texture;
-      size = new THREE.Vector2(to.width, to.height);
+      this.draw(shrink, bloom[i]);
+      from = bloom[i].texture;
+      ({ width, height } = bloom[i]);
     }
     renderer.autoClear = false;
     for (let i = bloom.length - 1; i > 0; i--) {
@@ -134,6 +151,11 @@ export class Picture {
     u.uContrast.value = p.contrast;
     u.uSaturation.value = p.saturation;
     u.uCorners.value = p.corners;
+    u.uShoulder.value = p.shoulder;
+    u.uBlacks.value = p.blacks;
+    u.uNightEyes.value = p.nightEyes * this.night;
+    u.uShadows.value.set(p.shadows);
+    u.uHighlights.value.set(p.highlights);
     u.uMore.value = tripping;
     this.draw(develop, this.sober);
     if (this.sober) this.trip.render(this.sober.texture, this.light!.depthTexture!, camera, trip, dt);
@@ -143,7 +165,8 @@ export class Picture {
   /** Targets the size of the screen. Only a trip needs to know how far away things are. */
   private prepare(withDepth: boolean) {
     const { x, y } = this.renderer.getDrawingBufferSize(this.size);
-    if (this.light && this.light.width === x && this.light.height === y && !!this.light.depthTexture === withDepth) return;
+    if (this.light && this.light.width === x && this.light.height === y && !!this.light.depthTexture === withDepth && this.cheap === this.wasCheap) return;
+    this.wasCheap = this.cheap;
     this.light?.depthTexture?.dispose();
     this.light?.dispose();
     this.sober?.dispose();
@@ -151,11 +174,11 @@ export class Picture {
     const type = THREE.HalfFloatType;
     const mirror = THREE.MirroredRepeatWrapping; // melting looks just past the edge
     this.light = new THREE.WebGLRenderTarget(x, y, {
-      type, samples: tuning.picture.samples,
+      type, samples: this.cheap ? tuning.picture.cheapSamples : tuning.picture.samples,
       depthTexture: withDepth ? new THREE.DepthTexture(x, y) : null,
     });
     this.sober = withDepth ? new THREE.WebGLRenderTarget(x, y, { type, depthBuffer: false, wrapS: mirror, wrapT: mirror }) : null;
-    this.bloom = Array.from({ length: BLOOM_STEPS }, (_, i) =>
+    this.bloom = Array.from({ length: this.cheap ? tuning.picture.cheapBloomSteps : tuning.picture.bloomSteps }, (_, i) =>
       new THREE.WebGLRenderTarget(Math.max(1, x >> (i + 1)), Math.max(1, y >> (i + 1)), { type, depthBuffer: false }));
   }
 

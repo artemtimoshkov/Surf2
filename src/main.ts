@@ -28,6 +28,8 @@ import { Trail } from './render/trail';
 import { WaveMesh } from './render/waveMesh';
 import { bend, bendable } from './render/worldWarp';
 import { Whitewater } from './render/whitewater';
+import { Underwater } from './render/underwater';
+import { litBySeaAll } from './render/underwaterLight';
 import { tuning } from './tuning';
 
 // --- Simulation: knows nothing about graphics or sound.
@@ -50,9 +52,11 @@ const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);
 const animals = new SeaLifeView(game.life, sea);
+const underwater = new Underwater(player, sea);
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh, underwater.group);
+for (const wet of [surfer.group, others.group, scenery.group]) litBySeaAll(wet); // the same light plays over them, and over the sand at the water's edge
 
 const glowing = new Glowing(things);
 stage.world.add(things);
@@ -138,7 +142,17 @@ function simulate(dt: number) {
   }
 }
 
+/** The first picture is there: fade the loading screen out. */
+let loading = document.getElementById('loading');
+function curtainUp() {
+  const curtain = loading!;
+  loading = null;
+  curtain.style.opacity = '0';
+  setTimeout(() => curtain.remove(), 700);
+}
+
 const focus = new THREE.Vector3(); // where the shadows are
+const inScene = new THREE.Vector3(); // where the camera is, before the picture is mirrored
 let last = performance.now();
 let time = 0; // seconds of play, stands still while paused
 stage.renderer.setAnimationLoop((now: number) => {
@@ -187,16 +201,18 @@ stage.renderer.setAnimationLoop((now: number) => {
     if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot, game.crowd.comingUp);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
-    seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
-    stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged);
+    seaFloor.update(tuning.coast.shore - x, inScene.copy(chase.camera.position).setX(chase.camera.position.x * sea.wave.spec.dir), chase.submerged);
+    stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged, walking, dt);
     const { daylight } = stage;
     glowing.update(daylight);
     waveMesh.setLight(daylight);
+    underwater.update(dt, time, chase.camera.position, chase.submerged, daylight);
     const eye = chase.camera.position;
     const shore = tuning.coast.shore - x;
     mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
-    mountains.update(eye.x * sea.wave.spec.dir, eye.z);
+    mountains.update(eye.x * sea.wave.spec.dir, eye.z, daylight, game.day.hour);
     scenery.update(eye.z, shore, time, daylight);
+    scenery.walk(dt, shore, player, walking);
     bend(game.trip, x);
     audio.update(dt, time, chase.submerged);
   }
@@ -209,4 +225,5 @@ stage.renderer.setAnimationLoop((now: number) => {
   tripping = game.trip.active;
   quality.update(realDt);
   stage.render(chase.camera, sea.wave.spec.dir, game.trip, dt);
+  if (loading) curtainUp();
 });
