@@ -195,9 +195,10 @@ export const WATER_FRAGMENT = /* glsl */ `
     // Under the lip there is only what comes in at the mouth, and through the roof.
     float inwards = max(0.0, uWave.z - 3.0 - s);
     float mouth = exp(-inwards / 6.5);
-    vec3 exitLight = mix(uEmber * 1.7, vec3(1.0), smoothstep(0.0, 0.35, uTube.w) * (1.0 - uClosing));
+    float warning = 1.0 - smoothstep(0.0, 0.35, uTube.w) * (1.0 - uClosing); // the tube is about to fall shut
+    vec3 exitLight = mix(vec3(1.0), uEmber * 1.7, warning * 0.4);
     // The colour of the way out only reaches the walls next to it. Deeper in, water stays the colour of water.
-    vec3 dim = mix(vec3(1.0), 0.16 + 0.9 * mouth * mix(vec3(0.62, 0.95, 1.0), exitLight, mouth * mouth * mouth), under);
+    vec3 dim = mix(vec3(1.0), 0.2 + 0.9 * mouth * mix(vec3(0.62, 0.95, 1.0), exitLight, mouth * mouth * mouth), under);
     fromSky *= dim;
     fromSide *= dim * (1.0 - under * 0.9);
 
@@ -348,8 +349,9 @@ export const WATER_FRAGMENT = /* glsl */ `
       float run = textureLod(tFoam, vec2(round_ * 0.5, vWater.y * 5.0 / PATTERN - uTime * 0.35), 2.5).b;
       float highlight = run * run * smoothstep(0.45, 0.8, ribs + (middle.z - 0.5) * 0.5) * middle.z; // on the crests of the ribs only
       float nearOut = (0.25 + ribs) * mouth * mouth * (0.25 + 0.75 * uClosing);
-      vec3 runLight = mix(uEmber * 1.7, uGlow, smoothstep(0.0, 0.4, uTube.w) * (1.0 - uClosing));
-      runLight = runLight * (highlight * 0.9 + nearOut * mouth) + uGlow * 0.18 * nearOut;
+      vec3 runLight = uGlow * (highlight * 0.7 + nearOut * mouth);
+      // The warning: a few long warm streaks near the way out. The walls themselves stay green.
+      runLight += uEmber * warning * mouth * mouth * smoothstep(0.55, 0.9, run) * (0.6 + 0.9 * ribs);
       glow += runLight * under * uTube.z * mouth * light * 0.75;
     }
 
@@ -363,7 +365,7 @@ export const WATER_FRAGMENT = /* glsl */ `
       // The sun comes in through the roof, most where it is thinnest.
       float roof = sheet.z * uTube.x;
       float thinnest = pow(sheet.x, 3.0) * 0.3 + 0.3 * mouth * mouth;
-      glow += mix(uThin, uGlow, sheet.x * mouth) * light * roof * (0.035 + 1.3 * thinnest) * (0.1 + 2.4 * ribs * ribs) * (1.0 - 0.5 * uClosing);
+      glow += mix(uThin, uGlow, sheet.x * mouth) * light * roof * (0.035 + 1.3 * thinnest) * (0.1 + 2.4 * ribs * ribs) * (1.0 - 0.15 * uClosing);
     #else
       // The lip just above you is within reach.
       vec2 bead = vec2((vPlace.z - uSurfer.y - 1.0) / 2.4, (vPlace.x - 0.1) / 0.35);
