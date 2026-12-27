@@ -139,7 +139,8 @@ const LOOK = {
       float d = vShape.x + (cloud.b - 0.5) * 0.7; // ragged edge
       float water = smoothstep(0.12, -0.05, d);
       // A thick lip of bubbles at the very front, then lace that thins out towards the sea.
-      float front = exp(-pow((d + 0.14) / 0.16, 2.0));
+      float f = (d + 0.14) / 0.16; // squared by hand: pow() of a negative number may be anything
+      float front = exp(-f * f);
       float behind = water * exp(d * 0.62);
       float cover = water * (front * 0.75 + behind * uFoamy * (0.45 + 0.75 * cloud.b));
       // The line the last wave left on the sand.

@@ -241,7 +241,8 @@ const POOL: Look = {
 
       vec3 deep = (uKey + uSky) * vec3(0.004, 0.035, 0.05);
       // The rim of the pool shines, and flares up when it is time.
-      float rim = exp(-pow((r - uPool.x) / 0.16, 2.0)) * smoothstep(0.1, 0.5, uSay) * mix(0.1 + 0.4 * cloud.g, 1.0, now);
+      float fromRim = (r - uPool.x) / 0.16; // squared by hand: pow() of a negative number may be anything
+      float rim = exp(-fromRim * fromRim) * smoothstep(0.1, 0.5, uSay) * mix(0.1 + 0.4 * cloud.g, 1.0, now);
       vec3 light = foamLight(0.45 + 0.55 * foam) * mix(1.0, uBright, uSay);
       vec3 colour = mix(deep, light, max(foam, rim * 0.8));
       float alpha = max(max(foam, rim * 0.8), dark);
