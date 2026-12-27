@@ -10,7 +10,7 @@ const random = (min: number, max: number) => lerp(min, max, Math.random());
 
 /** What you are up to, as far as the others care. */
 export interface You {
-  /** Floating in the line-up, or paddling for a wave. */
+  /** Out where the waves can be caught. */
   inLineup: boolean;
   /** The wave you are standing on, if any. */
   wave: Wave | null;
@@ -19,7 +19,7 @@ export interface You {
 }
 
 /** What happened when you met somebody. */
-export type Meeting = 'shoved' | 'shovedYou' | 'knockedOff' | 'brushed' | 'crashed' | 'theyFell' | null;
+export type Meeting = 'shoved' | 'shovedYou' | 'brushed' | 'crashed' | 'theyFell' | null;
 
 /**
  * THE CROWD
@@ -225,11 +225,6 @@ export class Crowd {
 
   // ------------------------------------------------------------- meeting you
 
-  /** Somebody paddling for the very wave that is coming to you. */
-  get rival(): Buddy | null {
-    return this.buddies.find((b) => b.against && b.state === 'chasing') ?? null;
-  }
-
   /** Is somebody else riding this wave, near you? */
   sharing(wave: Wave) {
     return this.buddies.some((b) => b.state === 'riding' && b.wave === wave && Math.abs(b.z - this.player.z) < 60);
@@ -237,7 +232,7 @@ export class Crowd {
 
   /**
    * Did we touch anybody this step? `how` is what you are doing. On your feet, people
-   * in the water are hard and people on a wave are soft: you knock them off.
+   * or on a wave are hard: you both go down. Afloat, whoever surfs into you takes you along.
    */
   meet(how: 'riding' | 'paddling' | 'floating'): Meeting {
     const c = tuning.crowd;
@@ -254,7 +249,7 @@ export class Crowd {
         if (b.state === 'riding') {
           if (d > c.bumpReach) continue;
           b.fall();
-          return 'knockedOff';
+          return 'crashed';
         }
         if (d > c.brushReach) continue;
         if (d > c.crashReach) {
@@ -283,24 +278,14 @@ export class Crowd {
     return null;
   }
 
-  /** If both keep going like this, how near will we get? Also tells how soon. */
-  private closest(b: Buddy, soon?: { seconds: number }) {
+  /** If both keep going like this, how near will we get? */
+  private closest(b: Buddy) {
     const p = this.player;
     const vx = tuning.wave.travelSpeed - Math.sin(p.heading) * p.speed + Math.sin(b.heading) * b.speed;
     const vz = Math.cos(p.heading) * p.speed - Math.cos(b.heading) * b.speed;
     const dx = b.x - p.x;
     const dz = b.z - p.z;
     const t = (dx * vx + dz * vz) / Math.max(1, vx * vx + vz * vz);
-    if (soon) soon.seconds = t;
     return t < 0 ? Infinity : Math.hypot(dx - vx * t, dz - vz * t);
-  }
-
-  /** Is there somebody in the water right where we are going? */
-  get inTheWay() {
-    const c = tuning.crowd;
-    const soon = { seconds: 0 };
-    return this.buddies.some(
-      (b) => b.state !== 'riding' && b.state !== 'falling' && b.state !== 'walking' && !b.diving && this.closest(b, soon) < c.warnReach && soon.seconds < c.warnTime,
-    );
   }
 }

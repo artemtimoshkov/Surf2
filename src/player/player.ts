@@ -20,7 +20,7 @@ const DEG = Math.PI / 180;
  *
  * Swimming and walking use the same heading, but any direction is allowed.
  *
- * This class knows HOW to move in each situation: `walk`, `swim`, `paddle`, `popUp`,
+ * This class knows HOW to move in each situation: `walk`, `swim`, `popUp`,
  * `ride`, `fly` and `tumble`, exactly one of which runs per step. It does not decide
  * WHICH: that is the state machine's job, in game/game.ts.
  */
@@ -114,7 +114,7 @@ export class Player implements Rider {
   private jumpWanted = 0; // seconds left of a remembered Space press
   private kickOut = 0; // seconds spent holding on at the lip
 
-  /** Speed towards the beach gained from the wave picking us up while paddling. */
+  /** Speed towards the beach gained from the wave picking us up. */
   private surge = 0;
   private hitWater = false;
 
@@ -125,7 +125,6 @@ export class Player implements Rider {
   diving = false;
   private down = 0; // `under` before smoothing
   private breath = 0; // seconds spent under so far
-  private sinceStroke = 0;
   private idle = 0; // seconds without touching the controls
   private immune = 0; // seconds in which whitewater cannot hit us
 
@@ -209,8 +208,9 @@ export class Player implements Rider {
     this.wobble *= 1 - damp(3, dt);
     this.effort = lerp(this.effort, Math.min(1, Math.abs(want) / s.speed + Math.abs(turn) * 0.4), damp(5, dt));
 
+    this.feelWave(go > 0, dt);
     const step = (this.speed + this.under * s.diveSpeed) * dt;
-    this.u += -Math.sin(this.heading) * step - tuning.wave.travelSpeed * dt;
+    this.u += -Math.sin(this.heading) * step + (this.surge - tuning.wave.travelSpeed) * dt;
     this.z += Math.cos(this.heading) * step;
     this.afoot = lerp(this.afoot, 0, damp(tuning.walk.pickUp, dt));
 
@@ -224,6 +224,34 @@ export class Player implements Rider {
 
     if (this.immune > 0 || water - this.y > s.safeDepth) return false;
     return u > 0 && u < this.wave.faceWidth * s.hitReach && this.wave.hits(this.ahead);
+  }
+
+  /**
+   * CATCHING A WAVE. It comes from behind, faster than anyone can swim. But as it
+   * lifts you, its slope pulls you along: that is `surge`. Swim for the beach, and
+   * once swimming plus surge match the wave's own speed, it has you. Look the other
+   * way, or do nothing, and it just rolls underneath.
+   */
+  private feelWave(go: boolean, dt: number) {
+    const pd = tuning.paddle;
+    const { wave } = this;
+    const { lineupFrom } = tuning.coast;
+    this.chasing = go && !this.isUnder && this.towardsBeach > pd.aim;
+    const lifted = this.chasing && wave.phase === 'swell' && this.u > 0 && this.x > lineupFrom;
+    if (lifted) {
+      wave.gradient(this.u, this.z, this.slope);
+      this.surge += Math.max(0, -this.slope.du) * pd.catchPull * dt; // > 0 on the front of the wave
+    } else this.surge *= 1 - damp(pd.letGo, dt);
+    this.caught = lifted && this.towardsBeach * this.speed + this.surge >= tuning.wave.travelSpeed;
+  }
+  /** Swimming for the beach. */
+  chasing = false;
+  /** The wave has us. */
+  caught = false;
+
+  /** 1 = facing the beach, -1 = facing the open sea. */
+  get towardsBeach() {
+    return -Math.sin(this.heading);
   }
 
   /** How deep the still water is where we are. Negative on the sand. */
@@ -296,69 +324,11 @@ export class Player implements Rider {
     return seconds < this.immune;
   }
 
-  /** Turn to lie ready for a wave coming from behind. */
-  lineUp(dt: number) {
-    this.heading += offTurn(tuning.paddle.startHeadingDeg * DEG - this.heading) * damp(2.5, dt);
-  }
-
-  /** True once for every stroke of the arms, for a splash and a sound. */
-  strokes(go: boolean, dt: number): boolean {
-    this.sinceStroke = go ? this.sinceStroke + dt : 0;
-    if (this.sinceStroke < tuning.paddle.strokeEvery) return false;
-    this.sinceStroke = 0;
-    this.splashes.push({ u: this.u, z: this.z, size: 0.12 });
-    return true;
-  }
-
-  /** Lie down, facing the right way, for a wave that is nearly here. */
-  startPaddling() {
-    const pd = tuning.paddle;
-    this.heading = clamp(offTurn(this.heading), pd.minHeadingDeg * DEG, pd.maxHeadingDeg * DEG);
-    this.speed = clamp(this.speed, 0, pd.maxSpeed);
-    this.surge = 0;
-    this.surface();
-  }
-
-  /**
-   * PADDLING. The wave comes from behind, faster than anyone can paddle. As it
-   * lifts you, its slope pulls you along: that is `surge`. Paddling plus surge
-   * has to match the wave's own speed before the crest slips underneath.
-   *
-   * Hold W to paddle. It takes a moment to get up to speed, so start early.
-   *
-   * Returns 'caught', 'missed', or null while still trying.
-   */
-  paddle(input: number, go: boolean, dt: number): 'caught' | 'missed' | null {
-    const pd = tuning.paddle;
-    const waveSpeed = tuning.wave.travelSpeed;
-
-    this.sit = lerp(this.sit, 0, damp(5, dt));
-    this.steer = lerp(this.steer, input, damp(tuning.steering.attack, dt));
-    // Not aiming? Then the board swings to the best angle by itself, so a wave that comes before you have turned round is still yours.
-    if (!input) this.heading = lerp(this.heading, pd.startHeadingDeg * DEG, damp(pd.selfTurn, dt));
-    this.heading = clamp(this.heading + this.steer * pd.turnRate * dt, pd.minHeadingDeg * DEG, pd.maxHeadingDeg * DEG);
-
-    this.speed = lerp(this.speed, go ? pd.maxSpeed : 0, damp(pd.getGoing, dt));
-    this.effort = lerp(this.effort, this.speed / pd.maxSpeed, damp(6, dt));
-
-    this.wave.gradient(this.u, this.z, this.slope);
-    const downhill = Math.max(0, -this.slope.du); // > 0 on the front of the wave
-    this.surge += downhill * pd.catchPull * dt;
-
-    // In the wave's frame, standing still means being swept back at waveSpeed.
-    const towardsBeach = -Math.sin(this.heading) * this.speed + this.surge;
-    this.u += (towardsBeach - waveSpeed) * dt;
-    this.z += Math.cos(this.heading) * this.speed * dt;
-    this.updatePlace();
-
-    if (towardsBeach >= waveSpeed) return 'caught';
-    if (this.u < tuning.bounds.lipMin) return 'missed';
-    return null;
-  }
-
   /** POP-UP. Caught it, still lying down: slide into the face while the timing bar runs. */
   popUp(dt: number) {
     const pu = tuning.popup;
+    this.heading = offTurn(this.heading);
+    this.sit = lerp(this.sit, 0, damp(6, dt));
     this.effort = lerp(this.effort, 0, damp(6, dt));
     this.steer = lerp(this.steer, 0, damp(tuning.steering.release, dt));
     this.u = lerp(this.u, this.wave.faceWidth * pu.dropTo, damp(pu.dropRate, dt));

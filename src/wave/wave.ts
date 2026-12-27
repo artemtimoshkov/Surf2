@@ -168,6 +168,7 @@ export class Wave {
 
   /** The same question about the future: will it, at place `z`, `seconds` from now? */
   willHit(z: number, seconds: number): boolean {
+    if (this.held) return false; // it will not break before we have caught it
     const w = tuning.wave;
     const s = this.wrap(z - this.pocketZ);
     // Already breaking: the foam grows at both ends on its way here.

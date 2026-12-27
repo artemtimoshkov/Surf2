@@ -3,6 +3,11 @@ import type { SeaLife } from '../game/sealife';
 import type { Sea } from '../wave/sea';
 import { weld } from './shapes';
 
+const nose = new THREE.Vector3();
+const side = new THREE.Vector3();
+const back = new THREE.Vector3();
+const size = new THREE.Vector3(2, 2, 2);
+
 /** Draws the animals. All of one kind share one instanced mesh, so the lot costs four draw calls. */
 export class SeaLifeView {
   readonly group = new THREE.Group();
@@ -13,6 +18,7 @@ export class SeaLifeView {
   private time = { value: 0 };
   private at = new THREE.Object3D();
   private limb = new THREE.Object3D();
+  private aim = new THREE.Matrix4();
 
   constructor(
     private life: SeaLife,
@@ -22,7 +28,7 @@ export class SeaLifeView {
     life.fish.forEach((f, i) => this.fish.setColorAt(i, new THREE.Color(f.shoal.kind.color)));
     this.turtles = this.many(makeTurtle(), life.turtles.length, new THREE.Vector3(), 0);
     this.flippers = this.many(makeFlipper(), life.turtles.length * 4, new THREE.Vector3(), 0);
-    this.dolphins = this.many(makeDolphin(), life.pod.length, new THREE.Vector3(0, 0.16, 0), 8);
+    this.dolphins = this.many(makeDolphin(), life.pod.length, new THREE.Vector3(0, 0.13, 0), 7);
     this.at.rotation.order = this.limb.rotation.order = 'YXZ';
     this.at.add(this.limb);
   }
@@ -83,11 +89,12 @@ export class SeaLifeView {
 
     if (this.dolphins.visible) {
       life.pod.forEach((d, i) => {
-        at.position.set(d.x - x, d.y, d.z - originZ);
-        at.rotation.set(-d.pitch, 0, d.roll);
-        at.scale.setScalar(1.7);
-        at.updateMatrix();
-        this.dolphins.setMatrixAt(i, at.matrix);
+        // Nose first, then the back as nearly upright as the nose allows.
+        nose.copy(d.nose).normalize();
+        side.crossVectors(back.copy(d.back), nose).normalize();
+        back.crossVectors(nose, side);
+        this.aim.makeBasis(side, back, nose).scale(size).setPosition(d.x - x, d.y, d.z - originZ);
+        this.dolphins.setMatrixAt(i, this.aim);
       });
       this.dolphins.instanceMatrix.needsUpdate = true;
     }

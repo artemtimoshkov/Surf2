@@ -1,4 +1,5 @@
 import type { Game } from '../game/game';
+import { tuning } from '../tuning';
 
 /** What each control does at this very moment. The key hints and the touch buttons both read this. */
 export interface Prompts {
@@ -6,6 +7,8 @@ export interface Prompts {
   action: string;
   /** False = it exists here, but would do nothing right now. */
   actionReady: boolean;
+  /** True = this is the moment. */
+  now: boolean;
   /** S, or the left button. */
   down: string;
   /** W, or the big button in the air. */
@@ -17,13 +20,14 @@ export interface Prompts {
 
 export function promptsFor(game: Game): Prompts {
   const { player, wave } = game;
-  const p: Prompts = { action: '', actionReady: true, down: '', up: '', left: '', right: '' };
+  const p: Prompts = { action: '', actionReady: true, now: false, down: '', up: '', left: '', right: '' };
   switch (game.state) {
     case 'walking':
       if (game.atShack) p.action = 'buy a shake';
       break;
     case 'swimming':
       p.action = player.diving ? 'come up' : 'dive';
+      p.now = !player.isUnder && game.secondsToImpact < tuning.swim.diveNow;
       break;
     case 'popup':
       p.action = 'pop up';

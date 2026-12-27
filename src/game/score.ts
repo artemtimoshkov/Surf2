@@ -1,7 +1,7 @@
 import { tuning } from '../tuning';
 
-/** A floating "+300 360 SPIN". Queued here, drawn by the HUD. */
-export interface Popup { text: string; big: boolean }
+/** A floating "360 spin +300". Queued here, drawn by the HUD. */
+export interface Popup { text: string; points: number }
 
 /** How a ride ended decides what the pot is worth. */
 export type BankKind = 'full' | 'noMultiplier' | 'nothing';
@@ -49,15 +49,15 @@ export class Score {
     this.pot += points;
   }
 
-  /** Points with a popup. `grows` also raises the multiplier. */
+  /** Points with a popup, if it has a name. `grows` also raises the multiplier. */
   award(points: number, label: string, grows: boolean) {
     this.pot += points;
-    this.popups.push({ text: `+${Math.round(points)} ${label}`, big: false });
+    if (label) this.say(label, points);
     if (grows && this.multiplier < tuning.score.maxMultiplier) this.multiplier++;
   }
 
-  shout(text: string) {
-    this.popups.push({ text, big: true });
+  say(text: string, points: number) {
+    this.popups.push({ text, points: Math.round(points) });
   }
 
   /** What the pot would be worth if banked cleanly right now. */
@@ -76,7 +76,7 @@ export class Score {
   }
 }
 
-/** "720 SPIN + BACKFLIP", and what it is worth before the landing is judged. */
+/** "720 spin + backflip", and what it is worth before the landing is judged. */
 export function describeTrick(spin: number, flip: number, airTime: number) {
   const s = tuning.score;
   const turns = Math.round(Math.abs(spin) / (Math.PI * 2));
@@ -84,13 +84,13 @@ export function describeTrick(spin: number, flip: number, airTime: number) {
   const parts: string[] = [];
   let points = airTime * s.airPerSecond;
   if (turns) {
-    parts.push(`${turns * 360} SPIN`);
+    parts.push(`${turns * 360} spin`);
     points += turns * s.spin360;
   }
   if (flips) {
-    const count = ['', '', 'DOUBLE ', 'TRIPLE '][flips] ?? `${flips}x `;
-    parts.push(count + (flip > 0 ? 'FRONTFLIP' : 'BACKFLIP'));
+    const count = ['', '', 'double ', 'triple '][flips] ?? `${flips}x `;
+    parts.push(count + (flip > 0 ? 'frontflip' : 'backflip'));
     points += flips * s.flip;
   }
-  return { name: parts.join(' + ') || 'AIR', points, isTrick: parts.length > 0 };
+  return { name: parts.join(' + '), points, isTrick: parts.length > 0 };
 }

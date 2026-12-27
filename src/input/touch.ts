@@ -8,7 +8,7 @@ import './touch.css';
 type Job = 'left' | 'right' | 'down' | 'up' | 'swim' | 'none';
 
 /**
- * Thumbs. Walking, swimming and paddling: hold anywhere to go forwards, drag sideways to turn. Surfing:
+ * Thumbs. Walking and swimming: hold anywhere to go forwards, drag sideways to turn. Surfing:
  * hold the left or right half of the screen to steer, swipe up to pop up or jump. Two buttons whose labels change with the
  * situation do the rest.
  */
@@ -52,7 +52,7 @@ export class Touch {
   /** In the states where you go wherever you like. */
   private get roaming() {
     const { state } = this.game;
-    return state === 'walking' || state === 'swimming' || state === 'paddling';
+    return state === 'walking' || state === 'swimming';
   }
   get up() { return this.holding('up') || (this.roaming && this.holding('swim')); }
   get down() { return this.holding('down'); }
@@ -103,6 +103,7 @@ export class Touch {
     this.label(this.downButton, p.down);
     if (this.label(this.actionButton, p.up || p.action)) this.labelAge = 0;
     this.actionButton.classList.toggle('dim', !p.actionReady);
+    this.actionButton.classList.toggle('now', p.now);
     this.label(this.leftHint, p.left);
     this.label(this.rightHint, p.right);
   }

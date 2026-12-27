@@ -64,7 +64,44 @@ export const towers: PropRow = {
   solid: [[-2.2, -2.2, 0.4], [-2.2, 2.2, 0.4], [2.2, -2.2, 0.4], [2.2, 2.2, 0.4], [-6, 0, 1]], // four legs and the ramp
 };
 
-const ROWS = [palms, umbrellas, towers, shacks];
+/** Metres along the coast to the nearest of these. */
+const nearest = (row: PropRow, z: number) => Math.min(...[-1, 0, 1].map((k) => Math.abs(z - row.at(Math.round(z / row.gap) + k).z)));
+/** Nobody chills in the middle of the shack, under a tower, or where you start. */
+const free = (z: number) => toShack(z) > 8 && nearest(towers, z) > 7 && Math.abs(z) > 5;
+const NOBODY = 0; // their `scale`
+
+/** People taking it easy. Some lie next to an umbrella... */
+export const sunbathers: PropRow = {
+  gap: umbrellas.gap,
+  at: (id) => {
+    const shade = umbrellas.at(id);
+    const here = hash(id * 12.7) < 0.36 && free(shade.z);
+    return { inland: shade.inland - 0.6, z: shade.z + 1.9, scale: here ? 1 : NOBODY };
+  },
+  solid: [[0, 0, 0.9]],
+};
+
+/** ...some sit looking at the waves... */
+export const sitters: PropRow = {
+  gap: 19,
+  at: (id) => {
+    const z = id * 19 + hash(id * 4.9) * 12;
+    return { inland: lerp(11, 24, hash(id * 8.9)), z, scale: hash(id * 3.1) < 0.5 && free(z) ? 1 : NOBODY };
+  },
+  solid: [[0, 0, 0.5]],
+};
+
+/** ...and here and there two stand chatting. */
+export const chatters: PropRow = {
+  gap: 58,
+  at: (id) => {
+    const z = id * 58 + hash(id * 6.3) * 40;
+    return { inland: lerp(8, 20, hash(id * 5.1)), z, scale: free(z) ? 1 : NOBODY };
+  },
+  solid: [[0, 0, 0.9]],
+};
+
+const ROWS = [palms, umbrellas, towers, shacks, sunbathers, sitters, chatters];
 
 /** Push somebody of size `body` out of anything solid, so you slide round things instead of getting stuck. */
 export function bump(place: { x: number; z: number }, body: number) {
@@ -74,6 +111,7 @@ export function bump(place: { x: number; z: number }, body: number) {
     const near = Math.round(place.z / row.gap);
     for (let id = near - 1; id <= near + 1; id++) {
       const prop = row.at(id);
+      if (prop.scale === 0) continue;
       for (const [dx, dz, radius] of row.solid) {
         const x = place.x - (shore + prop.inland + dx);
         const z = place.z - (prop.z + dz);

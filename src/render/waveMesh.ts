@@ -116,13 +116,12 @@ export class WaveMesh {
 
   /** The sky and the sun in the water, most of it when the sun is low. */
   setLight(sky: Daylight) {
-    (this.mesh.material as THREE.MeshLambertMaterial).color.copy(sky.water);
     const { uShine, uGlint, uGlintFrom } = this.shine;
     const dark = sky.night > 0.5;
     uGlintFrom.value.copy(dark ? sky.moon : sky.sun);
     const up = smoothstep(-0.12, 0.05, uGlintFrom.value.y); // nothing to see once it has set
     uShine.value.copy(sky.horizon).multiplyScalar(sky.shine);
-    uGlint.value.copy(dark ? sky.light : sky.glow).multiplyScalar(up * (0.12 + sky.shine) * (1 - sky.storm) * (dark ? 0.55 : 0.8));
+    uGlint.value.copy(dark ? sky.light : sky.glow).multiplyScalar(up * (0.12 + sky.shine) * (dark ? 0.55 : 0.8));
   }
 
   /** `lookZ` is -1..1, how much the camera faces down the line: most of the fine rows go where you look. */
@@ -179,7 +178,7 @@ export class WaveMesh {
           t.lerp(palette.waterCrest, smoothstep(0.35, 1, high) * 0.8);
           if (info.du > 0) t.lerp(palette.pocketGlow, glow * smoothstep(0.05, 0.6, high) * 0.45);
           // White on top and in front. Behind it the water is already clear again.
-          const white = info.onWave ? sl.foam * smoothstep(0.02, 0.2, high) * smoothstep(-7, -1, info.du) : 0;
+          const white = info.onWave ? smoothstep(0.25, 0.7, sl.foam) * smoothstep(0.02, 0.2, high) * smoothstep(-7, -1, info.du) : 0;
           // A line of foam feathering along the crest near the pocket.
           const feather = Math.abs(info.du) < 0.5 ? glow * 0.9 : 0;
           // Streaks and patches, pinned to the water, so the foam seems to boil as the wave runs through it.

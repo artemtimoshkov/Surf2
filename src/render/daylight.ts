@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Weather } from '../game/weather';
+import type { Day } from '../game/day';
 import { lerp, smoothstep } from '../utils/math';
 
 /**
@@ -27,14 +27,10 @@ const COLORS = ['top', 'horizon', 'glow', 'light', 'above', 'below'] as const;
 type ColorName = (typeof COLORS)[number];
 const KEYS = HOURS.map((h) => ({ ...h, colors: Object.fromEntries(COLORS.map((name) => [name, new THREE.Color(h[name])])) as Record<ColorName, THREE.Color> }));
 
-const STORM_TOP = new THREE.Color('#4d5f74');
-const STORM_HORIZON = new THREE.Color('#93a6b0');
-const FLASH = new THREE.Color('#cfd8ff');
-const STORM_WATER = new THREE.Color('#9db4b4');
 const RAD = Math.PI / 180;
 
 /**
- * Turns the hour and the storm into colours, once per frame. Everything that is lit,
+ * Turns the hour into colours, once per frame. Everything that is lit,
  * or looks up at the sky, reads them from here.
  */
 export class Daylight {
@@ -49,19 +45,13 @@ export class Daylight {
   shine = 0;
   /** For things that take no light, like foam lines: multiply their own colour by this. */
   unlit = new THREE.Color();
-  /** The same for the water, which goes grey under heavy clouds. */
-  water = new THREE.Color();
   /** Direction of the sun and the moon. Below the horizon when y < 0. */
   sun = new THREE.Vector3();
   moon = new THREE.Vector3();
   /** 0..1 */
   night = 0;
-  storm = 0;
 
-  update(weather: Weather) {
-    const { hour, flash } = weather;
-    const storm = (this.storm = smoothstep(0, 1, weather.storm));
-
+  update({ hour }: Day) {
     // 1. Between the two nearest hours.
     const next = Math.max(1, KEYS.findIndex((k) => k.at >= hour));
     const a = KEYS[next - 1];
@@ -80,25 +70,7 @@ export class Daylight {
     place(this.moon, lerp(48, -50, dark), Math.sin(dark * Math.PI) * 25);
     this.night = hour > 12 ? smoothstep(19, 20.9, hour) : 1 - smoothstep(4.6, 6, hour);
 
-    // 3. A storm pulls a grey blanket over all of it, as dark as the hour is.
-    const bright = this.fill / 1.75;
-    const grey = (color: THREE.Color, to: THREE.Color, amount: number) =>
-      color.lerp(scratch.copy(to).multiplyScalar(bright * bright), storm * amount);
-    grey(this.top, STORM_TOP, 0.92);
-    grey(this.horizon, STORM_HORIZON, 0.85);
-    grey(this.glow, STORM_HORIZON, 0.8);
-    grey(this.light, WHITE, 0.5);
-    this.power *= lerp(1, 0.55, storm);
-    this.fill *= lerp(1, 0.88, storm);
-    this.shine *= lerp(1, 0.4, storm);
-
-    // 4. Lightning lights up the clouds, and a little of everything else.
-    this.top.lerp(FLASH, flash * 0.45);
-    this.horizon.lerp(FLASH, flash * 0.4);
-    this.fill += flash * 0.7;
-
     this.unlit.copy(this.above).multiplyScalar(Math.min(1, this.fill / 1.75));
-    this.water.lerpColors(WHITE, STORM_WATER, storm);
   }
 
   /** The blue you see under water. Never quite dark, or you could not find your way up. */
@@ -142,6 +114,6 @@ export class Glowing {
   update(sky: Daylight) {
     for (const { material, own } of this.emissive) material.emissive.copy(own).multiply(sky.unlit);
     for (const { material, own } of this.flat) material.color.copy(own).multiply(sky.unlit);
-    for (const material of this.neon) material.emissiveIntensity = lerp(0.25, 1.1, Math.max(sky.night, sky.storm * 0.6));
+    for (const material of this.neon) material.emissiveIntensity = lerp(0.25, 1.1, sky.night);
   }
 }

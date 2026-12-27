@@ -12,7 +12,7 @@ export class Sky {
     side: THREE.BackSide, depthWrite: false,
     uniforms: {
       uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
-      uSun: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3() }, uNight: { value: 0 }, uClear: { value: 1 },
+      uSun: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3() }, uNight: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -22,7 +22,7 @@ export class Sky {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uTop, uHorizon, uGlow, uSun, uMoon;
-      uniform float uNight, uClear;
+      uniform float uNight;
       varying vec3 vDir;
       void main() {
         vec3 dir = normalize(vDir);
@@ -32,7 +32,7 @@ export class Sky {
         float sun = max(dot(dir, uSun), 0.0) * (1.0 - uNight);
         float moon = max(dot(dir, uMoon), 0.0) * uNight;
         float glow = 0.7 * pow(sun, 7.0) + 0.35 * pow(sun, 2.0) * (1.0 - up) + 0.45 * pow(moon, 12.0);
-        color = mix(color, uGlow, min(glow, 1.0) * uClear);
+        color = mix(color, uGlow, min(glow, 1.0));
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -73,14 +73,13 @@ export class Sky {
     u.uSun.value.copy(sky.sun);
     u.uMoon.value.copy(sky.moon);
     u.uNight.value = sky.night;
-    const clear = (u.uClear.value = 1 - sky.storm * 0.9);
-    hang(this.sun, sky.sun, clear);
-    hang(this.moon, sky.moon, clear * sky.night);
+    hang(this.sun, sky.sun, 1);
+    hang(this.moon, sky.moon, sky.night);
     // The setting sun is orange and swollen.
     const low = 1 - Math.min(1, Math.max(0, sky.sun.y) * 2.4);
     this.sun.scale.setScalar(1 + low * 0.35);
     for (const disc of this.sun.children as Disc[]) disc.material.color.set('#fff3c4').lerp(LOW_SUN, low * 0.85);
-    this.stars.material.opacity = sky.night * clear ** 2;
+    this.stars.material.opacity = sky.night;
     this.stars.visible = this.stars.material.opacity > 0.01;
   }
 }

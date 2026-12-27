@@ -2,7 +2,7 @@
 
 Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: Milestone 12, life in the sea.** One endless coast with no clock and no loading between waves. Walk into the sea and swim out, dive under the whitewater, wait with the other surfers and catch a wave. They catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. The day goes by while you play, from morning to a golden sunset to moonlight, and now and then a storm brings bigger waves. Fish and turtles live under the surface, and dolphins sometimes join you on a wave. Your best wave ever is kept in this browser.
+**Status: calmer and freer.** One endless coast with no clock, no loading and always fine weather. Walk past the people chilling on the beach, swim out, dive under the whitewater and catch a wave by swimming with it. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -14,25 +14,23 @@ npm run build    # type-check and build the static site into dist/
 
 | Key | Does |
 | --- | --- |
-| W or up arrow | Hold to walk or swim, and to paddle into a wave when it arrives. In the air: front flip |
+| W or up arrow | Hold to walk or swim. Swim for the beach as a wave arrives and it takes you along. In the air: front flip |
 | S or down arrow | Walking and swimming: go backwards. Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
 | A / D or left / right arrows | Walking and swimming: turn. Riding: drop / climb. In the air: spin |
-| Space | Swimming: dive, and press again to come up (after 4 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
+| Space | Swimming: dive, and press again to come up (after 3 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
 | E | At the Magic Shake shack: buy one and drink it |
 | Click and drag | Look around. The camera swings back behind you once you move |
-| P or Escape | Pause |
-| R | Start over |
-| C | Near or far camera |
+| P or Escape | Pause: your records, sound, full screen and the controls |
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
 
 **The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 
-**Touch:** hold anywhere to walk, swim or paddle and drag sideways to turn, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips.
+**Touch:** hold anywhere to walk or swim and drag sideways to turn, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips.
 
-**Getting out there:** the white pill points to the nearest surf spot. Dive just before a wall of whitewater reaches you, or it washes you back. Among the other surfers, let go of the keys and sit: the next wave is yours.
+**Getting out there:** only solid white water knocks you over, so dive just before it reaches you. A wave without foam you simply float over. To catch one, turn towards the beach a few seconds before it gets to you and keep swimming.
 
-**Other surfers:** now and then somebody paddles for your wave. Steer into them and you shove them out of it. If you don't, they shove you and ride along, until you knock them off. While you ride, look out for people paddling out: brush past and you wobble, hit them and you both go down. You can also jump right over them.
+**Other surfers:** now and then somebody paddles for your wave. Steer into them and you shove them out of it. If you don't, they shove you and ride along. Run into anybody, on a wave or paddling out, and you both go down. Brush past and you only wobble. You can also jump right over them.
 
 **Barrels:** about once a minute the lip throws right over and makes a tunnel. Hold S to go in, deeper the longer you hold. Let go to shoot out of the front before it shuts.
 
@@ -46,24 +44,24 @@ npm run build    # type-check and build the static site into dist/
 | --- | --- |
 | `src/tuning.ts` | Every gameplay number |
 | `src/wave/wave.ts` | The wave as a height function. **Start reading here** |
-| `src/game/game.ts` | The state machine: walking, drinking, swimming, paddling, popup, riding, airborne, wipeout. **Read this second** |
+| `src/game/game.ts` | The state machine: walking, drinking, swimming, popup, riding, airborne, wipeout. **Read this second** |
 | `src/game/score.ts` | Pot, multiplier, banking and trick names |
 | `src/game/autopilot.ts` | Surfs behind the menus |
 | `src/audio/audio.ts` | Every sound, made from tones and noise |
 | `src/wave/sea.ts` | The train of waves rolling in, and everything about where things are in the world. **Then this** |
 | `src/wave/ground.ts` | Height of the sea floor and the beach |
-| `src/wave/beach.ts` | Where the palms, umbrellas and towers stand, and bumping into them |
+| `src/wave/beach.ts` | Where the palms, umbrellas, towers and people are, and bumping into them |
 | `src/wave/nextWave.ts` | Rolls the dice for each new wave |
 | `src/game/trip.ts` | The Magic Shake: how far gone you are right now |
 | `src/game/sealife.ts` | Fish, turtles and dolphins: where they go and what scares them |
 | `src/render/sealifeView.ts` | What they look like |
-| `src/game/weather.ts` | The time of day, and when it storms |
-| `src/render/daylight.ts` | Turns the hour and the storm into colours for everything else |
+| `src/game/day.ts` | The time of day |
+| `src/render/daylight.ts` | Turns the hour into colours for everything else |
 | `src/render/sky.ts` | Sky, sun, moon and stars |
-| `src/render/rain.ts` | Rain |
 | `src/render/worldWarp.ts` | Bends the whole world after a shake |
 | `src/render/tripView.ts` | Melts the picture: purple, trails, the kaleidoscope sky |
 | `src/render/shacks.ts` | The Magic Shake shack |
+| `src/render/people.ts` | The people chilling on the beach |
 | `src/game/crowd.ts` | The other surfers: who gets which wave, and what happens when you meet |
 | `src/game/buddy.ts` | What one of them does: wait, paddle, ride, fall, swim, walk |
 | `src/player/rider.ts` | What you and they have in common, so all share one body |
@@ -75,7 +73,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/shoreline.ts` | The white line where the sea meets the sand |
 | `src/render/seaFloor.ts` | Sand, reef and rocks under the water |
 | `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |
-| `src/hud/` | Score, prompts and warnings, plus the title and pause screens |
+| `src/hud/` | Score and key hints, plus the title and pause screens |
 | `src/debug/debugPanel.ts` | Sliders, FPS, live readout |
 | `src/main.ts` | Wires it together and runs the loop |
 

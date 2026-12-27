@@ -12,7 +12,6 @@ import { Touch } from './input/touch';
 import { Stage } from './render/scene';
 import { Quality } from './render/quality';
 import { Glowing } from './render/daylight';
-import { Rain } from './render/rain';
 import { CrowdView } from './render/crowdView';
 import { SeaLifeView } from './render/sealifeView';
 import { Scenery } from './render/scenery';
@@ -43,10 +42,9 @@ const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);
 const animals = new SeaLifeView(game.life, sea);
-const rain = new Rain();
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(scenery.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh, rain.mesh);
+things.add(scenery.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const glowing = new Glowing(things);
 stage.world.add(things);
@@ -58,7 +56,7 @@ const touch = new Touch(game);
 const input = new Input(touch);
 const mouse = new Look(stage.renderer.domElement);
 
-// --- The buttons around the game: menus, pause, restart, camera, mute.
+// --- The buttons around the game: menus, pause, mute.
 let paused = false;
 function setPaused(on: boolean) {
   if (on === paused || (on && game.mode !== 'playing')) return;
@@ -73,8 +71,8 @@ function go() {
 }
 const menus = new Menus(
   game,
-  { go, resume: () => setPaused(false), toggleMute: () => audio.toggleMute(), toggleCamera: () => chase.nextView() },
-  () => ({ muted: audio.muted, camera: chase.viewName, touch: touch.active }),
+  { go, resume: () => setPaused(false), toggleMute: () => audio.toggleMute() },
+  () => ({ muted: audio.muted, touch: touch.active }),
 );
 const pauseButton = document.createElement('button');
 pauseButton.id = 'pause';
@@ -87,11 +85,11 @@ const mainButton = () => { if (game.mode === 'title') go(); };
 input.onKey(['Space'], mainButton);
 // Somebody tabbing through the buttons expects Enter to press the one they are on.
 input.onKey(['Enter'], () => { if (!(document.activeElement instanceof HTMLButtonElement)) mainButton(); });
-input.onKey(['KeyR'], go);
 input.onKey(['KeyP', 'Escape'], () => setPaused(!paused));
-input.onKey(['KeyC'], () => { chase.nextView(); menus.refresh(); });
 input.onKey(['KeyM'], () => { audio.toggleMute(); menus.refresh(); });
 window.addEventListener('blur', () => setPaused(true));
+// In full screen the browser keeps Escape for itself: it only takes you out. So that pauses too.
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setPaused(true); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setPaused(true);
 });
@@ -169,24 +167,22 @@ stage.renderer.setAnimationLoop((now: number) => {
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
     spray.update(dt, riding);
     let shot: Shot = 'ride';
-    if (state === 'paddling' || game.isWaiting) shot = 'wide';
-    else if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
+    if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
     const drag = mouse.take();
     if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot, game.crowd.comingUp);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
     seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
-    stage.setLight(game.weather, chase.submerged);
+    stage.setLight(game.day, chase.submerged);
     const { daylight } = stage;
     glowing.update(daylight);
     waveMesh.setLight(daylight);
-    rain.update(dt, daylight, x, chase.submerged, chase.tube);
     scenery.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
     scenery.update(chase.camera.position.x * sea.wave.spec.dir, chase.camera.position.z, tuning.coast.shore - x, time, daylight);
     bend(game.trip, x);
     audio.update(dt, time, chase.submerged);
   }
-  hud.update();
+  hud.update(paused);
   menus.update(paused);
   touch.update(playing);
   pauseButton.hidden = !playing;

@@ -7,14 +7,14 @@ type Range = [min: number, max: number, step: number];
 
 /** The sliders worth having. Anything not listed can still be edited in tuning.ts. */
 const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tuning)[G], Range>> } = {
-  paddle: { getGoing: [0.2, 8, 0.1], maxSpeed: [1, 10, 0.1], catchPull: [0, 10, 0.1] },
+  paddle: { aim: [-1, 1, 0.05], catchPull: [0, 10, 0.1], letGo: [0.2, 10, 0.1], holdFrom: [0, 80, 1], peakRate: [0, 5, 0.1] },
   popup: { duration: [0.4, 3, 0.05], sweetStart: [0, 1, 0.01], sweetEnd: [0, 1, 0.01], speed: [5, 27, 0.5] },
   audio: { master: [0, 1, 0.01], ocean: [0, 1, 0.01], roar: [0, 1, 0.01], hiss: [0, 1, 0.01], effects: [0, 1, 0.01] },
   swim: { speed: [2, 25, 0.5], turnRate: [0.5, 5, 0.1], breath: [1, 30, 0.5], washTime: [0.5, 5, 0.1], hitHeight: [0, 8, 0.1] },
   walk: { speed: [1, 20, 0.5], turnRate: [0.5, 6, 0.1], kneeDeep: [0.2, 1, 0.05], shove: [0, 12, 0.5] },
   crowd: { rivals: [0, 1, 0.05], takes: [0, 1, 0.05], joins: [0, 1, 0.05], crossGapMin: [1, 60, 1], crossGapMax: [1, 120, 1], shareMax: [0, 30, 0.5], crashReach: [0, 4, 0.05], brushReach: [0, 5, 0.05], swimSpeed: [1, 12, 0.5] },
-  life: { fishFear: [0, 15, 0.1], fishDash: [2, 20, 0.5], turtleSees: [0, 30, 0.5], turtleAir: [4, 60, 1], dolphinsMin: [1, 200, 1], dolphinsMax: [1, 200, 1], dolphinsStay: [2, 30, 0.5], dolphinJump: [1, 8, 0.1], dolphinEvery: [0.8, 4, 0.1] },
-  sky: { hoursPerMinute: [0, 60, 0.1], eveningPace: [0.1, 2, 0.05], nightPace: [0.1, 4, 0.1], stormWaves: [1, 1.5, 0.01], stormChop: [1, 5, 0.1], gather: [1, 90, 1], calmMin: [10, 900, 10], calmMax: [10, 900, 10] },
+  life: { shoalSees: [0, 40, 0.5], fishFear: [0, 15, 0.1], fishDash: [2, 20, 0.5], turtleSees: [0, 30, 0.5], turtleFlee: [1, 10, 0.1], turtleAir: [4, 60, 1], dolphinsMin: [1, 600, 1], dolphinsMax: [1, 600, 1], dolphinsStay: [2, 30, 0.5], dolphinWeave: [0, 4, 0.1], dolphinJump: [0, 8, 0.1], dolphinLeap: [0.5, 3, 0.05] },
+  sky: { hoursPerMinute: [0, 60, 0.1], eveningPace: [0.1, 2, 0.05], nightPace: [0.1, 4, 0.1] },
   trip: { duration: [20, 300, 5], kickIn: [1, 60, 1], fadeOut: [1, 60, 1], bend: [0, 3, 0.05], melt: [0, 1.5, 0.05], colour: [0, 1.5, 0.05], sky: [0, 1.5, 0.05], trails: [0.01, 0.5, 0.01], sound: [0, 2, 0.05] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },
   air: {
@@ -77,12 +77,8 @@ export class DebugPanel {
       }
       if (group !== 'speed' && group !== 'steering') folder.close();
     }
-    // Not a setting but the thing itself: drag the sun, or call a storm.
-    const { weather } = game;
-    const sky = this.gui.addFolder('weather');
-    sky.add(weather, 'hour', 0, 23.99, 0.01).listen().name('time of day');
-    sky.add({ storm: () => weather.turn(true) }, 'storm').name('Bring a storm');
-    sky.add({ clear: () => weather.turn(false) }, 'clear').name('Clear up');
+    // Not a setting but the thing itself: drag the sun.
+    this.gui.add(game.day, 'hour', 0, 23.99, 0.01).listen().name('Time of day');
     const actions = {
       restart: onRestart,
       copy: () => void navigator.clipboard.writeText(JSON.stringify(tuning, null, 2)),

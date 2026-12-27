@@ -1,14 +1,15 @@
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import { Player, type Landing } from '../player/player';
-import { Sea, spotNear } from '../wave/sea';
+import { Sea } from '../wave/sea';
+import type { Wave } from '../wave/wave';
 import { load, save } from '../utils/storage';
 import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
 import { counterNear } from '../wave/beach';
+import { Day } from './day';
 import { SeaLife } from './sealife';
 import { Trip } from './trip';
-import { Weather } from './weather';
 
 /**
  * THE STATE MACHINE
@@ -19,9 +20,7 @@ import { Weather } from './weather';
  *      |  |     press E at the Magic Shake shack: drinking, then walking again
  *      v  |
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
- *      |        in the line-up, and a wave arrives behind you
- *   paddling    hold W to catch it          --> too slow: swimming
- *      |
+ *      |        swim for the beach as a wave arrives behind you, and it takes you along
  *   popup       caught, time the stand-up   --> outside the green: swimming, wave rolls on
  *      |
  *   riding      the real thing              --> eaten by foam: wipeout
@@ -34,7 +33,7 @@ import { Weather } from './weather';
  *
  *   The barrel is a sub-state of riding, not a box of its own: steering, speed
  *   and danger all work the same in there. `player.inBarrel` says if we are in it.
- *   Likewise sitting in the line-up is part of swimming: see `isWaiting`.
+ *   Likewise waiting for a wave is just swimming about: see `invite`.
  *
  * AROUND IT ALL sits `mode`: the title screen, or playing. Behind the title a demo
  * ride goes on, steered by autopilot.ts, using this very same machine. There is no
@@ -45,16 +44,16 @@ import { Weather } from './weather';
  * only way to change state is `go`. So to understand any behaviour, find the
  * state it happens in and read that one block.
  */
-export type StateName = 'walking' | 'drinking' | 'swimming' | 'paddling' | 'popup' | 'riding' | 'airborne' | 'wipeout';
-/** `finished`: all the way to the beach. `missed`: too slow paddling. `early` / `late`: pop-up outside the green. */
-export type EndReason = 'missed' | 'early' | 'late' | 'lost' | 'finished' | 'kickout';
+export type StateName = 'walking' | 'drinking' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
+/** `finished`: all the way to the beach. `early` / `late`: pop-up outside the green. */
+export type EndReason = 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
 export type Mode = 'title' | 'playing';
 
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
-  | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'thunder' | 'dolphins';
+  | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
+  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'dolphins';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
@@ -86,8 +85,8 @@ export class Game {
   readonly score = new Score();
   /** The Magic Shake at work. */
   readonly trip = new Trip();
-  readonly weather = new Weather();
-  readonly life = new SeaLife(this.sea, this.player);
+  readonly day = new Day();
+  readonly life = new SeaLife(this.sea, this.player, this.crowd);
 
   mode: Mode = 'title';
   /** The most points anybody has banked from one wave on this device. */
@@ -98,16 +97,6 @@ export class Game {
   state: StateName = 'swimming';
   /** Seconds in the current state. */
   time = 0;
-  /** How the last wave ended, and whether that is still news. */
-  endReason: EndReason = 'finished';
-  private newsLeft = 0;
-  get hasNews() {
-    return this.newsLeft > 0;
-  }
-  /** Did the last wave get away before we were on our feet? */
-  get neverStood() {
-    return this.endReason === 'missed' || this.endReason === 'early' || this.endReason === 'late';
-  }
   /** Seconds standing on this wave. */
   rideTime = 0;
   private lastTrick = '';
@@ -123,8 +112,6 @@ export class Game {
   fade = 0;
   /** Goes up by one per jump to somewhere else, so the camera and trail can jump too. */
   cuts = 0;
-  /** Has the player reached the line-up yet? */
-  foundLineup = false;
 
   constructor() {
     this.startDemo();
@@ -135,12 +122,9 @@ export class Game {
     const { shore } = tuning.coast;
     const x = shore + tuning.walk.startInland;
     this.mode = 'playing';
-    this.newsLeft = 0;
-    this.foundLineup = false;
     this.score.reset();
     this.trip.reset();
-    this.weather.reset();
-    this.sea.swell = this.sea.roughness = 1;
+    this.day.reset();
     this.untilBarrel = tuning.barrel.first;
     this.sea.reset(x - tuning.swim.firstWave, x, 0, false);
     this.player.place(x, 0, Math.PI / 2);
@@ -164,13 +148,8 @@ export class Game {
 
   update(controls: Controls, dt: number) {
     this.time += dt;
-    this.newsLeft -= dt;
     this.trip.update(dt);
-    if (this.mode === 'playing') {
-      if (this.weather.update(dt)) this.sounds.push('thunder');
-      this.sea.swell = this.weather.swell;
-      this.sea.roughness = this.weather.chop;
-    }
+    if (this.mode === 'playing') this.day.update(dt);
     this.fade = Math.max(0, this.fade - dt / tuning.fadeTime);
     this.sea.update(dt, this.player.x, this.player.z);
     this.states[this.state].update(controls, dt);
@@ -191,22 +170,19 @@ export class Game {
   private meetOthers(dt: number) {
     const { state, crowd, player } = this;
     const onWave = state === 'riding' || state === 'airborne';
-    this.you.inLineup = this.inLineup && (state === 'swimming' || state === 'paddling');
+    this.you.inLineup = this.inLineup && state === 'swimming';
     this.you.wave = onWave ? this.wave : null;
     this.you.dolphins = this.life.podWave !== null;
     crowd.update(dt, this.you);
     if (state === 'wipeout' || state === 'walking' || state === 'drinking' || state === 'popup') return;
-    const meeting = crowd.meet(onWave ? 'riding' : state === 'paddling' ? 'paddling' : 'floating');
+    const meeting = crowd.meet(onWave ? 'riding' : player.chasing ? 'paddling' : 'floating');
     if (!meeting) return;
     this.sounds.push('bump');
     if (meeting === 'crashed') return this.wipeOut('You ran into another surfer');
+    if (meeting === 'theyFell') return this.tumble();
     if (onWave) player.bump();
     if (meeting === 'shovedYou') player.bump(tuning.crowd.shovedSpeed);
-    if (meeting === 'shoved' || meeting === 'shovedYou') this.shove = meeting;
-    if (meeting === 'knockedOff') this.score.shout('KNOCKED THEM OFF!');
   }
-  /** Who won the shoving match for this wave, for the HUD. */
-  shove: 'shoved' | 'shovedYou' | null = null;
   private you: You = { inLineup: false, wave: null, dolphins: false };
 
   // ----------------------------------------------------------- the Magic Shake
@@ -227,18 +203,8 @@ export class Game {
   /** Are we where waves can be caught? */
   get inLineup() {
     const c = tuning.coast;
-    const { x, z } = this.player;
-    return x > c.lineupFrom && x < c.lineupTo && Math.abs(z - spotNear(z)) < c.lineupWide;
-  }
-
-  /** Sitting in the line-up, ready for the next wave. */
-  get isWaiting() {
-    return this.state === 'swimming' && this.player.sit > 0.3 && this.inLineup;
-  }
-
-  /** The way to the nearest line-up: how far, and how much to turn (+ = right). */
-  get toLineup() {
-    return this.wayTo(tuning.coast.lineupMiddle, spotNear(this.player.z));
+    const { x } = this.player;
+    return x > c.lineupFrom && x < c.lineupTo;
   }
 
   private wayTo(toX: number, toZ: number) {
@@ -249,15 +215,31 @@ export class Game {
     return { distance: Math.hypot(dx, dz), turn: Math.atan2(Math.sin(turn), Math.cos(turn)) };
   }
 
-  /** The unbroken wave on its way to us, and how many seconds until it is time to paddle. */
+  /** Seconds until the next wave you could catch is here, or Infinity. */
   get nextWave() {
-    const next = this.sea.incoming(this.player.u);
-    if (!next || next.wave.phase !== 'swell') return null;
-    return {
-      seconds: (next.distance - tuning.paddle.startDistance) / tuning.wave.travelSpeed,
-      big: next.wave.spec.size >= tuning.variety.bigSize,
-    };
+    const next = this.inLineup ? this.sea.incoming(this.player.u) : null;
+    return next && next.wave.phase === 'swell' ? next.distance / tuning.wave.travelSpeed : Infinity;
   }
+
+  /**
+   * The wave does its part, while you go wherever you like. Float about, or swim for the
+   * beach, and its peak comes to you. It also waits a moment before it breaks on your back.
+   */
+  private invite(dt: number) {
+    const { player, sea } = this;
+    const pd = tuning.paddle;
+    const next = sea.incoming(player.u);
+    const wave = next?.wave;
+    if (this.waiting && this.waiting !== wave) {
+      this.waiting.held = false;
+      this.waiting = null;
+    }
+    const keen = this.inLineup && !player.isUnder && (Math.abs(player.speed) < 1.5 || player.towardsBeach > 0.3);
+    if (!keen || !next || !wave || wave.phase !== 'swell') return;
+    if (next.distance < pd.peakFrom) wave.movePeak(player.z - pd.startAhead, damp(pd.peakRate, dt));
+    if (next.distance < pd.holdFrom && player.chasing) (this.waiting = wave).held = true;
+  }
+  private waiting: Wave | null = null; // the wave that is held for us
 
   /** Seconds until whitewater hits us, or Infinity. Drives the "dive" warning. */
   get secondsToImpact() {
@@ -307,58 +289,32 @@ export class Game {
       },
     },
 
-    /** The whole sea is yours. Reach the line-up and wait, and a wave will come. */
+    /** The whole sea is yours. A wave takes you along if you swim with it. */
     swimming: {
       enter: () => this.player.startSwimming(),
       update: (c, dt) => {
         const { player, sea } = this;
-        // Your wave is nearly here: from now on W means paddle for it, not swim off.
-        const soon = (this.nextWave?.seconds ?? Infinity) < tuning.paddle.readyTime;
-        if (soon && this.isWaiting && c.up) return this.go('paddling');
         const wasDiving = player.diving;
         const hit = player.swim(c.steer, (c.up ? 1 : 0) - (c.down ? 1 : 0), c.action, dt);
         if (player.diving !== wasDiving) this.sounds.push(wasDiving ? 'surface' : 'dive'); // coming up is Space, or running out of breath
         player.u += sea.follow(player.u); // another wave may be nearer by now
-        if (hit) {
-          this.washed = true;
-          return this.go('wipeout');
-        }
+        if (hit) return this.tumble();
         if (player.depth < tuning.walk.kneeDeep) {
           this.sounds.push('ashore');
           return this.go('walking');
         }
-        if (!this.inLineup) return;
-        this.foundLineup = true;
-        // Sitting, or already swimming for the beach: either way you want this wave.
-        const keen = this.isWaiting || (Math.sin(player.heading) < -0.3 && !player.isUnder);
-        const next = sea.incoming(player.u);
-        if (!keen || !next || next.wave.phase !== 'swell') return;
-        const pd = tuning.paddle;
-        if (this.isWaiting) player.lineUp(dt);
-        if (next.distance < pd.peakFrom) next.wave.movePeak(player.z - pd.startAhead, damp(pd.peakRate, dt));
-        if (next.distance <= (c.up ? pd.startDistance + pd.readyTime * tuning.wave.travelSpeed : pd.startDistance) && next.distance > pd.tooLate) this.go('paddling');
-      },
-    },
-
-    /** Lying down, chasing the swell coming from behind. */
-    paddling: {
-      enter: () => {
-        this.player.startPaddling();
-        this.shove = null;
-        this.wave.held = true; // it will not break on top of us while we try
-      },
-      update: (c, dt) => {
-        if (this.player.strokes(c.up, dt)) this.sounds.push('stroke');
-        const result = this.player.paddle(c.steer, c.up, dt);
-        this.wave.movePeak(this.player.z - tuning.paddle.startAhead, damp(tuning.paddle.peakRate, dt));
-        if (result === 'caught') this.go('popup');
-        else if (result === 'missed') this.endRide('missed');
+        this.invite(dt);
+        if (player.caught) this.go('popup');
       },
     },
 
     /** The wave has us. Press Space as the marker crosses the sweet zone. */
     popup: {
-      enter: () => this.wave.startBreaking(),
+      enter: () => {
+        this.waiting = null;
+        this.wave.held = false;
+        this.wave.startBreaking();
+      },
       update: (c, dt) => {
         this.player.popUp(dt);
         if (c.action || this.popupProgress >= 1) this.standUp();
@@ -449,11 +405,11 @@ export class Game {
     if (trick.isTrick) this.lastTrick = trick.name;
     if (clean) {
       const points = trick.points + tuning.score.cleanLanding;
-      if (repeat) score.award(points * tuning.score.repeatFactor, `${trick.name} AGAIN`, false);
+      if (repeat) score.award(points * tuning.score.repeatFactor, `${trick.name} again`, false);
       else score.award(points, trick.name, counts);
-      if (counts) this.shoutScore(`CLEAN LANDING x${score.multiplier}`);
+      if (counts) this.sounds.push('bigScore');
     } else {
-      score.award(trick.points * tuning.score.sketchyFactor, `SKETCHY ${trick.name}`, false);
+      score.award(trick.points * tuning.score.sketchyFactor, `Sketchy ${trick.name}`, false);
     }
     this.go('riding');
   }
@@ -485,16 +441,11 @@ export class Game {
       // One bonus per barrel, so bobbing in and out of the same one earns nothing extra.
       if (this.tubeTime >= tuning.barrel.minTime && !this.barrelPaid) {
         this.barrelPaid = true;
-        score.award(s.barrelExit, `BARREL ${this.tubeTime.toFixed(1)}s`, true);
-        this.shoutScore(`OUT OF THE BARREL x${score.multiplier}`);
+        score.award(s.barrelExit, `Barrel ${this.tubeTime.toFixed(1)} s`, true);
+        this.sounds.push('bigScore');
       }
       this.tubeTime = 0;
     }
-  }
-
-  private shoutScore(text: string) {
-    this.score.shout(text);
-    this.sounds.push('bigScore');
   }
 
   private wipeOut(reason: string) {
@@ -503,19 +454,23 @@ export class Game {
     this.go('wipeout');
   }
 
+  /** Knocked over in the water. */
+  private tumble() {
+    this.washed = true;
+    this.go('wipeout');
+  }
+
   /** The wave is gone but we are still on the board. Bank the points and swim. */
   private endRide(reason: EndReason) {
     if (this.mode !== 'playing') return this.startDemo();
     const { score } = this;
-    this.endReason = reason;
-    this.newsLeft = tuning.newsTime;
-    this.wave.held = false;
     this.isRecord = false;
-    if (this.neverStood) this.sounds.push('missed');
+    if (reason === 'early' || reason === 'late') this.sounds.push('missed');
     else {
       score.bank(reason === 'lost' ? 'noMultiplier' : 'full');
       this.sounds.push('bank');
       this.isRecord = score.lastBank > this.bestWave;
+      if (score.lastBank) score.say(this.isRecord ? 'Best wave yet' : 'Wave', score.lastBank);
       if (this.isRecord) save('bestWave', (this.bestWave = score.lastBank));
     }
     this.go(reason === 'finished' ? 'walking' : 'swimming');

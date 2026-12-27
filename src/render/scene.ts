@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import type { Trip } from '../game/trip';
-import type { Weather } from '../game/weather';
+import type { Day } from '../game/day';
 import { lerp, smoothstep } from '../utils/math';
 import { Daylight } from './daylight';
 import { palette } from './palette';
@@ -55,9 +55,9 @@ export class Stage {
   }
 
   /** Lights, sky and fog for this moment. Under the surface you see blue, and not very far. */
-  setLight(weather: Weather, under: boolean) {
+  setLight(day: Day, under: boolean) {
     const { daylight: d, sunLight, skyLight, fog } = this;
-    d.update(weather);
+    d.update(day);
     sunLight.color.copy(d.light);
     sunLight.intensity = d.power;
     sunLight.position.y = lerp(0.42, 0.8, Math.max(d.night, smoothstep(0, 0.45, d.sun.y))); // long low light in the evening
@@ -66,8 +66,8 @@ export class Stage {
     skyLight.intensity = d.fill;
     this.sky.update(d);
     fog.color.copy(under ? d.dim(palette.underwater) : d.horizon);
-    fog.near = under ? 4 : lerp(70, 35, d.storm);
-    fog.far = under ? 60 : lerp(480, 330, d.storm);
+    fog.near = under ? 4 : 70;
+    fog.far = under ? 60 : 480;
     this.sky.group.visible = !under;
     this.scene.background = under ? fog.color : null;
   }

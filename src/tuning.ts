@@ -60,9 +60,7 @@ export const tuning = {
     runUp: 15, // and they run this far up the sand
     // The line-up: where you can catch waves, and where the other surfers float
     lineupFrom: -64,
-    lineupTo: 4,
-    lineupWide: 42, // metres each way along the coast
-    lineupMiddle: -30,
+    lineupTo: 30, // inside of where waves break, but one waits for you if you swim for it
     crowdX: -38, // the other surfers float from here...
     crowdDeep: 15, // ...to this much further out
     crowdFrom: -14, // and from here to there along the coast, measured from the middle of the spot
@@ -88,57 +86,52 @@ export const tuning = {
     sitAfter: 0.7, // seconds of doing nothing before you sit up
     diveDown: 0.33, // seconds to get under
     diveUp: 0.4, // and to come back up
-    breath: 7, // seconds you can stay down. Then you pop up by yourself
+    breath: 3, // seconds you can stay down. Then you pop up by yourself
     diveDepth: 2.6,
     offBottom: 0.7, // but never closer to the sand than this
     diveSpeed: 1, // extra speed while under
     safeDepth: 0.7, // whitewater cannot touch you below this
-    hitFoam: 0.4, // how white the water has to be to knock you over
+    hitFoam: 0.75, // only solid white water knocks you over
     hitHeight: 1.3, // and how high the wave, m. Smaller ones are harmless
     hitReach: 0.55, // the foam hits you this far down the face (0 crest, 1 trough)
     immune: 2.6, // seconds after a fall or a ride in which nothing hits you
     washTime: 2.1, // seconds it carries you along if it does hit you
-    warnTime: 2.6, // "wave coming" this long before it hits...
     diveNow: 0.9, // ...and "dive!" from here
     firstWave: 20, // when you start, the nearest wave is this far out from you, so the next one is a while off
   },
 
   /** Fish, turtles and dolphins. */
   life: {
-    shoalSpeed: 0.7, // m/s, how fast a whole shoal drifts about
-    fishSpeed: 1.6,
-    fishFear: 4.5, // metres. Closer than this and they dart away...
+    // Everybody keeps away from people
+    shoalSees: 13, // metres. Come closer and the whole shoal swims off...
+    shoalFlee: 6.5, // ...this fast, m/s
+    fishFear: 5.5, // closer than this and each fish darts away...
     fishDash: 9, // ...this fast
-    outOfSight: 62, // metres. Under water you cannot see this far
+    turtleSees: 11,
+    turtleFlee: 7, // you swim 5
+    // With nobody about
+    shoalSpeed: 0.7,
+    fishSpeed: 1.6,
     turtleSpeed: 1.2,
-    turtleSees: 11, // swim this close to one, and it comes along
-    turtleGap: 2.6, // but keeps this far from you
     turtleAir: 22, // seconds between breaths, about
-    dolphinsFirst: 9, // seconds of riding until the first visit...
-    dolphinsMin: 25, // ...and until the next ones
-    dolphinsMax: 60,
-    dolphinsStay: 9, // seconds they stay
+    outOfSight: 62, // metres. Under water you cannot see this far
+    // Dolphins
+    dolphinsFirst: 45, // seconds of riding until the first visit...
+    dolphinsMin: 80, // ...and until the next ones. A whole ride is about 30
+    dolphinsMax: 170,
+    dolphinsStay: 10.5, // seconds they surf with you
     dolphinsUntil: 200, // they turn back when the wave gets this close to the beach (world x)
-    dolphinJump: 3.1, // metres
-    dolphinEvery: 1.9, // seconds from one leap to the next
+    dolphinWeave: 1.1, // how quickly they swing up and down the face, rad/s
+    dolphinJump: 2.4, // metres
+    dolphinLeap: 1.25, // seconds in the air
   },
 
-  /** Time of day and storms. */
+  /** Time of day. */
   sky: {
     startHour: 8, // you begin on a fine morning
     hoursPerMinute: 2.7, // how fast the day goes by
     eveningPace: 0.55, // from 17 to 20 o'clock it goes this much slower: sunsets are worth it
     nightPace: 1.5, // and at night faster
-    firstStorm: 110, // seconds until the first clouds gather
-    gather: 28, // seconds for a storm to come in, and to clear
-    stormMin: 50, // seconds it then lasts
-    stormMax: 100,
-    calmMin: 190, // seconds of fine weather after it
-    calmMax: 330,
-    stormWaves: 1.22, // waves born in a storm are this much bigger
-    stormChop: 2.2, // and the water this much rougher
-    flashMin: 9, // seconds between flashes of lightning
-    flashMax: 24,
   },
 
   /** The Magic Shake, and what comes after it. */
@@ -203,12 +196,10 @@ export const tuning = {
     room: 1.7, // floating
     crashReach: 1.15, // straight into somebody in the water: you both go down
     brushReach: 2.1, // a near miss makes you wobble
-    bumpReach: 2, // on the same wave: you knock them off
+    bumpReach: 2, // somebody else on a wave: you both go down
     shoveReach: 2.2, // paddling for the same wave: you shove them out of it
     jumpOver: 1.5, // higher than this and you sail over them
     slowed: 0.8, // speed left after a bump
-    warnTime: 2.2, // "surfer ahead" this many seconds before
-    warnReach: 3,
   },
 
   /** On your own two feet, board under your arm. */
@@ -234,7 +225,6 @@ export const tuning = {
     widthWithSize: 0.55, // 1 = big waves are just scaled up, 0 = big waves are much steeper
     minPace: 0.92, // multiplies peelSpeed
     maxPace: 1.08,
-    bigSize: 1.1, // from here up it is announced as a big one
   },
 
   /**
@@ -346,21 +336,17 @@ export const tuning = {
 
   /** Paddling in. */
   paddle: {
-    startDistance: 17, // metres in front of the crest when it is time to paddle
+    // Catching a wave: swim for the beach when it arrives behind you
+    aim: 0.4, // how much you must face the beach: 1 = straight at it, 0 = along it
+    catchPull: 6, // how hard the face pulls you along. Higher = easier to catch
+    letGo: 3, // how quickly that pull is gone when you stop swimming
+    holdFrom: 30, // from this close by, a wave waits for you before it breaks
+    peakFrom: 110, // from this far away...
+    peakRate: 1.2, // ...the peak shifts along to suit you, this quickly
     startAhead: 10, // metres down the line from where it will break
-    tooLate: 10, // turn round when it is closer than this and it just rolls under you
-    peakFrom: 60, // from this far away...
-    peakRate: 2.5, // ...the peak shifts along to suit you, this quickly
-    readyTime: 3, // from this many seconds before that, W starts you paddling
-    maxSpeed: 5, // holding W
-    getGoing: 1.5, // how quickly you reach it. Lower = you must start earlier
-    strokeEvery: 0.42, // seconds between strokes: splash and sound only
-    startHeadingDeg: -62, // -90 = straight at the beach, 0 = down the line
-    minHeadingDeg: -90,
-    maxHeadingDeg: -15,
-    turnRate: 1.6,
-    selfTurn: 1.5, // how quickly the board swings to startHeadingDeg when you are not aiming
-    catchPull: 3, // how hard the face pulls you along. Higher = easier to catch
+    // The other surfers
+    startDistance: 17, // metres in front of the crest when they start to paddle
+    maxSpeed: 5,
   },
 
   /**
@@ -387,7 +373,6 @@ export const tuning = {
     loseTime: 2, // seconds to lose it at the fastest
     flatWeight: 0.8, // sitting on the flat also loses it, at this rate
     loseRecover: 1.2, // seconds back on the power to recover fully
-    warnAt: 0.3, // warn the player once a meter passes this
     wobbleSteer: 0.45, // steering lost while wobbling
     wobbleTime: 1.2, // seconds a full wobble takes to settle
   },
@@ -459,8 +444,8 @@ export const tuning = {
 
   camera: {
     // Swimming: straight behind you
-    swimDistance: 8.5,
-    swimHeight: 3.4,
+    swimDistance: 9.8,
+    swimHeight: 4,
     swimLook: 6,
     drinkDeg: 5, // it looks this way along the beach while you drink a shake, to see you from the side
     swimYawRate: 3,
@@ -469,8 +454,8 @@ export const tuning = {
     diveCloser: 2.5, // under water it comes this much nearer
     diveHeight: 0.5, // just above you
     diveLookUp: 0.6, // looking up a little, at the wave going over
-    distance: 7.6, // behind the surfer
-    height: 2.7, // above the surfer
+    distance: 10, // behind the surfer
+    height: 3.8, // above the surfer
     side: 4.2, // towards the beach, so we look onto the face
     faceBiasDeg: 11, // view turned towards the wave, to keep the lip and pocket in shot
     glanceDeg: -30, // extra turn towards the beach when somebody is paddling out across your line
@@ -485,8 +470,6 @@ export const tuning = {
     fov: 62,
     minWideFov: 58, // tall, narrow screens zoom out until they see at least this wide
     maxFov: 96,
-    /** C switches between these. They multiply distance and height. */
-    views: [{ name: 'near', distance: 1, height: 1 }, { name: 'far', distance: 1.75, height: 2 }],
     fovSpeedKick: 17, // extra degrees at max speed
     fovRate: 3,
     speedPullback: 2.2, // drops back this far at max speed
@@ -507,11 +490,6 @@ export const tuning = {
     barrelLook: 6,
     barrelRate: 4.5,
     barrelClearance: 0.45, // from the water below and the roof above
-    // Pulled back while paddling, turned to show the wave coming
-    paddleDistance: 3.5, // extra metres back
-    paddleHeight: 1.6, // extra metres up
-    paddleBiasDeg: 24, // extra turn towards the wave
-    paddleRate: 2.2, // how fast it blends in and out
     shake: 0.55, // metres, wipeouts only
     shakeTime: 0.45,
     rollDeg: 5.5, // tilt at full carve
@@ -556,8 +534,6 @@ export const tuning = {
     hiss: 0.22,
     whoosh: 0.5,
     effects: 0.6,
-    wind: 0.32, // in a storm
-    rain: 0.16,
     hum: 0.2, // dreamy chord after a Magic Shake
     echo: 0.5,
     menuVolume: 0.35, // the wave behind the menus
@@ -609,7 +585,6 @@ export const tuning = {
   },
 
   fadeTime: 0.5, // seconds to fade in when you start over
-  newsTime: 2.6, // seconds the HUD keeps telling you how the last wave ended
 
   /** Physics is cut into steps no longer than this, so feel is the same at any FPS. */
   maxStep: 1 / 120,

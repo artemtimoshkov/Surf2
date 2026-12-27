@@ -7,12 +7,11 @@ import { groundAt } from '../wave/ground';
 
 const DEG = Math.PI / 180;
 
-export type Shot = 'ride' | 'wide' | 'free';
+export type Shot = 'ride' | 'free';
 
 /**
- * Third-person chase camera. Three ways of looking, blended into each other:
+ * Third-person chase camera. Two ways of looking, blended into each other:
  *   ride   down the line, with the wave on one side
- *   wide   the same but pulled back, to see a wave coming up behind you
  *   free   swimming and walking: straight behind you, whichever way you go, even under water
  *
  * It follows a lagging "focus" point instead of the surfer directly, so the
@@ -30,7 +29,6 @@ export class ChaseCamera {
   private lift = 0; // smoothed extra height needed to clear the water
   private target = new THREE.Vector3();
   private snap = true;
-  private wide = 1; // 1 = pulled back for waiting and paddling, 0 = riding
   private free = 0; // 1 = swimming about
   /** Is the camera itself under water? */
   submerged = false;
@@ -80,15 +78,6 @@ export class ChaseCamera {
   private lookPitch = 0;
   private sinceLook = 0; // seconds since the mouse was let go
 
-  private view = 0;
-  get viewName() {
-    return tuning.camera.views[this.view].name;
-  }
-  /** C: near or far. */
-  nextView() {
-    this.view = (this.view + 1) % tuning.camera.views.length;
-  }
-
   resize(aspect: number) {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
@@ -127,12 +116,11 @@ export class ChaseCamera {
     this.show = lerp(this.show, barrelUp && !p.tubing && !p.airborne ? 1 : 0, ease(c.showRate));
     const show = this.show * (1 - tube);
     this.glance = lerp(this.glance, glance && !p.tubing ? 1 : 0, ease(c.glanceRate));
-    const close = Math.max(this.wide, tube, free); // follow the surfer exactly
+    const close = Math.max(tube, free); // follow the surfer exactly
     this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, close)), lerp(ease(c.followRate), 1, free * free));
     this.focusY = lerp(this.focusY, surferY * lerp(c.heightFollow, 1, Math.max(tube, free)), ease(c.followRate));
-    this.wide = lerp(this.wide, shot === 'wide' ? 1 : 0, ease(c.paddleRate));
-    const bias = (c.faceBiasDeg * (1 - tube) + c.paddleBiasDeg * this.wide + c.showBiasDeg * show + c.glanceDeg * this.glance) * DEG;
-    const wantYaw = shot === 'free' ? (p.drinking > 0 ? c.drinkDeg * DEG : p.heading) : p.heading * c.yawFollow * (1 - this.wide) + bias;
+    const bias = (c.faceBiasDeg * (1 - tube) + c.showBiasDeg * show + c.glanceDeg * this.glance) * DEG;
+    const wantYaw = shot === 'free' ? (p.drinking > 0 ? c.drinkDeg * DEG : p.heading) : p.heading * c.yawFollow + bias;
     // Turn the short way round.
     const turn = Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw));
     this.yaw += turn * ease(shot === 'free' ? c.swimYawRate : c.yawRate);
@@ -143,14 +131,13 @@ export class ChaseCamera {
     // 2. Ideal spot: behind, above, and a little to the beach side.
     const dirX = -Math.sin(this.yaw); // the way the camera faces, flattened
     const dirZ = Math.cos(this.yaw);
-    const view = c.views[this.view];
-    const openBack = c.distance * view.distance + this.kick * c.speedPullback + this.wide * c.paddleDistance + this.air * c.airDistance + show * c.showBack;
-    const swimBack = c.swimDistance * lerp(1, view.distance, 0.5) - p.under * c.diveCloser;
+    const openBack = c.distance + this.kick * c.speedPullback + this.air * c.airDistance + show * c.showBack;
+    const swimBack = c.swimDistance - p.under * c.diveCloser;
     const back = lerp(lerp(openBack, c.barrelDistance, tube), swimBack, free);
     let x = this.focusU - dirX * back + lerp(c.side + show * c.showSide, c.barrelSide, tube) * (1 - free);
     let z = p.z - dirZ * back + show * c.showAhead;
-    const above = lerp(c.height * view.height + this.wide * c.paddleHeight, c.barrelHeight, tube);
-    let y = this.focusY + lerp(above, c.swimHeight * lerp(1, view.height, 0.5), free);
+    const above = lerp(c.height, c.barrelHeight, tube);
+    let y = this.focusY + lerp(above, c.swimHeight, free);
 
     // 3. Stay in front of the falling lip, never behind that curtain of water...
     // unless we are in the barrel, where behind the curtain is the whole point.
