@@ -743,6 +743,25 @@ export const tuning = {
   maxStep: 1 / 120,
   /** Longest frame we simulate, e.g. after switching tabs. */
   maxFrame: 0.1,
+
+  /** How the water looks. Looks only: its shape is in `wave` and `sea`. See render/waterShader.ts. */
+  water: {
+    deep: '#05323f', // straight into the deep
+    body: '#0a6474', // and the water of the wave itself
+    thin: '#2fc7b0', // where the sun gets through
+    glow: '#9df0d0', // and where it gets through best, like the lip
+    dull: '#557c86', // far out on the shoulder, where the wave has no power
+    foam: '#f4f7f4',
+    foamShade: '#7cb2ca', // foam in its own shadow
+    ember: '#ff7a2e', // time is up
+    ripples: 1, // how rough the surface is. 0 = a mirror
+    murk: 0.24, // how quickly the bottom disappears, per metre of water
+    glitter: 1, // sparks of sun
+    sunThrough: 1, // how much light comes through a crest
+    lumps: 1.9, // how lumpy broken water is, metres
+    tumble: 4.2, // how fast it rolls down the front, m/s
+    oldFoam: 0.28, // patches of lace still afloat from earlier waves, 0..1
+  },
 };
 
 export type Tuning = typeof tuning;
