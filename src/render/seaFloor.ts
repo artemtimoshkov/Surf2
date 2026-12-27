@@ -1,84 +1,99 @@
 import * as THREE from 'three';
-import { tuning } from '../tuning';
-import { hash, lerp, smoothstep } from '../utils/math';
-import { bumpAt, depthAt } from '../wave/ground';
-import { palette } from './palette';
-import { ShoreRow } from './shoreRow';
-import { shape } from './shapes';
+import rockUrl from '../assets/sea/rock.webp';
+import sandBumpsUrl from '../assets/sea/sand_n.webp';
+import sandUrl from '../assets/sea/sand.webp';
+import { texture } from './assets';
+import { joined, skin } from './loft';
+import { drawMap, floorAt, FROM, TILE, TO } from './reefMap';
+import { Reef } from './reef';
+import { litBySea } from './underwaterLight';
 
-const LENGTH = 300; // drawn this far each way along the coast
-const STEP = 7; // metres between points along the coast
-const REPEAT = 30; // steps after which the bumps repeat, so the strip can follow you unnoticed
-/** Metres out from the shore of each line of points, starting where the beach strip ends: close together where you can see them. */
-const LINES = [11, 15, 20, 26, 34, 43, 53, 64, 76, 89, 103, 118, 134, 151, 169, 188, 208, 229, 251, 275, 305, 345, 400, 480, 600, 700];
+const ROWS = 24; // along one piece of coast
+/** Pieces drawn each way: far along the shallows from above, much less under water. */
+const REACH = 2;
 
-/** The sand under the sea: pale by the beach, bluer as it gets deeper, with darker reef where the waves break. */
+/** Lines across the bottom, metres out: close together where you can see them well. */
+const LINES = (() => {
+  const lines = [FROM, 3.5, 6, 8.5, 11, 14, 17.5];
+  for (let out = 21; out < 60; out += 5) lines.push(out);
+  for (let out = 60; out < TO; out += 9) lines.push(out);
+  return [...lines, 360, 400, 480, 600, 700];
+})();
+
+/** The bottom of the sea: rippled sand, rubble and the reef. */
 export class SeaFloor {
   readonly group = new THREE.Group();
-  private sand: THREE.Mesh;
-  private rocks: ShoreRow;
+  private sand: THREE.InstancedMesh;
+  private reef = new Reef();
 
   constructor() {
-    const positions: number[] = [];
-    const colors: number[] = [];
-    const index: number[] = [];
-    const c = new THREE.Color();
-    const rows = Math.floor((LENGTH * 2) / STEP);
-    for (let r = 0; r <= rows; r++) {
-      const id = r % REPEAT; // the same bumps come round again
-      LINES.forEach((out, i) => {
-        const depth = depthAt(tuning.coast.shore - out);
-        const jag = i ? (hash(id * 3.1 + i * 9.7) - 0.5) * 3 : 0;
-        const bump = i ? bumpAt(id, i, depth) : -0.15; // the first line tucks in under the beach
-        positions.push(-out + jag, -depth + bump, r * STEP - LENGTH);
-        c.lerpColors(palette.sandSea, palette.sandDeep, smoothstep(0.3, 14, depth));
-        const reef = smoothstep(150, 200, out) * (1 - smoothstep(275, 330, out));
-        const patch = hash(Math.floor(id / 2) * 5.3 + Math.floor(i / 2) * 17.9);
-        if (out > 20 && patch < lerp(0.16, 0.5, reef)) c.lerp(palette.reef, 0.6);
-        c.multiplyScalar(0.82 + 0.3 * hash(id * 1.7 + i * 4.3));
-        colors.push(c.r, c.g, c.b);
-        if (r < rows && i < LINES.length - 1) {
-          const a = r * LINES.length + i;
-          const b = a + LINES.length;
-          index.push(a, a + 1, b, a + 1, b + 1, b);
-        }
-      });
+    this.sand = new THREE.InstancedMesh(makeFloor(), sandMaterial(drawMap(this.reef.places)), REACH * 2 + 1);
+    const place = new THREE.Matrix4();
+    for (let i = 0; i <= REACH * 2; i++) {
+      const k = Math.ceil(i / 2) * (i % 2 ? 1 : -1); // 0, 1, -1, 2, -2: the nearest ones first
+      this.sand.setMatrixAt(i, place.makeTranslation(0, 0, k * TILE));
     }
-    this.sand = new THREE.Mesh(shape(positions, colors, index), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
     this.sand.frustumCulled = false;
-
-    // Boulders lying about, most of them out by the reef.
-    this.rocks = new ShoreRow(makeRock(), 130, 2.6, (id, d) => {
-      const out = lerp(30, 265, Math.sqrt(hash(id * 3.9)));
-      const size = lerp(0.5, 1.7, hash(id * 6.1)) * (1 + out / 150); // bigger further out, or you would not see them down there
-      d.position.set(-out, -depthAt(tuning.coast.shore - out) - size * 0.1, 0);
-      d.scale.set(size * 1.2, size * lerp(0.5, 0.9, hash(id * 8.7)), size);
-    });
-    this.group.add(this.sand, this.rocks.mesh);
+    this.sand.receiveShadow = true;
+    this.group.add(this.sand, this.reef.group);
   }
 
-  /** `shore` is where the waterline is in the scene, `z` where the camera is along the coast. */
-  update(shore: number, z: number) {
-    const repeat = REPEAT * STEP;
-    this.sand.position.set(shore, 0, Math.round(z / repeat) * repeat);
-    this.rocks.update(shore, z);
+  /** `shore` is where the waterline is in the scene, `eye` the camera in the un-mirrored scene, `under`: is it under water? */
+  update(shore: number, eye: THREE.Vector3, under: boolean) {
+    this.sand.position.set(shore, 0, Math.round(eye.z / TILE) * TILE);
+    this.sand.count = under ? 3 : REACH * 2 + 1;
+    this.reef.update(shore, eye, under);
   }
 }
 
-/** A lumpy boulder, mossy on top. */
-function makeRock() {
-  const rock = new THREE.IcosahedronGeometry(1, 1);
-  const pos = rock.attributes.position;
-  const colors: number[] = [];
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    // Corners are stored once per triangle, so the lump must depend on where the corner is.
-    const lump = 0.82 + 0.36 * hash(Math.round(pos.getX(i) * 50) * 3 + Math.round(pos.getY(i) * 50) * 7 + Math.round(pos.getZ(i) * 50) * 11);
-    c.lerpColors(palette.rock, palette.reef, smoothstep(-0.2, 0.7, pos.getY(i)));
-    colors.push(c.r, c.g, c.b);
-    pos.setXYZ(i, pos.getX(i) * lump, pos.getY(i) * lump, pos.getZ(i) * lump);
-  }
-  rock.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  rock.computeVertexNormals();
-  return rock;
+function makeFloor() {
+  const rings = Array.from({ length: ROWS + 1 }, (_, r) => LINES.map((out) => {
+    const z = (r / ROWS - 0.5) * TILE;
+    return new THREE.Vector3(-out, floorAt(out, z), z);
+  }));
+  return joined([skin(rings, (r, i) => [(LINES[i] - FROM) / (TO - FROM), r / ROWS])]);
+}
+
+/**
+ * Sand painted at two scales at once, so you never see the picture repeat. `uv` is the
+ * place on the reef map, which mixes in rubble and darkens the foot of the rocks.
+ */
+function sandMaterial(map: THREE.Texture) {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.96 });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      tSand: { value: texture(sandUrl, { colour: true }) },
+      tRubble: { value: texture(rockUrl, { colour: true }) },
+      tRipples: { value: texture(sandBumpsUrl) },
+      tReefMap: { value: map },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSand, vReefMap;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSand = position.xz;\nvReefMap = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', /* glsl */ `
+        #include <common>
+        uniform sampler2D tSand, tRubble, tRipples, tReefMap;
+        varying vec2 vSand, vReefMap;`)
+      .replace('#include <map_fragment>', /* glsl */ `
+        // One picture is 3.2 m of sand. Every size has to fit a whole number of times into ${TILE} m.
+        vec2 near = vSand / 3.2, wide = vec2(vSand.x + vSand.y, vSand.y - vSand.x) / 40.0;
+        vec4 reef = texture2D(tReefMap, vReefMap);
+        vec3 grains = texture2D(tSand, near).rgb;
+        vec3 rubble = texture2D(tRubble, vSand / 4.0).rgb;
+        // Sand lies deeper in the hollows of the rubble.
+        float bare = smoothstep(0.35, 0.65, reef.r + (dot(rubble, vec3(0.6)) - 0.35) * 0.8);
+        // Where the beach begins, the sand thins out patch by patch.
+        if (smoothstep(0.0, 9.0, -vSand.x - ${FROM.toFixed(1)}) < (dot(grains, vec3(0.9)) - 0.65) * 0.7) discard;
+        diffuseColor.rgb = mix(grains, rubble * 1.3, bare * 0.85) * mix(0.35, 1.0, reef.g);`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `
+        vec2 small = texture2D(tRipples, near).xy * 2.0 - 1.0;
+        vec4 large = texture2D(tRipples, wide);
+        vec2 slope = small * 0.7 + (large.xy * 2.0 - 1.0) * 0.45;
+        // The bottom is nearly flat, so its own X and Z will do as directions.
+        vec3 tilt = vec3(slope.x * uSeaPlace.z, 0.0, -slope.y);
+        normal = normalize(normal + (viewMatrix * vec4(tilt, 0.0)).xyz);`);
+  };
+  material.customProgramCacheKey = () => 'sand';
+  return litBySea(material);
 }

@@ -609,6 +609,36 @@ export const tuning = {
     absorbRate: 4, // how fast the knees recover after a landing or a driving turn
   },
 
+  /** Under water: what it looks like down there. Looks only. See render/underwaterLight.ts, seaFloor.ts and sealifeView.ts. */
+  under: {
+    // The water
+    sight: 60, // metres. At this distance most of a thing is gone in the haze
+    light: 1.8, // the sun down there is brighter than it should be, so that you can see the reef
+    absorb: [0.045, 0.017, 0.011], // red, green and blue light lost per metre of depth
+    hazeDeep: '#03364f', // the colour of the water when you look down...
+    hazeLight: '#5fd0d8', // ...and when you look up
+    // The dancing web of light on the bottom
+    caustics: 0.95, // 0 = none, 1 = as strong as real ones
+    moonCaustics: 0.3, // what is left of them at night
+    causticsFade: 26, // metres of depth over which they get weak
+    // Rays of sun, drifting specks, bubbles
+    rays: 0.34,
+    specks: 0.5,
+    bubbles: 60, // when you dive in...
+    breath: 9, // ...and per second from then on
+    // The animals
+    turtleSize: 1.35, // length of the shell, m
+    dolphinSize: 4.3, // m
+    dolphinArch: 1.35, // 1 = the body follows its path exactly, more = a bit of drama
+    fishSize: 1,
+    fishBeat: 4.5, // tail beats faster per m/s
+    // The reef
+    rocks: 1, // 0 = bare sand, 1 = as many as there is room for
+    corals: 1,
+    reefSight: 62, // metres. Nothing further away than this gets drawn
+    coralSight: 48, // smaller things sooner
+  },
+
   fadeTime: 0.5, // seconds to fade in when you start over
 
   /** Physics is cut into steps no longer than this, so feel is the same at any FPS. */
