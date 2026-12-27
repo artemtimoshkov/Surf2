@@ -58,6 +58,7 @@ const COLUMN_INFO = COLUMNS.map((u, i) => {
     slice: near ? k + REACH : 0, // which of the waves in `slices`
     swell: swell > 0.0005 ? swell : 0,
     onWave: near && du > -45 && du < 45, // beyond this a wave is too flat to see
+    onFace: k === 0 ? smoothstep(-7, 0, du) * (1 - smoothstep(9, 18, du)) : 0,
     ripples: 1 - smoothstep(60, 82, Math.abs(u)),
     // Water is drawn out long as it goes up the face, and bunches up again behind the crest.
     stretch: !near ? 0 : du > 0 ? (1 - Math.min(1, du / 15)) ** 1.35 : 1 - smoothstep(0, 27, -du),
@@ -150,7 +151,7 @@ export class WaveMesh {
       const roof = wave.tube > 0 && s > -4 ? wave.tube * smoothstep(0.35, 0.95, wave.lipProgress(s)) : 0;
       const landing = roof * smoothstep(0.8, 1, wave.lipProgress(s)); // the lip of a tube hits the water here
       const pocket = wave.pocketness(s) * (1 - slices[REACH].foam) * wave.breaking * wave.amount;
-      const danger = 1 - smoothstep(-6, 5, s);
+      const danger = (1 - smoothstep(-6, 5, s)) * smoothstep(-65, -30, s);
       const rippled = Math.abs(row) < 100;
 
       for (let c = 0; c < COLUMNS.length; c++) {
@@ -187,7 +188,7 @@ export class WaveMesh {
         face[j + 1] = du > 0 && info.onWave ? byte((0.5 * (sl.crest - h)) / Math.max(du, 1)) : 0;
         face[j + 2] = byte(covered);
         let light = 0;
-        if (info.k === 0 && du > -2 && du < 16) light = pocket * (0.3 + 0.7 * cues.pocket) - cues.behind * danger;
+        if (info.onFace) light = info.onFace * (pocket * (0.3 + 0.7 * cues.pocket) - cues.behind * danger);
         // A wall that is about to hit you throws its shadow on the water ahead of it.
         if (info.k === hitBy && du > 5) light -= cues.dive * sl.foam * smoothstep(5, 8, du) * (1 - smoothstep(16, 27, du));
         face[j + 3] = byte(0.5 + light * 0.5);

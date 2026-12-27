@@ -223,7 +223,8 @@ export const WATER_FRAGMENT = /* glsl */ `
     thin *= thin * (0.6 + 0.8 * ribs);
     float against = pow(max(dot(-toEye, uSunFrom), 0.0), 3.0);
     body *= 0.7 + 0.6 * mix(big.z, ribs, clamp(steep * 1.5, 0.0, 1.0));
-    vec3 inside = body * inner + mix(uThin, uGlow, thin * 0.35) * thin * uSunThrough * (0.5 * inner + 1.5 * against * uSunshine * (1.0 - under));
+    vec3 inside = body * inner + mix(uThin, uGlow, thin * 0.35) * thin * uSunThrough * (0.5 * inner + 1.5 * against * uSunshine * (1.0 - under))
+                + uSunshine * 0.22 * against * thin * thin * (1.0 - under); // and right in front of the sun it is simply gold
 
     // The wave in front of flat water hides part of the sky, and you see its dark face instead.
     vec3 calm = reflect(-toEye, normalize(up * 0.6 + n * 0.4));
