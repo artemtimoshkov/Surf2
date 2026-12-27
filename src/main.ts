@@ -209,6 +209,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
     mountains.update(eye.x * sea.wave.spec.dir, eye.z, daylight, game.day.hour);
     scenery.update(eye.z, shore, time, daylight);
+    scenery.walk(dt, shore, player, walking);
     people.update(shore, eye.z, time);
     bend(game.trip, x);
     audio.update(dt, time, chase.submerged);

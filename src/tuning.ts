@@ -557,6 +557,22 @@ export const tuning = {
     cloudShadows: 0.6, // how dark the shadows of the clouds on them are. 0 = none
   },
 
+  /** The beach. Looks only: where things stand is decided in wave/beach.ts. Metres, unless it says otherwise. */
+  beach: {
+    dry: '#d2b78a', // the colour of dry sand...
+    wet: '#8a6f4d', // ...and of wet sand
+    mirrorTo: 6.5, // sand is so wet that it mirrors the sky up to about here...
+    wetTo: 10.5, // ...and dry from here
+    footprints: 70, // so many of your own footprints are kept...
+    printTime: 45, // ...for this many seconds
+    printDepth: 0.55, // how dark they are. 1 = very
+    contact: 0.62, // darkness where things touch the sand
+    lampLight: 26, // how strongly the shack lights up the sand in front of it at night...
+    lampDay: 0.12, // ...and how much of that is left by day
+    lampReach: 17, // how far that light gets
+    cupTurn: 0.5, // rad/s, the big cup on the roof
+  },
+
   /** When the sea starts telling you things. Seconds. See game/cues.ts. */
   cues: {
     catchFrom: 9, // a wave this far off starts to show you where to be...
