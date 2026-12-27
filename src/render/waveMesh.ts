@@ -14,7 +14,7 @@ import type { WaterLook } from './waterMaterial';
 const ROW = 1.25;
 const JUMP = ROW * 4; // the grid follows you in steps of this, so that all rows but the furthest keep landing on the same places
 const ROWS = (() => {
-  const half = [136, 146, 160, 180, 205, 240, 285, 350, 450, 620, 900, 1400];
+  const half = [136, 146, 160, 180, 205, 240, 285, 350, 450, 620, 900, 1330];
   for (let z = ROW; z <= 45; z += ROW) half.push(z);
   for (let z = 45 + ROW * 2; z <= 75; z += ROW * 2) half.push(z);
   for (let z = 80; z <= 130; z += JUMP) half.push(z);
@@ -42,7 +42,7 @@ const COLUMNS = (() => {
       if (k === 1) for (let u = 84; u <= 103; u += 4.5) lines.push(side * u);
     }
   }
-  lines.push(-900, -620, 620, 900);
+  lines.push(-1330, -900, -620, -470, 470, 620, 900, 1330);
   return lines.sort((a, b) => a - b);
 })();
 

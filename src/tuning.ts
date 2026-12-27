@@ -133,6 +133,10 @@ export const tuning = {
     hoursPerMinute: 2.7, // how fast the day goes by
     eveningPace: 0.55, // from 17 to 20 o'clock it goes this much slower: sunsets are worth it
     nightPace: 1.5, // and at night faster
+    wind: 0.0009, // how fast the clouds drift, in half turns round the horizon per second
+    mackerel: 0.55, // little high clouds that come out for the sunset. 0 = none
+    stars: 2600,
+    milkyWay: 0.45, // how bright. 0 = none
   },
 
   /** The Magic Shake, and what comes after it. */
@@ -519,17 +523,54 @@ export const tuning = {
   /** What the camera makes of all the light. See render/picture.ts. */
   picture: {
     exposure: 1, // brighter or darker, like the opening of a lens
-    contrast: 0.18, // 0 = soft, 1 = harsh
-    saturation: 1.08, // 1 = as it is, 0 = black and white
-    bloom: 0.55, // how much very bright things glow...
-    bloomFrom: 1.1, // ...and how bright they must be. 1 = white paper in the sun
-    corners: 0.22, // darker corners
-    fill: 0.45, // soft light from everywhere. The sky's reflections do the rest
-    reflections: 0.85, // how strongly things mirror the sky
+    shoulder: 0.58, // the film is honest up to here, and rolls off towards white above it
+    blacks: 0.012, // how much the darkest shadows sink
+    contrast: 0.12, // 0 = soft, 1 = harsh
+    saturation: 1.12, // 1 = as it is, 0 = black and white
+    shadows: '#f1fbff', // a breath of teal in the dark parts...
+    highlights: '#fffaf0', // ...and of warmth in the bright ones
+    nightEyes: 0.45, // by moonlight we hardly see colours, only blue. 0 = we do
+    bloom: 0.4, // how much very bright things glow...
+    bloomFrom: 1.3, // ...and how bright they must be. 1 = white paper in the sun
+    corners: 0.25, // darker corners
+    fill: 1, // soft light from everywhere. The sky's reflections do the rest
+    reflections: 1, // how strongly things mirror the sky
     reflectEvery: 0.2, // hours of game time between two pictures of the sky for that
     shadowReach: 34, // metres of shadow each way from the surfer
     shadowPixels: 2048,
+    shadowSoft: 1.8, // how blurred the edges of shadows are, in shadow pixels
+    rim: 0.55, // the low sun shining round everybody from behind
+    fogNear: 70, // metres. Things start to turn into haze here...
+    fogFar: 1350, // ...and from here on there is nothing else. The sea ends a little before that, which leaves a clean horizon
     samples: 4, // smooth edges. 0 = jagged but faster
+    bloomSteps: 5, // how wide the glow spreads. Each step is twice as wide as the one before
+    cheapBelow: 0.7, // slow machines draw fewer pixels. Below this part of the full sharpness the picture also gets...
+    cheapSamples: 2, // ...rougher edges...
+    cheapBloomSteps: 3, // ...and a smaller glow
+  },
+
+  /** The hills far away. See render/mountains.ts. */
+  mountains: {
+    haze: 0.06, // how much of them the air swallows per kilometre
+    sun: 1.25, // they get a little more sun than the beach. 1 = the same...
+    lowSun: 2, // ...and this much at the end of the day, when they glow
+    cloudShadows: 0.6, // how dark the shadows of the clouds on them are. 0 = none
+  },
+
+  /** The beach. Looks only: where things stand is decided in wave/beach.ts. Metres, unless it says otherwise. */
+  beach: {
+    dry: '#d2b78a', // the colour of dry sand...
+    wet: '#8a6f4d', // ...and of wet sand
+    mirrorTo: 6.5, // sand is so wet that it mirrors the sky up to about here...
+    wetTo: 10.5, // ...and dry from here
+    footprints: 70, // so many of your own footprints are kept...
+    printTime: 45, // ...for this many seconds
+    printDepth: 0.55, // how dark they are. 1 = very
+    contact: 0.62, // darkness where things touch the sand
+    lampLight: 26, // how strongly the shack lights up the sand in front of it at night...
+    lampDay: 0.12, // ...and how much of that is left by day
+    lampReach: 17, // how far that light gets
+    cupTurn: 0.5, // rad/s, the big cup on the roof
   },
 
   /** When the sea starts telling you things. Seconds. See game/cues.ts. */
@@ -607,6 +648,36 @@ export const tuning = {
     kneeLift: 0.26,
     runLean: 0.16, // leaning into a jog
     absorbRate: 4, // how fast the knees recover after a landing or a driving turn
+  },
+
+  /** Under water: what it looks like down there. Looks only. See render/underwaterLight.ts, seaFloor.ts and sealifeView.ts. */
+  under: {
+    // The water
+    sight: 60, // metres. At this distance most of a thing is gone in the haze
+    light: 1.8, // the sun down there is brighter than it should be, so that you can see the reef
+    absorb: [0.045, 0.017, 0.011], // red, green and blue light lost per metre of depth
+    hazeDeep: '#03364f', // the colour of the water when you look down...
+    hazeLight: '#5fd0d8', // ...and when you look up
+    // The dancing web of light on the bottom
+    caustics: 0.95, // 0 = none, 1 = as strong as real ones
+    moonCaustics: 0.3, // what is left of them at night
+    causticsFade: 26, // metres of depth over which they get weak
+    // Rays of sun, drifting specks, bubbles
+    rays: 0.34,
+    specks: 0.5,
+    bubbles: 60, // when you dive in...
+    breath: 9, // ...and per second from then on
+    // The animals
+    turtleSize: 1.35, // length of the shell, m
+    dolphinSize: 4.3, // m
+    dolphinArch: 1.35, // 1 = the body follows its path exactly, more = a bit of drama
+    fishSize: 1,
+    fishBeat: 4.5, // tail beats faster per m/s
+    // The reef
+    rocks: 1, // 0 = bare sand, 1 = as many as there is room for
+    corals: 1,
+    reefSight: 62, // metres. Nothing further away than this gets drawn
+    coralSight: 48, // smaller things sooner
   },
 
   fadeTime: 0.5, // seconds to fade in when you start over

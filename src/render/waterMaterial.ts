@@ -9,6 +9,7 @@ import { smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
 import { texture } from './assets';
 import type { Daylight } from './daylight';
+import { seaLight } from './underwaterLight';
 import { WATER_FRAGMENT, WATER_VERTEX } from './waterShader';
 
 /** After this many metres the pattern on the water repeats. Lets the scroll wrap round without a jump. */
@@ -16,6 +17,7 @@ const PATTERN = 256;
 const wrap = (v: number) => ((v % PATTERN) + PATTERN) % PATTERN;
 
 const { water } = tuning;
+const { uHazeDeep, uHazeLight, uSunUp, uSight } = seaLight;
 /** A colour from the tuning file. Read again every frame, so that you can play with it in the debug panel. */
 const paint = () => ({ value: new THREE.Color() });
 
@@ -55,10 +57,10 @@ export class WaterLook {
     uClosing: { value: 0 },
     // Light
     uSunFrom: { value: new THREE.Vector3() }, // the real sun, or the moon
-    uSun: paint(),
+    uSunshine: paint(),
     // The look
     uDeep: paint(), uBody: paint(), uThin: paint(), uGlow: paint(), uDull: paint(),
-    uFoam: paint(), uFoamShade: paint(), uEmber: paint(), uUnder: paint(),
+    uFoam: paint(), uFoamShade: paint(), uEmber: paint(),
     uRipples: { value: 0 }, uClear: { value: 0 }, uGlitter: { value: 0 }, uSunThrough: { value: 0 }, uOldFoam: { value: 0 }, uLumps: { value: 0 },
   };
 
@@ -102,7 +104,7 @@ export class WaterLook {
     const from = dark ? sky.moon : sky.sun;
     const up = smoothstep(-0.12, 0.03, from.y); // nothing to see once it has set
     u.uSunFrom.value.copy(from);
-    u.uSun.value.copy(dark ? sky.light : sky.glow).lerp(sky.light, 0.5).multiplyScalar(sky.power * up);
+    u.uSunshine.value.copy(dark ? sky.light : sky.glow).lerp(sky.light, 0.5).multiplyScalar(sky.power * up);
 
     u.uDeep.value.set(water.deep);
     u.uBody.value.set(water.body);
@@ -112,7 +114,6 @@ export class WaterLook {
     u.uFoam.value.set(water.foam);
     u.uFoamShade.value.set(water.foamShade);
     u.uEmber.value.set(water.ember);
-    u.uUnder.value.copy(sky.dim(u.uBody.value));
     u.uRipples.value = water.ripples;
     u.uClear.value = water.murk;
     u.uGlitter.value = water.glitter;
@@ -131,7 +132,7 @@ export class WaterLook {
     });
     material.defines = { ...material.defines, [kind]: '' };
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
+      Object.assign(shader.uniforms, this.uniforms, { uHazeDeep, uHazeLight, uSunUp, uSight });
       shader.vertexShader = WATER_VERTEX;
       shader.fragmentShader = WATER_FRAGMENT;
     };

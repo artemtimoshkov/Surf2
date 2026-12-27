@@ -18,6 +18,8 @@
  * `LIP` is defined for the falling lip, see whitewater.ts.
  */
 
+import { HAZE } from './underwaterLight';
+
 /** Things both halves of the shader need. */
 const SHARED = /* glsl */ `
   uniform vec3 uEye;
@@ -94,8 +96,10 @@ export const WATER_FRAGMENT = /* glsl */ `
   ${SHARED}
   uniform sampler2D tWaves;
   uniform float opacity;
-  uniform vec3 uSunFrom, uSun;
-  uniform vec3 uDeep, uBody, uThin, uGlow, uDull, uFoam, uFoamShade, uEmber, uUnder;
+  uniform vec3 uSunFrom, uSunshine;
+  uniform vec3 uDeep, uBody, uThin, uGlow, uDull, uFoam, uFoamShade, uEmber;
+  uniform float uSight; // how far you can see under water
+  ${HAZE}
   uniform float uOldFoam, uClear, uGlitter, uSunThrough, uSide;
 
   /** The patch of wind sea three times: turned and scaled, but always so that it fits into PATTERN. */
@@ -117,26 +121,24 @@ export const WATER_FRAGMENT = /* glsl */ `
     #endif
   }
 
-  /** The inside of the sea when you are in it, a little lighter towards the surface. */
-  vec3 seaFromInside(vec3 dir, vec3 light) {
-    return uUnder * mix(0.75, 1.5, smoothstep(-0.6, 0.5, dir.y));
-  }
-
   /**
    * The surface from below. Nearly overhead you see the whole sky squeezed into a round
    * window (Snell's window). Further out the surface is a mirror: silvery, showing the deep.
    */
-  vec3 fromBelow(vec3 n, vec3 toEye, vec3 light) {
+  vec3 fromBelow(vec3 n, vec3 toEye, float far) {
     vec3 look = -toEye;
     vec3 down = -n;
     float upwards = max(dot(look, n), 0.0);
+    vec3 mirrored = seaHaze(reflect(look, down), fogColor) + uHazeLight * 0.35 * smoothstep(0.2, 0.66, upwards);
     vec3 out_ = refract(look, down, 1.333);
-    vec3 mirrored = seaFromInside(reflect(look, down), light);
-    float window = smoothstep(0.655, 0.74, upwards);
-    if (dot(out_, out_) < 0.01) return mirrored + uThin * light * 0.22 * smoothstep(0.35, 0.66, upwards);
+    float window = smoothstep(0.655, 0.75, upwards) * step(0.01, dot(out_, out_));
     vec3 sky = skyAt(vec3(out_.x, abs(out_.y) + 0.03, out_.z), 0.05);
-    sky += uSun * 14.0 * pow(max(dot(out_, uSunFrom), 0.0), 180.0);
-    return mix(mirrored + uThin * light * 0.3, sky * vec3(0.62, 0.95, 0.98), window);
+    sky += uSunshine * 9.0 * pow(max(dot(out_, uSunFrom), 0.0), 220.0);
+    vec3 color = mix(mirrored, sky * vec3(0.75, 0.97, 1.0) + uHazeLight * 0.25, window);
+    // The same haze as everything else down here, see underwaterLight.ts.
+    vec3 gone = 1.0 - exp(-pow(far / uSight, 1.5) * vec3(3.4, 2.4, 2.1));
+    vec3 way = vec3(look.x * uSide, look.yz);
+    return mix(color, seaHaze(way, fogColor), gone);
   }
 
   void main() {
@@ -178,8 +180,7 @@ export const WATER_FRAGMENT = /* glsl */ `
 
     #ifndef LIP
       if (!gl_FrontFacing) {
-        gl_FragColor = vec4(fromBelow(n, toEye, light), 1.0);
-        #include <fog_fragment>
+        gl_FragColor = vec4(fromBelow(n, toEye, far), 1.0);
         return;
       }
     #endif
@@ -218,7 +219,7 @@ export const WATER_FRAGMENT = /* glsl */ `
     float thin = smoothstep(0.42, 1.12, high + (ribs - 0.5) * 0.4) * smoothstep(0.0, 0.45, steep + 0.2);
     thin *= thin * (0.6 + 0.8 * ribs);
     float against = pow(max(dot(-toEye, uSunFrom), 0.0), 3.0);
-    vec3 inside = body * inner + mix(uThin, uGlow, thin * 0.35) * thin * uSunThrough * (0.5 * inner + 0.9 * against * uSun * (1.0 - under));
+    vec3 inside = body * inner + mix(uThin, uGlow, thin * 0.35) * thin * uSunThrough * (0.5 * inner + 0.9 * against * uSunshine * (1.0 - under));
 
     // The wave in front of flat water hides part of the sky, and you see its dark face instead.
     vec3 calm = reflect(-toEye, normalize(up * 0.6 + n * 0.4));
@@ -236,7 +237,7 @@ export const WATER_FRAGMENT = /* glsl */ `
     float nh = max(dot(n, half_), 0.0);
     float d = nh * nh * (a2 - 1.0) + 1.0;
     float spark = a2 / (PI * d * d) * (0.02 + 0.98 * pow(1.0 - clamp(dot(toEye, half_), 0.0, 1.0), 5.0)) * 0.25 / max(facing, 0.12);
-    water += uSun * min(spark * uGlitter, 14.0) * smoothstep(0.0, 0.08, dot(n, uSunFrom)) * shadow * (1.0 - under) * (1.0 - 0.6 * hides);
+    water += uSunshine * min(spark * uGlitter, 14.0) * smoothstep(0.0, 0.08, dot(n, uSunFrom)) * shadow * (1.0 - under) * (1.0 - 0.6 * hides);
 
     // ---- 5. Foam.
     // Here and there the net of an old wave is still afloat. The face pulls it into streaks.
