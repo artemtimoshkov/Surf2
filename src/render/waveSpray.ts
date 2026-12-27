@@ -193,8 +193,10 @@ export class WaveSpray {
     // ...and all the air in there is blown out past you.
     for (let n = this.due('spit', sp.spit * cues.closing * wave.tube, dt); n > 0; n--) {
       const dice = Math.random();
-      const d = this.air.spawn(dice < 0.42 ? 'mist' : dice < 0.86 ? 'drops' : 'threads');
+      const kind = dice < 0.42 ? 'mist' : dice < 0.86 ? 'drops' : 'threads';
+      const d = this.air.spawn(kind);
       d.x = width * lerp(0.15, 0.62, Math.random());
+      if (kind === 'mist' && Math.abs(d.x - p.u) < 1.4) d.x = p.u + 1.5; // past you, not through you
       d.z = wave.pocketZ + lerp(-3, 5, Math.random());
       d.y = lerp(wave.height(d.x, d.z) + 0.4, wave.height(0, d.z) * 0.8, Math.random() * 0.8);
       d.vx = near();

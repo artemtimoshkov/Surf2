@@ -55,7 +55,7 @@ export class Particles {
     geometry.setAttribute('aPlace', new THREE.InterleavedBufferAttribute(this.data, 4, 0)); // where, and half its size
     geometry.setAttribute('aMove', new THREE.InterleavedBufferAttribute(this.data, 4, 4)); // stretched this way, turned this far
     geometry.setAttribute('aLook', new THREE.InterleavedBufferAttribute(this.data, 4, 8)); // which picture, thickness, light, gold
-    geometry.setAttribute('aWater', new THREE.InterleavedBufferAttribute(this.data, 2, 12)); // height above the water, and its slope
+    geometry.setAttribute('aWater', new THREE.InterleavedBufferAttribute(this.data, 2, 12)); // metres above the water, and its slope
     this.mesh = new THREE.Mesh(geometry, material());
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6; // in front of everything on the water
@@ -140,8 +140,8 @@ export class Particles {
     a[i++] = p.gold;
     if (k.soft) {
       const water = Math.max(this.sea.surface(p.x, p.z), groundAt(p.x + this.sea.wave.x, p.z));
-      a[i++] = (p.y - water) / k.soft;
-      a[i] = (this.sea.surface(p.x + 0.5, p.z) - water) / 0.5 / k.soft;
+      a[i++] = p.y - water;
+      a[i] = (this.sea.surface(p.x + 0.5, p.z) - water) / 0.5;
     } else {
       a[i++] = 99;
       a[i] = 0;
@@ -184,7 +184,8 @@ function material() {
         vThrough = shinesThrough(centre, vSun);
         // Melt into the water, and fade right in front of the lens.
         vec3 from = transformed - aPlace.xyz;
-        vAbove = aWater.x + from.y / max(aPlace.w, 0.01) * min(aPlace.w * 1.4, 1.0) - from.x * aWater.y;
+        float above = (aWater.x + from.y - from.x * aWater.y) / sqrt(1.0 + aWater.y * aWater.y); // the water is a slope
+        vAbove = 0.25 + above / (0.4 + aPlace.w * 0.9);
         vLook = aLook.yzw;
         vLook.x *= smoothstep(0.6, 2.6 + aPlace.w, -centre.z);
       }`,

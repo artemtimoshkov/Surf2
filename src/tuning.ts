@@ -613,13 +613,13 @@ export const tuning = {
      * Four kinds of water in the air. See render/particles.ts.
      *   max: how many at once | gravity: m/s^2 | drag: how quickly the air has hold of it
      *   life: seconds | size, grow: metres across at first, and at the end this many times more
-     *   stretch: how long flying pulls it | thick: 0..1 | soft: metres over the water in which it melts away
+     *   stretch: how long flying pulls it | thick: 0..1 | soft: does it melt into the water, or fall back in?
      */
     kinds: {
-      drops: { max: 380, gravity: 13, drag: 1.1, life: 0.85, size: 0.85, grow: 1.8, stretch: 0.09, thick: 0.9, soft: 0 },
-      threads: { max: 150, gravity: 12, drag: 0.9, life: 0.6, size: 0.8, grow: 1.7, stretch: 0.1, thick: 0.75, soft: 0 },
-      mist: { max: 130, gravity: 0.7, drag: 2.4, life: 1.7, size: 1.3, grow: 3, stretch: 0, thick: 0.32, soft: 0.7 },
-      bursts: { max: 150, gravity: 7, drag: 1.5, life: 0.85, size: 1.4, grow: 2.2, stretch: 0.07, thick: 0.75, soft: 0.6 },
+      drops: { max: 380, gravity: 13, drag: 1.1, life: 0.85, size: 0.85, grow: 1.8, stretch: 0.09, thick: 0.9, soft: false },
+      threads: { max: 150, gravity: 12, drag: 0.9, life: 0.6, size: 0.8, grow: 1.7, stretch: 0.1, thick: 0.75, soft: false },
+      mist: { max: 130, gravity: 0.7, drag: 2.4, life: 1.7, size: 1.3, grow: 3, stretch: 0, thick: 0.32, soft: true },
+      bursts: { max: 150, gravity: 7, drag: 1.5, life: 0.85, size: 1.4, grow: 2.2, stretch: 0.07, thick: 0.75, soft: true },
     },
     breeze: 4, // m/s. It blows out to sea, so it lifts spray off the back of a wave
     rim: 2.2, // how brightly spray shines with the sun behind it
