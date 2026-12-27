@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 
 OUT = Path(__file__).resolve().parent.parent / "src/assets/water"
-rng = np.random.default_rng(7)
+rng = np.random.default_rng()  # every picture starts it afresh, so that each can be made again on its own
 
 
 def wavenumbers(n):
@@ -83,6 +83,8 @@ def waves(n=512):
     phases, the long ones higher than the short ones, most of them running with the wind.
     Then the water is pulled together at the crests, which makes them sharp and the troughs round.
     """
+    global rng
+    rng = np.random.default_rng(7)
     kx, ky = wavenumbers(n)
     k = np.maximum(np.hypot(kx, ky), 1e-6)
     peak = 7.0  # waves per tile where most of the energy is
@@ -128,6 +130,8 @@ def foam(n=1024):
     out of shape, and thicker in some places than in others.
     Where on the sea it lies is up to the shader.
     """
+    global rng
+    rng = np.random.default_rng(8)
     size = 512
     swirl = lambda strength, low, high: [noise(size, low, high, -1.6) * strength for _ in range(2)]
     net = np.zeros((size, size))
@@ -150,6 +154,8 @@ def foam(n=1024):
 
 def boil(n=512):
     """White water: round lumps on lumps on lumps, like a cauliflower, with sharp dark creases."""
+    global rng
+    rng = np.random.default_rng(9)
     h = np.zeros((n, n))
     for count, weight, bend in [(16, 1.0, 26), (75, 0.52, 13), (330, 0.27, 6), (1400, 0.12, 2)]:
         f1, _ = cells(n, count, [noise(n, 2, 30, -1.5) * bend for _ in range(2)])

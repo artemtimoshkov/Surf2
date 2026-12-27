@@ -296,7 +296,7 @@ export const WATER_FRAGMENT = /* glsl */ `
     white *= 1.0 - 0.5 * max(-lightHere, 0.0);
     // Too far out, the face goes dull and grey.
     float dull = uRide.z * smoothstep(uWave.y + 7.0, uWave.y + 24.0, s) * smoothstep(20.0, 8.0, abs(vPlace.x - 4.0));
-    water = mix(water, (uDull * 0.4 + 0.25 * dot(water, vec3(0.33))) * light, dull * 0.75);
+    water = mix(water, (uDull * 0.4 + 0.25 * dot(water, vec3(0.33))) * light, dull * 0.62);
 
     // Here comes your wave: the sun stands behind the peak and shines right through it.
     if (uCatch.z > 0.003) {

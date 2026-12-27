@@ -33,8 +33,8 @@ const COLUMNS = (() => {
   const far = [-18, -8, -2, 0, 2.2, 5, 9, 15];
   const swell = [-14, -5, 5, 14];
   const lines = [...nearest];
-  for (let u = -78.5; u <= -21; u += 3.3) lines.push(u);
-  for (let u = 21.6; u <= 80; u += 3.3) lines.push(u);
+  for (let u = -78.5; u <= -21; u += 3) lines.push(u);
+  for (let u = 21.6; u <= 80; u += 3) lines.push(u);
   for (let k = 1; k <= REACH; k++) {
     for (const side of [-1, 1]) {
       lines.push(...(k === 1 ? next : far).map((u) => side * k * spacing + u));
@@ -152,6 +152,7 @@ export class WaveMesh {
       const landing = roof * smoothstep(0.8, 1, wave.lipProgress(s)); // the lip of a tube hits the water here
       const pocket = wave.pocketness(s) * (1 - slices[REACH].foam) * wave.breaking * wave.amount;
       const danger = (1 - smoothstep(-6, 5, s)) * smoothstep(-65, -30, s);
+      const bulge = 1 + 0.13 * Math.sin(z * 0.83 + wave.x * 0.21) + 0.09 * Math.sin(z * 1.9 - wave.x * 0.33); // the foot of broken water is never a straight line
       const rippled = Math.abs(row) < 100;
 
       for (let c = 0; c < COLUMNS.length; c++) {
@@ -163,7 +164,7 @@ export class WaveMesh {
         let own = w ? w.heightInSlice(du, sl) : 0;
         if (w && sl.foam > 0.02 && du > 0) {
           const room = Math.min(Math.hypot(u - eye.x, z - eye.z), Math.hypot(u - player.u, z - player.z));
-          own = Math.max(own, wall(du / sl.width, sl.crest) * sl.foam * smoothstep(3, 9, room));
+          own = Math.max(own, wall((du / sl.width) * bulge, sl.crest) * sl.foam * smoothstep(3, 9, room));
         }
         const between = info.swell > 0 ? info.swell * (swells[info.m + REACH] || 0) : 0;
         const ripples = rippled && info.ripples > 0 ? info.ripples * sea.chop(u, z, own / (sl.crest + 0.01)) : 0;

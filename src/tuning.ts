@@ -693,7 +693,7 @@ export const tuning = {
     body: '#0a6474', // and the water of the wave itself
     thin: '#2fc7b0', // where the sun gets through
     glow: '#9df0d0', // and where it gets through best, like the lip
-    dull: '#5d7884', // far out on the shoulder, where the wave has no power
+    dull: '#557c86', // far out on the shoulder, where the wave has no power
     foam: '#f4f7f4',
     foamShade: '#7cb2ca', // foam in its own shadow
     ember: '#ff7a2e', // time is up
