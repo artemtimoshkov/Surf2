@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { chatters, sitters, sunbathers } from '../wave/beach';
 import { makeCup } from './shacks';
-import { propRow, type ShoreRow } from './scenery';
+import { propRow, type ShoreRow } from './shoreRow';
 import { weld } from './shapes';
 
 const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));

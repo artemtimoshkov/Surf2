@@ -516,6 +516,31 @@ export const tuning = {
   },
 
   /** Draws fewer pixels if the device cannot keep up. See render/quality.ts. */
+  /** What the camera makes of all the light. See render/picture.ts. */
+  picture: {
+    exposure: 1, // brighter or darker, like the opening of a lens
+    contrast: 0.18, // 0 = soft, 1 = harsh
+    saturation: 1.08, // 1 = as it is, 0 = black and white
+    bloom: 0.55, // how much very bright things glow...
+    bloomFrom: 1.1, // ...and how bright they must be. 1 = white paper in the sun
+    corners: 0.22, // darker corners
+    fill: 0.45, // soft light from everywhere. The sky's reflections do the rest
+    reflections: 0.85, // how strongly things mirror the sky
+    reflectEvery: 0.2, // hours of game time between two pictures of the sky for that
+    shadowReach: 34, // metres of shadow each way from the surfer
+    shadowPixels: 2048,
+    samples: 4, // smooth edges. 0 = jagged but faster
+  },
+
+  /** When the sea starts telling you things. Seconds. See game/cues.ts. */
+  cues: {
+    catchFrom: 9, // a wave this far off starts to show you where to be...
+    catchNow: 3, // ...and from here it says: swim
+    diveFrom: 4, // white water starts to look dangerous
+    closingFrom: 1.4, // a barrel warns you this long before it falls shut
+    ease: 6, // how quickly each sign fades in and out
+  },
+
   quality: {
     maxPixelRatio: 2, // phones report 3 or more, but nobody can see the difference
     lowFps: 50, // below this, lower the resolution

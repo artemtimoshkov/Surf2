@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GameAudio } from './audio/audio';
 import { ChaseCamera, type Shot } from './camera/chaseCamera';
 import { DebugPanel } from './debug/debugPanel';
+import { Cues } from './game/cues';
 import { Autopilot } from './game/autopilot';
 import { Game, type StateName } from './game/game';
 import { Hud } from './hud/hud';
@@ -12,7 +13,10 @@ import { Touch } from './input/touch';
 import { Stage } from './render/scene';
 import { Quality } from './render/quality';
 import { Glowing } from './render/daylight';
+import { allLoaded } from './render/assets';
 import { CrowdView } from './render/crowdView';
+import { Mountains } from './render/mountains';
+import { People } from './render/people';
 import { SeaLifeView } from './render/sealifeView';
 import { Scenery } from './render/scenery';
 import { SeaFloor } from './render/seaFloor';
@@ -29,10 +33,13 @@ import { tuning } from './tuning';
 const game = new Game();
 const { sea, player } = game;
 const autopilot = new Autopilot(); // surfs behind the menus
+const cues = new Cues(game);
 
 // --- Presentation: reads the simulation, never changes it.
 const stage = new Stage();
+const mountains = new Mountains();
 const scenery = new Scenery();
+const people = new People();
 const seaFloor = new SeaFloor();
 const waveMesh = new WaveMesh(sea);
 const whitewater = new Whitewater(sea, player);
@@ -44,11 +51,12 @@ const shoreline = new Shoreline(sea);
 const animals = new SeaLifeView(game.life, sea);
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(scenery.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
 
 const glowing = new Glowing(things);
 stage.world.add(things);
 bendable(stage.world);
+await allLoaded();
 
 const audio = new GameAudio(game);
 const hud = new Hud(game, () => touch.active);
@@ -129,6 +137,7 @@ function simulate(dt: number) {
   }
 }
 
+const focus = new THREE.Vector3(); // where the shadows are
 let last = performance.now();
 let time = 0; // seconds of play, stands still while paused
 stage.renderer.setAnimationLoop((now: number) => {
@@ -136,7 +145,10 @@ stage.renderer.setAnimationLoop((now: number) => {
   last = now;
   const dt = paused ? 0 : Math.min(realDt, tuning.maxFrame);
   time += dt;
-  if (!paused) simulate(dt);
+  if (!paused) {
+    simulate(dt);
+    cues.update(dt);
+  }
 
   // Things that happen once, when something changes.
   const dx = sea.takeShift(); // another wave became the reference: everything moves over with it
@@ -173,12 +185,16 @@ stage.renderer.setAnimationLoop((now: number) => {
     chase.update(dt, shot, game.crowd.comingUp);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
     seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
-    stage.setLight(game.day, chase.submerged);
+    stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged);
     const { daylight } = stage;
     glowing.update(daylight);
     waveMesh.setLight(daylight);
-    scenery.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
-    scenery.update(chase.camera.position.x * sea.wave.spec.dir, chase.camera.position.z, tuning.coast.shore - x, time, daylight);
+    const eye = chase.camera.position;
+    const shore = tuning.coast.shore - x;
+    mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
+    mountains.update(eye.x * sea.wave.spec.dir, eye.z);
+    scenery.update(eye.z, shore, time, daylight);
+    people.update(shore, eye.z, time);
     bend(game.trip, x);
     audio.update(dt, time, chase.submerged);
   }

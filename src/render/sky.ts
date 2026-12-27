@@ -8,6 +8,8 @@ const STARS = 420;
 /** Everything above the clouds: the blue, the sun, the moon and the stars. It goes wherever the camera goes. */
 export class Sky {
   readonly group = new THREE.Group();
+  /** Just the dome, for the things that mirror it. Without the sun: that one is a real light. */
+  readonly reflected = new THREE.Scene();
   private dome = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: {
@@ -34,7 +36,6 @@ export class Sky {
         float glow = 0.7 * pow(sun, 7.0) + 0.35 * pow(sun, 2.0) * (1.0 - up) + 0.45 * pow(moon, 12.0);
         color = mix(color, uGlow, min(glow, 1.0));
         gl_FragColor = vec4(color, 1.0);
-        #include <colorspace_fragment>
       }`,
   });
   private sun = makeOrb('#fff3c4', [[190, 0.18], [135, 0.3], [90, 1]]);
@@ -63,6 +64,7 @@ export class Sky {
     this.stars.frustumCulled = false;
     this.group.add(new THREE.Mesh(new THREE.SphereGeometry(1500, 24, 24), this.dome), this.stars, this.sun, this.moon);
     this.group.renderOrder = -1;
+    this.reflected.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 24), this.dome));
   }
 
   update(sky: Daylight) {

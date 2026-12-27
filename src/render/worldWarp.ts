@@ -45,6 +45,7 @@ export function bendable(root: THREE.Object3D) {
     if (done.has(material)) return;
     done.add(material);
     const own = material.onBeforeCompile; // the water already has a change of its own
+    const ownKey = material.customProgramCacheKey();
     material.onBeforeCompile = (shader, renderer) => {
       own.call(material, shader, renderer);
       Object.assign(shader.uniforms, uniforms);
@@ -53,7 +54,7 @@ export function bendable(root: THREE.Object3D) {
         .replace('#include <project_vertex>', BEND);
     };
     // Three.js reuses a program when this text is the same, so it has to tell the materials apart.
-    const key = `bend ${own.toString()}`;
+    const key = `bend ${ownKey}`;
     material.customProgramCacheKey = () => key;
   });
 }

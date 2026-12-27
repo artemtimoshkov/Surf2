@@ -104,12 +104,10 @@ const SHOW = /* glsl */ `
   }`;
 
 /**
- * Draws the scene through a Magic Shake: first into a picture off screen, then that
- * picture gets melted, and the result is shown and kept for the trails of the next
- * frame. When you are sober none of this runs, and the game draws straight to the screen.
+ * Looks at the picture through a Magic Shake: melts it, shows the result, and keeps
+ * that for the trails of the next frame. When you are sober none of this runs.
  */
 export class TripView {
-  private scene: THREE.WebGLRenderTarget | null = null;
   private now: THREE.WebGLRenderTarget | null = null;
   private before: THREE.WebGLRenderTarget | null = null;
   private size = new THREE.Vector2();
@@ -132,48 +130,40 @@ export class TripView {
     this.quad.frustumCulled = false;
   }
 
-  /** Make the off-screen pictures as big as the screen, or let go of them. */
+  /** Two off-screen pictures as big as the screen, or let go of them. */
   private prepare(on: boolean) {
     this.renderer.getDrawingBufferSize(this.size);
     const fewer = Math.min(1, Math.sqrt(tuning.trip.maxPixels / (this.size.x * this.size.y)));
     const { x, y } = this.size.multiplyScalar(fewer).round();
-    if (this.scene && on && this.scene.width === x && this.scene.height === y) return;
-    for (const target of [this.scene, this.now, this.before]) {
-      target?.depthTexture?.dispose();
-      target?.dispose();
-    }
-    this.scene = this.now = this.before = null;
+    if (this.now && on && this.now.width === x && this.now.height === y) return;
+    this.now?.dispose();
+    this.before?.dispose();
+    this.now = this.before = null;
     if (!on) return;
     const type = THREE.HalfFloatType;
-    const mirror = THREE.MirroredRepeatWrapping; // looking just past the edge shows no smears
-    this.scene = new THREE.WebGLRenderTarget(x, y, { type, samples: 4, wrapS: mirror, wrapT: mirror, depthTexture: new THREE.DepthTexture(x, y) });
     this.now = new THREE.WebGLRenderTarget(x, y, { type, depthBuffer: false });
     this.before = new THREE.WebGLRenderTarget(x, y, { type, depthBuffer: false });
     this.fresh = true;
   }
   private fresh = true; // nothing in `before` yet
 
-  /** False if there is nothing to do, and the scene should be drawn the normal way. */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, trip: Trip, dt: number): boolean {
-    const k = trip.level;
-    if (k <= 0) {
-      if (this.scene) this.prepare(false);
-      return false;
-    }
+  /** Let go of everything. For when it has worn off. */
+  stop() {
+    if (this.now) this.prepare(false);
+  }
+
+  /** `picture` is what a sober person would see, in linear colours. `depth` is how far away things are. */
+  render(picture: THREE.Texture, depth: THREE.Texture, camera: THREE.PerspectiveCamera, trip: Trip, dt: number) {
     this.prepare(true);
-    const { renderer, melt } = this;
+    const { melt } = this;
     const u = melt.uniforms;
     const s = tuning.trip;
-
-    renderer.setRenderTarget(this.scene);
-    renderer.render(scene, camera);
-
-    u.tScene.value = this.scene!.texture;
-    u.tDepth.value = this.scene!.depthTexture;
+    u.tScene.value = picture;
+    u.tDepth.value = depth;
     u.tBefore.value = this.before!.texture;
     u.uUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     u.uEye.value.setFromMatrixPosition(camera.matrixWorld);
-    u.k.value = k * s.melt;
+    u.k.value = trip.level * s.melt;
     u.t.value = trip.time;
     u.uAspect.value = this.size.x / this.size.y;
     u.uColour.value = s.colour;
@@ -187,7 +177,6 @@ export class TripView {
     }
     this.show.uniforms.tPicture.value = this.before!.texture;
     this.draw(this.show, null);
-    return true;
   }
 
   private draw(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {

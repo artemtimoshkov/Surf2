@@ -3,7 +3,7 @@ import { tuning } from '../tuning';
 import { hash, lerp, smoothstep } from '../utils/math';
 import { bumpAt, depthAt } from '../wave/ground';
 import { palette } from './palette';
-import { ShoreRow } from './scenery';
+import { ShoreRow } from './shoreRow';
 import { shape } from './shapes';
 
 const LENGTH = 300; // drawn this far each way along the coast

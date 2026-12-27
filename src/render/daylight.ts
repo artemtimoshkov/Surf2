@@ -87,15 +87,18 @@ function place(out: THREE.Vector3, along: number, up: number) {
   out.set(Math.sin(along * RAD) * flat, Math.sin(up * RAD), Math.cos(along * RAD) * flat);
 }
 
+/** Materials that take light and can glow. */
+type Lit = THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+
 /**
  * Some things glow a little by themselves: foam, clouds, wakes. In daylight that keeps
  * them crisp, at night they would shine like lamps. This turns them all down together.
  * Anything marked `userData.neon` does the opposite, and lights up in the dark.
  */
 export class Glowing {
-  private emissive: { material: THREE.MeshLambertMaterial; own: THREE.Color }[] = [];
+  private emissive: { material: Lit; own: THREE.Color }[] = [];
   private flat: { material: THREE.MeshBasicMaterial; own: THREE.Color }[] = [];
-  private neon = new Set<THREE.MeshLambertMaterial>();
+  private neon = new Set<Lit>();
 
   constructor(root: THREE.Object3D) {
     const seen = new Set<THREE.Material>();
@@ -105,7 +108,7 @@ export class Glowing {
       if (seen.has(material)) return;
       seen.add(material);
       if (material instanceof THREE.MeshBasicMaterial) this.flat.push({ material, own: material.color.clone() });
-      if (!(material instanceof THREE.MeshLambertMaterial)) return;
+      if (!(material instanceof THREE.MeshLambertMaterial || material instanceof THREE.MeshStandardMaterial)) return;
       if (material.userData.neon) this.neon.add(material);
       else if (material.emissive.getHex() !== 0) this.emissive.push({ material, own: material.emissive.clone() });
     });
