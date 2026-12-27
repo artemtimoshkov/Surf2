@@ -199,7 +199,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     chase.update(dt, shot, game.crowd.comingUp);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
     seaFloor.update(tuning.coast.shore - x, inScene.copy(chase.camera.position).setX(chase.camera.position.x * sea.wave.spec.dir), chase.submerged);
-    stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged);
+    stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged, walking, dt);
     const { daylight } = stage;
     glowing.update(daylight);
     waveMesh.setLight(daylight);
@@ -207,7 +207,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     const eye = chase.camera.position;
     const shore = tuning.coast.shore - x;
     mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
-    mountains.update(eye.x * sea.wave.spec.dir, eye.z);
+    mountains.update(eye.x * sea.wave.spec.dir, eye.z, daylight, game.day.hour);
     scenery.update(eye.z, shore, time, daylight);
     people.update(shore, eye.z, time);
     bend(game.trip, x);

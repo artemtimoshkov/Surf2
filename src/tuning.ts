@@ -133,6 +133,10 @@ export const tuning = {
     hoursPerMinute: 2.7, // how fast the day goes by
     eveningPace: 0.55, // from 17 to 20 o'clock it goes this much slower: sunsets are worth it
     nightPace: 1.5, // and at night faster
+    wind: 0.0009, // how fast the clouds drift, in half turns round the horizon per second
+    mackerel: 0.55, // little high clouds that come out for the sunset. 0 = none
+    stars: 2600,
+    milkyWay: 0.45, // how bright. 0 = none
   },
 
   /** The Magic Shake, and what comes after it. */
@@ -519,17 +523,38 @@ export const tuning = {
   /** What the camera makes of all the light. See render/picture.ts. */
   picture: {
     exposure: 1, // brighter or darker, like the opening of a lens
-    contrast: 0.18, // 0 = soft, 1 = harsh
-    saturation: 1.08, // 1 = as it is, 0 = black and white
-    bloom: 0.55, // how much very bright things glow...
-    bloomFrom: 1.1, // ...and how bright they must be. 1 = white paper in the sun
-    corners: 0.22, // darker corners
-    fill: 0.45, // soft light from everywhere. The sky's reflections do the rest
-    reflections: 0.85, // how strongly things mirror the sky
+    shoulder: 0.58, // the film is honest up to here, and rolls off towards white above it
+    blacks: 0.012, // how much the darkest shadows sink
+    contrast: 0.12, // 0 = soft, 1 = harsh
+    saturation: 1.12, // 1 = as it is, 0 = black and white
+    shadows: '#f1fbff', // a breath of teal in the dark parts...
+    highlights: '#fffaf0', // ...and of warmth in the bright ones
+    nightEyes: 0.45, // by moonlight we hardly see colours, only blue. 0 = we do
+    bloom: 0.4, // how much very bright things glow...
+    bloomFrom: 1.3, // ...and how bright they must be. 1 = white paper in the sun
+    corners: 0.25, // darker corners
+    fill: 1, // soft light from everywhere. The sky's reflections do the rest
+    reflections: 1, // how strongly things mirror the sky
     reflectEvery: 0.2, // hours of game time between two pictures of the sky for that
     shadowReach: 34, // metres of shadow each way from the surfer
     shadowPixels: 2048,
+    shadowSoft: 1.8, // how blurred the edges of shadows are, in shadow pixels
+    rim: 0.55, // the low sun shining round everybody from behind
+    fogNear: 70, // metres. Things start to turn into haze here...
+    fogFar: 1350, // ...and from here on there is nothing else. The sea ends a little before that, which leaves a clean horizon
     samples: 4, // smooth edges. 0 = jagged but faster
+    bloomSteps: 5, // how wide the glow spreads. Each step is twice as wide as the one before
+    cheapBelow: 0.7, // slow machines draw fewer pixels. Below this part of the full sharpness the picture also gets...
+    cheapSamples: 2, // ...rougher edges...
+    cheapBloomSteps: 3, // ...and a smaller glow
+  },
+
+  /** The hills far away. See render/mountains.ts. */
+  mountains: {
+    haze: 0.06, // how much of them the air swallows per kilometre
+    sun: 1.25, // they get a little more sun than the beach. 1 = the same...
+    lowSun: 2, // ...and this much at the end of the day, when they glow
+    cloudShadows: 0.6, // how dark the shadows of the clouds on them are. 0 = none
   },
 
   /** When the sea starts telling you things. Seconds. See game/cues.ts. */
