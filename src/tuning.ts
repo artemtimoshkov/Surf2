@@ -695,10 +695,10 @@ export const tuning = {
     glow: '#9df0d0', // and where it gets through best, like the lip
     dull: '#5d7884', // far out on the shoulder, where the wave has no power
     foam: '#f4f7f4',
-    foamShade: '#86aebf', // foam in its own shadow
+    foamShade: '#7cb2ca', // foam in its own shadow
     ember: '#ff7a2e', // time is up
     ripples: 1, // how rough the surface is. 0 = a mirror
-    murk: 0.2, // how quickly the bottom disappears, per metre of water
+    murk: 0.24, // how quickly the bottom disappears, per metre of water
     glitter: 1, // sparks of sun
     sunThrough: 1, // how much light comes through a crest
     lumps: 1.9, // how lumpy broken water is, metres

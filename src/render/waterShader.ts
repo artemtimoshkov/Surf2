@@ -133,6 +133,7 @@ export const WATER_FRAGMENT = /* glsl */ `
     vec3 out_ = refract(look, down, 1.333);
     float window = smoothstep(0.655, 0.75, upwards) * step(0.01, dot(out_, out_));
     vec3 sky = skyAt(vec3(out_.x, abs(out_.y) + 0.03, out_.z), 0.05);
+    sky += uSunshine * 0.1 * pow(max(dot(out_, uSunFrom), 0.0), 5.0);
     sky += uSunshine * 9.0 * pow(max(dot(out_, uSunFrom), 0.0), 220.0);
     vec3 color = mix(mirrored, sky * vec3(0.75, 0.97, 1.0) + uHazeLight * 0.25, window);
     // The same haze as everything else down here, see underwaterLight.ts.
@@ -205,9 +206,11 @@ export const WATER_FRAGMENT = /* glsl */ `
     vec3 reflected = skyAt(bounce, rough);
 
     // ---- 3. The inside.
-    float ndl = max(dot(n, side), 0.0);
+    // Light goes in on one side of a ripple and comes out a bit further, so relief shows even where nothing is mirrored.
+    vec3 relief = normalize(up - across * tilt.x * 2.5 - vec3(0.0, 0.0, 1.0) * tilt.y * 2.5);
+    float ndl = max(dot(relief, side), 0.0);
     float shade = mix(0.62, 1.0, shadow);
-    vec3 inner = (fromSky + fromSide * (0.3 + 0.9 * ndl)) * shade;
+    vec3 inner = (fromSky + fromSide * (0.12 + 1.15 * ndl)) * shade;
     float shallow = exp(-vFoam.z * 0.22);
     vec3 body = mix(uDeep, uBody, clamp(0.15 + 0.5 * facing + 0.55 * high, 0.0, 1.0));
     body = mix(body, uThin * 0.55, shallow * 0.7);
@@ -219,7 +222,8 @@ export const WATER_FRAGMENT = /* glsl */ `
     float thin = smoothstep(0.42, 1.12, high + (ribs - 0.5) * 0.4) * smoothstep(0.0, 0.45, steep + 0.2);
     thin *= thin * (0.6 + 0.8 * ribs);
     float against = pow(max(dot(-toEye, uSunFrom), 0.0), 3.0);
-    vec3 inside = body * inner + mix(uThin, uGlow, thin * 0.35) * thin * uSunThrough * (0.5 * inner + 0.9 * against * uSunshine * (1.0 - under));
+    body *= 0.7 + 0.6 * mix(big.z, ribs, clamp(steep * 1.5, 0.0, 1.0));
+    vec3 inside = body * inner + mix(uThin, uGlow, thin * 0.35) * thin * uSunThrough * (0.5 * inner + 1.5 * against * uSunshine * (1.0 - under));
 
     // The wave in front of flat water hides part of the sky, and you see its dark face instead.
     vec3 calm = reflect(-toEye, normalize(up * 0.6 + n * 0.4));
@@ -271,10 +275,11 @@ export const WATER_FRAGMENT = /* glsl */ `
       float height = l1.z * 0.55 + l2.z * 0.45;
       float crease = smoothstep(0.12, 0.62, height); // dark between the lumps
       float foot = smoothstep(0.0, 0.34 + 0.1 * uDive.y, high + (height - 0.5) * 0.1); // hardly any light gets down there
-      vec3 lit = fromSky * mix(0.4, 1.0, crease) * (0.62 + 0.38 * bump.y)
+      // Light bounces about between the bubbles, so shadows in foam are pale and blue, never grey.
+      vec3 lit = (fromSky + fromSide * uFoamShade * 0.22) * mix(0.55, 1.0, crease) * (0.62 + 0.38 * bump.y)
                + fromSide * (0.2 * crease + 0.95 * max(dot(bump, side), 0.0)) * shadow * mix(0.55, 1.0, crease);
       vec3 mass = mix(uFoamShade, uFoam, smoothstep(0.2, 0.75, height) * 0.65 + 0.35 * netB.g) * lit * (0.8 + 0.3 * netB.r);
-      mass = mix(mix(uBody, uFoamShade, 0.35 * height) * light * mix(0.7, 0.45, uDive.y), mass, foot);
+      mass = mix(mix(uBody, uFoamShade * vec3(0.6, 0.95, 1.0), 0.45 * height * height) * light * mix(0.75, 0.5, uDive.y), mass, foot);
       float solid = smoothstep(0.18, 0.62, broken + (height - 0.45) * 0.7 + (net - 0.5) * 0.3);
       white = mix(white, mass, smoothstep(0.1, 0.5, broken));
       cover = max(cover, solid);
@@ -324,7 +329,7 @@ export const WATER_FRAGMENT = /* glsl */ `
       float run = textureLod(tFoam, vec2(round_ * 0.5, vWater.y * 5.0 / PATTERN - uTime * 0.35), 2.5).b;
       run = pow(run, 4.0) * (0.2 + 1.6 * ribs * ribs) * 0.55 + (0.25 + ribs) * mouth * mouth * (0.35 + 0.9 * uClosing);
       vec3 runLight = mix(uEmber * 1.5, uGlow, smoothstep(0.0, 0.4, uTube.w) * (1.0 - uClosing));
-      glow += runLight * under * uTube.z * run * mouth * light * 0.45;
+      glow += runLight * under * uTube.z * run * mouth * light * 0.75;
     }
 
     #ifdef LIP
@@ -337,7 +342,7 @@ export const WATER_FRAGMENT = /* glsl */ `
       // The sun comes in through the roof, most where it is thinnest.
       float roof = vLip.z * uTube.x;
       float thinnest = pow(vLip.x, 3.0) * 0.3 + 0.3 * mouth * mouth;
-      glow += mix(uThin, uGlow, vLip.x * mouth) * light * roof * (0.025 + thinnest) * (0.1 + 2.4 * ribs * ribs) * (1.0 - 0.5 * uClosing);
+      glow += mix(uThin, uGlow, vLip.x * mouth) * light * roof * (0.035 + 1.3 * thinnest) * (0.1 + 2.4 * ribs * ribs) * (1.0 - 0.5 * uClosing);
     #else
       // The lip just above you is within reach.
       vec2 bead = vec2((vPlace.z - uSurfer.y - 1.0) / 2.4, (vPlace.x - 0.1) / 0.35);
