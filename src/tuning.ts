@@ -603,10 +603,24 @@ export const tuning = {
     squashSpring: 190, // how fast it springs back
     squashDamping: 11, // how soon it settles
     tuck: 0.6, // crouch in the air and in the barrel
-    stride: 0.42, // how far the legs swing when walking
-    kneeLift: 0.26,
+    stride: 0.4, // how far the legs swing when walking
+    kneeLift: 0.3,
     runLean: 0.16, // leaning into a jog
     absorbRate: 4, // how fast the knees recover after a landing or a driving turn
+  },
+
+  /** How people look. Their shapes come from tools/bake_people.py. */
+  people: {
+    size: 1.4, // bigger than life, so that you read well from the camera
+    near: 26, // metres: closer than this people get their good shape, and a shadow
+    behind: 9, // metres behind the camera before we stop drawing somebody
+    dryTime: 25, // seconds on the sand until clothes and hair are dry
+    blinkEvery: 3.6, // seconds, more or less
+    blinkTime: 0.16,
+    hairSwing: 0.5, // how far loose hair swings behind a moving head, radians at most
+    hairSpring: 60,
+    hairDamping: 7,
+    landingShadow: 0.42, // how dark the spot is where you will land
   },
 
   fadeTime: 0.5, // seconds to fade in when you start over

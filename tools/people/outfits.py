@@ -1,0 +1,214 @@
+"""What everybody wears. One function per person: it returns the tight things, the loose things, the hair, and extras."""
+from functools import reduce
+
+import numpy as np
+from PIL import Image
+
+import wardrobe as w
+from mesh import cut, islands
+from paint import Picture, cloth, flowers, hair, hexed, mix, print_palms, print_sun_wave, step
+from wardrobe import Tight
+
+
+def style_hair(mh, look, points, person, density=430, care=0.55, swing=0.0, strands=None, under=None):
+    """Hair of the MakeHuman set, dyed. `swing` is how far down it is loose: 0 not at all.
+    `under` is the height of a hat's band: no hair above it."""
+    name, dark, light = person['hair']
+    file = f'{mh.folder}/textures/hair_{name}.'
+    if strands:
+        picture = Picture(Image.new('RGB', (4, 4), '#808080'))
+    else:
+        picture = Picture(Image.open(file + 'png').convert('RGBA'), 2)
+    piece = w.garment(mh, look, points, f'hair_{name}', lambda p: True, hair(picture, dark, light, person.get('streaks', 0.35), strands), None, density, care)
+    piece.share = strands is None
+    piece.rim = None
+    if strands:
+        comb(piece)
+    if under:
+        cut(piece, under - piece.points[:, 1])
+    n = len(piece.points)
+    head, loose = look.names.index('head'), look.names.index('hair')
+    free = np.zeros(n)
+    if swing:
+        root = look.neck + [0, 0.13, -0.02]
+        free = step(0.02, swing, root[1] - piece.points[:, 1] + 0.4 * np.maximum(0, root[2] - 0.08 - piece.points[:, 2]))
+    piece.bones = np.tile([head, loose, 0, 0], (n, 1))
+    piece.weights = np.stack([1 - free * 0.85, free * 0.85, 0 * free, 0 * free], axis=1)
+    piece.extra['swing'] = 0.6 * free
+    return piece
+
+
+def comb(piece):
+    """Turn the picture of every lock of hair so that the strands run along the lock."""
+    lock, patch = islands(piece.tris, len(piece.points)), islands(piece.uvtris, len(piece.uv))
+    corner, spot = piece.tris.ravel(), piece.uvtris.ravel()
+    for k in np.unique(patch[spot]):
+        mine = patch[spot] == k
+        whole = piece.points[np.unique(corner[lock[corner] == lock[corner[mine][0]]])]
+        along = np.linalg.svd(whole - whole.mean(axis=0), full_matrices=False)[2][0]
+        uv, height = piece.uv[spot[mine]], piece.points[corner[mine]] @ along
+        way = np.linalg.lstsq(uv - uv.mean(axis=0), height - height.mean(), rcond=None)[0]
+        way = way / max(np.linalg.norm(way), 1e-9)
+        own = np.unique(spot[mine])
+        piece.uv[own] = piece.uv[own] @ np.array([[way[0], -way[1]], [way[1], way[0]]])
+
+
+def wears(tight=(), loose=(), hair=None, more=()):
+    return dict(tight=list(tight), loose=list(loose), hair=hair, more=list(more))
+
+
+def hem_swing(piece, top, bottom, much):
+    """The lower, the looser."""
+    piece.extra['swing'] = much * step(top, bottom, piece.points[:, 1])
+    return piece
+
+
+def you(mh, look, points, person):
+    """Yellow rash vest, pink board shorts."""
+    art = print_sun_wave(sun='#ff5a36', wave='#fffaf0', deep='#0d6f8a')
+    shirt = w.tee(mh, look, points, cloth('#ffc814', w.tee_print('#e2540f', art, art, look, (0.075, -0.115), (0, -0.20), 0.062, 0.25), rough=0.72, seed=2, fade=0.05), loose=0.001)
+    shorts = w.boardshorts(mh, look, points, cloth('#e8348b', w.shorts_print(look, '#ffd21f', 'flowers', '#ff9ccb'), rough=0.78, seed=5, fade=0.06), length=0.74, waist=-0.008)
+    return wears(loose=[hem_swing(shirt, look.armpit, look.hip[1], 0.12), hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)], hair=style_hair(mh, look, points, person, density=900, swing=0.16, strands=(3.0, 330)))
+
+
+def both(*covers):
+    """A tight garment that is only where all of these say it is."""
+    return lambda look, p, on_arm, on_leg: reduce(np.minimum, [cover(look, p, on_arm, on_leg) for cover in covers])
+
+
+def ends(arm=None, leg=None):
+    return lambda look, p, on_arm, on_leg: w.limb_end(look, p, on_arm, on_leg, arm, leg)
+
+
+def neck(up=0.0, dip=0.0):
+    return lambda look, p, on_arm, on_leg: np.where(on_arm > 0.4, w.BIG, w.neckline(look, p, up, dip))
+
+
+def straps(**shape):
+    return lambda look, p, on_arm, on_leg: np.where((on_arm > 0.6) | (p[:, 1] > look.neck[1] + 0.03), -1, w.tank(look, p, **shape))
+
+
+def legs_free(rise=0.115):
+    return lambda look, p, on_arm, on_leg: np.where(on_arm > 0.3, -1, w.leg_opening(look, p, rise))
+
+
+def above(height):
+    return lambda look, p, on_arm, on_leg: p[:, 1] - height(look)
+
+
+def below(height):
+    return lambda look, p, on_arm, on_leg: height(look) - p[:, 1]
+
+
+def undyed(out, where):
+    for dye in ('dye_a', 'dye_b'):
+        out[dye] = out[dye] * (1 - where)
+
+
+def side_panels(look, colour, stripe=None):
+    """Swimwear with darker sides and sleeves, which makes a body look quick."""
+    def pattern(t, rgb, out):
+        x = np.abs(t.pos[:, 0])
+        side = np.where(t.on_arm > 0.5, 0.02, x - 0.088 - 0.03 * np.sin((t.pos[:, 1] - look.waist) * 8))
+        dark = step(-0.0008, 0.0008, side)
+        undyed(out, dark)
+        rgb = mix(rgb, hexed(colour), dark)
+        if stripe:
+            line = step(0.0045, 0.0037, np.abs(side)) * (t.on_arm < 0.5)
+            undyed(out, line)
+            rgb = mix(rgb, hexed(stripe), line)
+        return rgb
+    return pattern
+
+
+def printed(look, flower, heart, size=0.10, seed=8):
+    """Flowers all over."""
+    def pattern(t, rgb, out):
+        petal, middle, which = flowers(t.pos, t.normal, size, seed)
+        undyed(out, petal * 0.9)
+        rgb = mix(rgb, hexed(flower) * (0.85 + 0.15 * which)[:, None], petal * 0.9)
+        return mix(rgb, hexed(heart), middle * 0.9)
+    return pattern
+
+
+def kai(mh, look, points, person):
+    shorts = w.boardshorts(mh, look, points, cloth('#f4f4f4', w.shorts_print(look, '#fff3dc', 'stripes'), dye='a', rough=0.8, seed=7), length=0.8)
+    return wears(loose=[hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)], hair=style_hair(mh, look, points, person))
+
+
+def maya(mh, look, points, person):
+    suit = Tight(both(ends(arm=1.93), neck(0.012), legs_free(0.10)), w.lycra('#f6f6f6', side_panels(look, '#1b2233', '#fff1d6')), iron=7)
+    return wears(tight=[suit], hair=style_hair(mh, look, points, person, density=520))
+
+
+def finn(mh, look, points, person):
+    suit = Tight(both(ends(arm=1.92, leg=1.88), neck(0.03)), w.wetsuit(look, '#f4f4f4', '#f3e7cf', print_sun_wave('#f3e7cf', '#17191d', '#f3e7cf')), thickness=0.004)
+    return wears(tight=[suit], hair=style_hair(mh, look, points, person))
+
+
+def lani(mh, look, points, person):
+    suit = Tight(both(ends(arm=0.62, leg=0.42), neck(0.025)), w.wetsuit(look, '#f4f4f4', '#ffd9e6', seed=6), thickness=0.0035, iron=6)
+    return wears(tight=[suit], hair=style_hair(mh, look, points, person, swing=0.2))
+
+
+def rosa(mh, look, points, person):
+    vest = Tight(both(ends(arm=1.9), neck(0.018), above(lambda k: k.hip[1] - 0.03)), w.lycra('#f6f6f6', w.tee_print(None, look=look, sleeves='#243a5e')), iron=7)
+    shorts = w.boardshorts(mh, look, points, cloth('#27406a', w.shorts_print(look, '#ffb45e', 'flowers', '#6fb7c9', seed=9), rough=0.8, seed=9), length=0.36, flare=0.012, waist=-0.006)
+    return wears(tight=[vest], loose=[hem_swing(shorts, look.crotch, look.leg[1][1], 0.1)], hair=style_hair(mh, look, points, person))
+
+
+def otto(mh, look, points, person):
+    palms = print_palms('#23415c', '#ffb03a')
+    shirt = w.tee(mh, look, points, cloth('#f4f4f4', w.tee_print(None, palms, palms, look, (0.07, -0.12), (0, -0.21), 0.07, 0.26), dye='a', rough=0.8, seed=3))
+    shorts = w.boardshorts(mh, look, points, cloth('#f4f4f4', w.shorts_print(look, '#2b3550', 'panel'), dye='b', rough=0.85, seed=11), length=0.88, waist=-0.008)
+    return wears(loose=[hem_swing(shirt, look.armpit, look.hip[1], 0.14), hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)], hair=style_hair(mh, look, points, person))
+
+
+def lace(mh, fabric):
+    """The dress keeps the holes of its lace."""
+    holes = Picture(Image.open(f'{mh.folder}/textures/outfit_toigo_bodice_dress_with_lace_ruffle_skirt.png').convert('RGBA'), 2)
+
+    def paint(t):
+        out = fabric(t)
+        out['alpha'] = holes(t.uv)[:, 3]
+        return out
+    return paint
+
+
+def zoe(mh, look, points, person):
+    gown = w.dress(mh, look, points, lace(mh, cloth('#f5f5f5', printed(look, '#fff6e2', '#ffb42e', 0.085), dye='a', rough=0.85, seed=13)))
+    hat = w.straw_hat(mh, look, points, w.straw())
+    band = hat.extra['band'] = hat.points[:, 1].min() + 0.032
+    hat.care = 2.0
+    return wears(loose=[hem_swing(gown, look.waist, look.leg[1][1], 0.5)], hair=style_hair(mh, look, points, person, swing=0.2, under=band + 0.004), more=[hat])
+
+
+def sam(mh, look, points, person):
+    palms = print_palms('#fff3dc', '#ff8a4c')
+    shirt = w.tee(mh, look, points, cloth('#f4f4f4', w.tee_print('#fff3dc', palms, None, look, (0, -0.16), front_size=0.2), dye='a', rough=0.85, seed=14), loose=0.002)
+    shorts = w.boardshorts(mh, look, points, cloth('#c9b48e', w.shorts_print(look, '#c9b48e'), rough=0.9, seed=15), length=0.86, waist=-0.008)
+    return wears(loose=[hem_swing(shirt, look.armpit, look.hip[1], 0.16), hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)], hair=style_hair(mh, look, points, person))
+
+
+def ines(mh, look, points, person):
+    fabric = w.lycra('#f6f6f6', printed(look, '#fff1dc', '#ffb42e', 0.07, 5))
+    top = Tight(both(straps(scoop_front=0.115, scoop_back=0.13), above(lambda k: k.chest[1] - 0.105)), fabric, iron=6)
+    bottoms = Tight(both(legs_free(0.085), below(lambda k: k.waist + 0.035)), fabric)
+    return wears(tight=[top, bottoms], hair=style_hair(mh, look, points, person, swing=0.2), more=[w.sunglasses(look)])
+
+
+def ravi(mh, look, points, person):
+    shorts = w.boardshorts(mh, look, points, cloth('#f4f4f4', w.shorts_print(look, '#ffe9b8', 'flowers', '#ffffff', seed=12), dye='a', rough=0.8, seed=16), length=0.6)
+    return wears(loose=[hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)], hair=style_hair(mh, look, points, person))
+
+
+def moana(mh, look, points, person):
+    """She runs the Magic Shake shack: purple hair to match the drink."""
+    shirt = w.tee(mh, look, points, cloth('#fff4e2', w.tee_print('#ff7a4c', look=look), rough=0.85, seed=17), female=True)
+    shirt.extra['over'] = w.apron(look)
+    shorts = w.boardshorts(mh, look, points, cloth('#3a5a80', w.shorts_print(look, '#3a5a80'), rough=0.9, seed=18), length=0.9)
+    shorts.extra['over'] = w.apron(look)
+    return wears(loose=[shirt, hem_swing(shorts, look.crotch, look.leg[1][1], 0.1)], hair=style_hair(mh, look, points, person, swing=0.2))
+
+
+OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, sam=sam, ines=ines, ravi=ravi, moana=moana)

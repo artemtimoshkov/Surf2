@@ -1,0 +1,468 @@
+import * as THREE from 'three';
+import { tuning } from '../tuning';
+import { clamp, damp, lerp, smoothstep } from '../utils/math';
+import type { Rider } from '../player/rider';
+import type { Sea } from '../wave/sea';
+import { DECK } from './boards';
+import type { Body } from './bodies';
+import { Pose, Skeleton } from './skeleton';
+
+const DEG = Math.PI / 180;
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const OUT_TO_SEA = new THREE.Vector3(-1, 0, 0.35);
+const GROUND = -0.045; // the sand, measured from where a walker is
+/** Angle left over after removing whole turns. */
+const offTurn = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+
+/**
+ * Moves one surfer: you, or anybody else (see crowd.ts). There are no animation files: each frame we work out from
+ * the physics where hands, feet, hips and chest should be and which way they face, and the skeleton does the rest.
+ * A pose is just a list of such places, so blending between two is easy.
+ *
+ * Stance is "regular": left foot forward, chest facing the wave.
+ */
+export class Puppet {
+  /** From the poses below (in body metres, the middle of the board at the origin) to the scene. Measured from the rider's own z. */
+  readonly world = new THREE.Matrix4();
+  readonly boardWorld = new THREE.Matrix4();
+  /** Where the rider is: (scene x, height, metres from the rider's own z). `write` leaves this out, the others have it in. */
+  readonly spot = new THREE.Vector3();
+  readonly skeleton: Skeleton;
+  /** 1 = dripping, 0 = dry. */
+  wet = 1;
+
+  private bodyWorld = new THREE.Matrix4();
+  private squeeze = new THREE.Vector3();
+  private boardAt = new THREE.Vector3();
+  private boardTurn = new THREE.Quaternion();
+
+  private lean = 0;
+  private crouch = 0;
+  private grab = 0; // hand on the rail, in the air
+  private armSwing = 0;
+  private time: number;
+  private twist = 0; // spin and flip still to be straightened out, radians
+  private pitch = 0;
+  private squash = 0; // + = squashed flat, - = stretched tall
+  private squashRate = 0;
+  private strokes = 0; // paddling cycle, radians
+  private stride = 0; // walking cycle, radians
+  private nextBlink = 1;
+  private hairLag = new THREE.Vector3(); // how far the hair is behind the head, in head metres
+  private hairRate = new THREE.Vector3();
+  private headWas = new THREE.Vector3();
+
+  // Reused: the board's own axes, and the poses.
+  private fwd = new THREE.Vector3();
+  private up = new THREE.Vector3();
+  private right = new THREE.Vector3();
+  private left = new THREE.Vector3();
+  private spine = new THREE.Vector3(); // which way the surfer's back points
+  private basis = new THREE.Matrix4();
+  private tumbleTurn = new THREE.Euler();
+  private tmp = new THREE.Vector3();
+  private tmp2 = new THREE.Vector3();
+  private turn = new THREE.Quaternion();
+  private pose = new Pose();
+  private lyingPose = new Pose();
+  private sittingPose = new Pose();
+  private walkingPose = new Pose();
+
+  constructor(
+    private sea: Sea,
+    private rider: Rider,
+    private body: Body,
+    private seed = 0,
+  ) {
+    this.skeleton = new Skeleton(body.joints);
+    this.time = seed * 1.7; // or two dozen people would rock and breathe as one
+  }
+
+  update(dt: number) {
+    const p = this.rider;
+    const ps = tuning.pose;
+    this.time += dt;
+    this.wet = p.afoot > 0.5 && !p.isWet ? Math.max(0, this.wet - dt / tuning.people.dryTime) : 1;
+
+    this.lean = lerp(this.lean, p.steer * lerp(0.35, 1, p.carve) * p.stand, damp(ps.leanRate, dt));
+    this.armSwing = lerp(this.armSwing, this.lean, damp(ps.leanRate * 0.45, dt)); // arms lag the body
+    const tuck = p.airborne || p.inBarrel ? ps.tuck : 0;
+    const wantCrouch = ps.crouchSpeed * (p.speed / tuning.speed.max) + ps.crouchCarve * p.carve + p.absorb + tuck;
+    this.crouch = lerp(this.crouch, clamp(wantCrouch, 0, 1), damp(ps.leanRate, dt));
+    this.grab = lerp(this.grab, p.airborne && p.stand > 0.9 ? 1 : 0, damp(7, dt));
+    this.strokes += p.effort * dt * ps.strokeRate;
+    this.stride += ((p.speed * dt) / tuning.walk.step) * Math.PI; // two steps make a full turn
+
+    // In the air the board shows the real rotation. After landing, whatever was
+    // left over swings smoothly straight instead of snapping.
+    if (p.airborne) {
+      this.twist = p.spin;
+      this.pitch = p.flip;
+    } else {
+      this.twist = lerp(offTurn(this.twist), 0, damp(9, dt));
+      // Diving: nose down, then nose up.
+      const nose = (p.diving ? 1 : -1) * 4 * p.under * (1 - p.under) * ps.divePitch;
+      this.pitch = lerp(offTurn(this.pitch), nose, damp(12, dt));
+    }
+
+    // Squash and stretch: a spring that `absorb` keeps pushing down.
+    const step = Math.min(dt, 1 / 30); // a long frame would make the spring explode
+    this.squashRate += ((p.absorb - this.squash) * ps.squashSpring - this.squashRate * ps.squashDamping) * step;
+    this.squash += this.squashRate * step;
+
+    if (p.tumbling) this.tumbling();
+    else this.surfing();
+    this.skeleton.blink = this.blinking(dt);
+    this.swingHair(dt);
+    this.skeleton.solve(this.pose);
+    this.toWorld(p.tumbling ? 0 : clamp(this.squash, -1, 1) * ps.squash);
+  }
+
+  /** Write the bones where the shader can read them. */
+  write(out: Float32Array, offset: number) {
+    this.skeleton.write(out, offset, this.bodyWorld);
+  }
+
+  /** On or with the board: a blend of standing, lying, sitting and walking. */
+  private surfing() {
+    const p = this.rider;
+    const bob = Math.sin(this.time * 2.6) * 0.05 * (1 - p.stand);
+    const y = p.airborne || p.under > 0 ? p.y : lerp(this.sea.surface(p.u, p.z), p.y, smoothstep(0, 1, p.afoot));
+    this.spot.set(p.u, y + 0.06 + bob * (1 - p.afoot), 0);
+    this.aimBoard();
+    if (p.stand > 0.005) this.standing(this.pose);
+    if (p.stand < 0.995) {
+      this.lying(this.lyingPose);
+      if (p.sit > 0.005) this.lyingPose.blend(this.lyingPose, this.sitting(this.sittingPose), p.sit);
+      this.popUp(p.stand);
+    }
+    if (p.afoot > 0) {
+      // Stepping off is one more blend, and the board goes along with it.
+      const t = smoothstep(0, 1, p.afoot);
+      this.pose.blend(this.pose, this.walking(this.walkingPose), t);
+      this.carryBoard(t);
+    }
+  }
+
+  private toWorld(flat: number) {
+    const size = tuning.people.size;
+    this.squeeze.set(size * (1 + flat * 0.5), size * (1 - flat), size * (1 + flat * 0.5));
+    this.world.compose(this.spot, this.turn.identity(), this.squeeze);
+    this.boardWorld.compose(this.boardAt, this.boardTurn, this.tmp.set(1, 1, 1)).premultiply(this.world);
+    const s = this.body.stretch;
+    // Taller and shorter people all have their feet on the same deck.
+    const floor = this.rider.tumbling ? 0 : lerp(DECK, GROUND, this.rider.afoot) * (1 - s);
+    this.tmp.copy(this.up).multiplyScalar(floor);
+    this.bodyWorld.makeScale(s, s, s).setPosition(this.tmp).premultiply(this.world);
+    const { elements } = this.bodyWorld;
+    elements[12] -= this.spot.x;
+    elements[13] -= this.spot.y;
+    elements[14] -= this.spot.z;
+  }
+
+  /** Board axes: lie flat on the water, point along the heading, bank into the turn. */
+  private aimBoard() {
+    const p = this.rider;
+    const { fwd, up, right, left, spine } = this;
+    const { du, dz } = p.slope;
+    if (p.airborne) up.copy(WORLD_UP);
+    else up.set(-du * (1 - p.under), 1, -dz * (1 - p.under)).normalize();
+    const facing = p.heading + this.twist;
+    fwd.set(-Math.sin(facing), 0, Math.cos(facing));
+    fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    // Flips turn everything about the board's sideways axis: nose over tail.
+    left.crossVectors(up, fwd);
+    fwd.applyAxisAngle(left, this.pitch);
+    up.applyAxisAngle(left, this.pitch);
+    spine.copy(up); // remember the un-banked surface direction
+    const rock = Math.sin(this.time * 13) * 0.22 * p.wobble;
+    up.applyAxisAngle(fwd, this.lean * tuning.pose.boardBankDeg * DEG + rock);
+    left.crossVectors(up, fwd);
+    right.copy(left).negate();
+    this.boardTurn.setFromRotationMatrix(this.basis.makeBasis(left, up, fwd));
+    this.boardAt.copy(up).multiplyScalar(Math.abs(this.lean) * 0.08);
+
+    // Spine: between "square to the face" and "upright", tipped into the turn.
+    const sway = Math.sin(this.time * 9) * 0.3 * p.wobble;
+    // In the air there is no upright: the body goes round with the board.
+    if (!p.airborne) spine.lerp(WORLD_UP, tuning.pose.upright);
+    spine.normalize().applyAxisAngle(fwd, this.lean * tuning.pose.bodyLean + sway);
+  }
+
+  /** Set a point or a direction: (forward, up the spine, towards the wave), from the board's middle or from `from`. */
+  private at(out: THREE.Vector3, f: number, spine: number, r: number, from?: THREE.Vector3) {
+    if (from) out.copy(from);
+    else out.set(0, 0, 0);
+    return out.addScaledVector(this.fwd, f).addScaledVector(this.spine, spine).addScaledVector(this.right, r);
+  }
+
+  /** Like `at`, but "up" is straight off the deck instead of up the spine. */
+  private onDeck(out: THREE.Vector3, f: number, u: number, r: number) {
+    return out.set(0, 0, 0).addScaledVector(this.fwd, f).addScaledVector(this.up, u).addScaledVector(this.right, r);
+  }
+
+  /** Low and sideways, hips half open, chest turned to where you are going. */
+  private standing(out: Pose) {
+    const p = this.rider;
+    const c = this.crouch;
+    const j = out.at;
+    const turn = this.armSwing;
+    this.onDeck(j.footL, 0.40, DECK, -0.07).addScaledVector(this.up, 0);
+    this.onDeck(j.footR, -0.44, DECK, -0.07);
+    this.at(j.toeL, 0.62, 0, 1);
+    this.at(j.toeR, -0.06, 0, 1);
+    j.soleL.copy(this.up);
+    j.soleR.copy(this.up);
+    this.at(j.kneeL, 0.75, 0, 0.8);
+    this.at(j.kneeR, 0.30, 0, 1);
+
+    this.at(j.hip, -0.07, lerp(0.86, 0.56, c), -0.05 - 0.17 * c);
+    this.at(j.chest, 0.08 + 0.07 * c, 0.44, 0.09 + 0.22 * c, j.hip);
+    this.at(j.belly, 0.55, 0, 1);
+    this.at(j.breast, 0.85 - turn * 0.5, 0, 0.8 + turn * 0.3);
+    this.at(j.crown, 0.05, 1, 0);
+    if (!p.airborne) j.crown.lerp(WORLD_UP, 0.5);
+    this.at(j.gaze, 1, -0.12 - 0.1 * c, 0.12 + turn * 0.7);
+
+    // Arms out for balance, elbows soft. They swing with the carve and jiggle with speed.
+    const jiggle = Math.sin(this.time * 11) * 0.02 * (p.speed / tuning.speed.max);
+    this.at(j.handL, 0.50, -0.13 + turn * 0.24 + jiggle, -0.10 + Math.abs(turn) * 0.1, j.chest);
+    this.at(j.handR, -0.40, -0.10 - turn * 0.26 - jiggle, 0.26 + turn * 0.16, j.chest);
+    this.at(j.elbowL, 0, -1, -0.5);
+    this.at(j.elbowR, -0.6, -1, 0.1);
+    this.at(j.pointL, 0.12, 0.1, 0.12);
+    this.at(j.pointR, -0.1, 0.1, 0.05);
+    j.loose.set(0.12, 0.12, 0.12 + 0.16 * c);
+
+    // In the barrel, trail a hand along the wave. Of course.
+    if (p.inBarrel) {
+      this.at(j.handR, -0.12, -0.02, 0.5, j.chest);
+      this.at(j.pointR, -0.3, 0, 0.1);
+      this.at(j.gaze, 1, -0.05, 0.05);
+    }
+    // In the air one hand goes for the rail.
+    if (this.grab > 0.01) {
+      this.onDeck(this.tmp, 0.02, DECK + 0.03, 0.29);
+      j.handR.lerp(this.tmp, this.grab * 0.9);
+      this.at(this.tmp, 0.32, 0.22, -0.22, j.chest);
+      j.handL.lerp(this.tmp, this.grab);
+      j.loose.y = lerp(j.loose.y, 0.7, this.grab);
+    }
+    // Losing it: both arms windmill, half a turn apart.
+    if (p.wobble > 0.01) {
+      const spin = this.time * 15;
+      const w = Math.min(1, p.wobble * 1.5);
+      j.handL.lerp(this.at(this.tmp, 0.4, Math.sin(spin) * 0.42, Math.cos(spin) * 0.42 - 0.1, j.chest), w);
+      j.handR.lerp(this.at(this.tmp, -0.4, -Math.sin(spin) * 0.42, 0.1 - Math.cos(spin) * 0.42, j.chest), w);
+    }
+  }
+
+  /** Waiting: astride the board, legs in the water, hands on the thighs, eyes on the horizon. */
+  private sitting(out: Pose) {
+    const j = out.at;
+    const sway = Math.sin(this.time * 1.7) * 0.02;
+    const look = Math.sin(this.time * 0.31 + this.seed) * 0.35;
+    this.onDeck(j.hip, -0.26, DECK + 0.1, 0);
+    this.onDeck(j.chest, -0.17 + sway, DECK + 0.56, sway);
+    this.onDeck(j.belly, 1, 0, 0);
+    this.onDeck(j.breast, 1, 0, look * 0.4);
+    this.onDeck(j.crown, 0.05, 1, sway);
+    this.onDeck(j.gaze, 1, 0.02, look).normalize().lerp(OUT_TO_SEA, this.rider.sit * 0.75);
+    this.onDeck(j.handL, 0.06, DECK + 0.13, -0.19);
+    this.onDeck(j.handR, 0.03, DECK + 0.13, 0.19);
+    this.onDeck(j.elbowL, -0.6, -0.2, -1);
+    this.onDeck(j.elbowR, -0.6, -0.2, 1);
+    this.onDeck(j.pointL, 0.3, -0.1, 0.1);
+    this.onDeck(j.pointR, 0.3, -0.1, -0.1);
+    this.onDeck(j.footL, 0.10 + sway * 3, -0.46, -0.36);
+    this.onDeck(j.footR, 0.06 - sway * 3, -0.46, 0.36);
+    this.onDeck(j.toeL, 1, -0.5, -0.25);
+    this.onDeck(j.toeR, 1, -0.5, 0.25);
+    this.onDeck(j.soleL, 0.5, 1, 0);
+    this.onDeck(j.soleR, 0.5, 1, 0);
+    this.onDeck(j.kneeL, 0.6, 0.5, -0.8);
+    this.onDeck(j.kneeR, 0.6, 0.5, 0.8);
+    j.loose.set(0.15, 0.15, 0.1);
+    return out;
+  }
+
+  /** On foot: legs swinging, one arm too, the other round the board. */
+  private walking(out: Pose) {
+    const p = this.rider;
+    const ps = tuning.pose;
+    const j = out.at;
+    const pace = p.speed / tuning.walk.speed;
+    const effort = Math.min(1, Math.abs(pace));
+    const lean = ps.runLean * pace;
+    const swing = Math.sin(this.stride) * effort; // + = left foot in front
+    const idle = Math.sin(this.time * 0.9) * (1 - effort); // shift your weight
+    const bounce = Math.abs(Math.cos(this.stride)) * 0.05 * effort;
+    this.at(j.hip, 0, GROUND + 0.925 - 0.05 * effort + bounce, idle * 0.02);
+    this.at(j.chest, 0.02 + lean, 0.46, -idle * 0.02, j.hip);
+    this.at(j.belly, 1, 0, swing * 0.16);
+    this.at(j.breast, 1, 0, -swing * 0.22);
+    this.at(j.crown, 0.03, 1, 0);
+    this.at(j.gaze, 1, -0.06, idle * 0.25);
+    this.foot(j.footL, j.toeL, j.soleL, this.stride, -1, effort);
+    this.foot(j.footR, j.toeR, j.soleR, this.stride + Math.PI, 1, effort);
+    this.at(j.kneeL, 1, 0, -0.12);
+    this.at(j.kneeR, 1, 0, 0.12);
+
+    this.at(j.handL, 0.10 - swing * 0.30 + 0.12 * effort, -0.47 + Math.abs(swing) * 0.08 + effort * 0.17, -0.27, j.chest);
+    this.at(j.elbowL, -1, -0.2, -0.35);
+    this.at(j.pointL, 0.1, 0, 0);
+    // The other arm goes round the outside of the board, fingers under the rail.
+    this.at(j.handR, 0.06, -0.50, 0.37, j.chest);
+    this.at(j.elbowR, -0.7, 0, 1);
+    this.at(j.pointR, 0, -0.4, -0.3);
+    j.loose.set(0.25, 0.45, 0.04 + 0.06 * effort);
+    if (p.drinking) this.drink(j, p.drinking);
+    return out;
+  }
+
+  /** One foot of a walk: forward through the air, heel up behind, and back along the ground. */
+  private foot(place: THREE.Vector3, toe: THREE.Vector3, sole: THREE.Vector3, phase: number, side: number, effort: number) {
+    const ps = tuning.pose;
+    const lift = Math.max(0, Math.cos(phase + 0.45)) * effort;
+    const push = Math.max(0, Math.cos(phase + 1.1)) * effort; // pushing off: the heel comes up first
+    const land = Math.max(0, Math.sin(phase - 0.25)) * effort * 0.35; // and lands first
+    this.at(place, Math.sin(phase) * ps.stride * effort + 0.02, GROUND + lift * ps.kneeLift, side * lerp(0.13, 0.08, effort));
+    this.at(toe, 1, land - push * 1.3, side * 0.16);
+    this.at(sole, push * 1.3 - land, 1, 0);
+  }
+
+  /** Lift the shake, and lean back for the last of it. */
+  private drink(j: Pose['at'], t: number) {
+    j.chest.addScaledVector(this.fwd, -0.05 * t);
+    this.at(this.tmp, 0.17, 0.12, -0.05, j.chest);
+    j.handL.lerp(this.tmp, t);
+    j.elbowL.lerp(this.at(this.tmp, 0.3, -1, -0.6), t);
+    j.pointL.lerp(this.at(this.tmp, 0, 0.25, 0.35), t);
+    j.gaze.addScaledVector(WORLD_UP, 0.18 * t);
+    j.loose.x = lerp(j.loose.x, 0.5, t);
+  }
+
+  /** `t` from 0, under our feet, to 1, on its side under our arm. */
+  private carryBoard(t: number) {
+    const { fwd, right } = this;
+    // Deck against the hip, nose forwards and a little up.
+    const nose = this.tmp.copy(fwd).addScaledVector(WORLD_UP, 0.08).normalize();
+    const side = this.tmp2.crossVectors(right, nose).normalize();
+    this.turn.setFromRotationMatrix(this.basis.makeBasis(side, right, nose));
+    this.boardTurn.slerp(this.turn, t);
+    this.boardAt.lerp(this.at(this.tmp, 0.08, 0.02, 0.19, this.walkingPose.at.hip), t);
+  }
+
+  /** Flat on the board, chest up, arms reaching over in turn like front crawl. */
+  private lying(out: Pose) {
+    const j = out.at;
+    const { effort } = this.rider;
+    const roll = Math.sin(this.strokes) * 0.12 * effort;
+    this.onDeck(j.hip, -0.20, DECK + 0.115, 0);
+    this.onDeck(j.chest, 0.24, DECK + 0.225, 0);
+    this.onDeck(j.belly, 0, -1, roll);
+    this.onDeck(j.breast, 0.2, -1, roll * 2);
+    this.onDeck(j.crown, -0.45, 1, 0);
+    this.onDeck(j.gaze, 1, 0.05, roll);
+    const kick = Math.sin(this.strokes * 2) * 0.07 * effort;
+    this.onDeck(j.footL, -1.05, DECK + 0.17 + kick, -0.11);
+    this.onDeck(j.footR, -1.05, DECK + 0.17 - kick, 0.11);
+    for (const toe of [j.toeL, j.toeR]) this.onDeck(toe, -1, -0.12, 0);
+    for (const sole of [j.soleL, j.soleR]) this.onDeck(sole, 0.12, -1, 0);
+    for (const knee of [j.kneeL, j.kneeR]) this.onDeck(knee, 0, -1, 0);
+    this.stroke(j.handL, j.elbowL, j.pointL, -this.strokes, -1);
+    this.stroke(j.handR, j.elbowR, j.pointR, -this.strokes + Math.PI, 1);
+    j.loose.set(0.1, 0.1, -0.42);
+  }
+
+  /** Each hand circles: forward over the top, elbow high, then back through the water. */
+  private stroke(hand: THREE.Vector3, elbow: THREE.Vector3, point: THREE.Vector3, phase: number, side: number) {
+    const { effort } = this.rider;
+    const reach = Math.cos(phase);
+    const high = Math.sin(phase);
+    this.onDeck(hand, 0.36 + reach * lerp(0.20, 0.36, effort), DECK + 0.02 + high * lerp(0.03, 0.27, effort) - 0.05 * effort, side * (0.36 + 0.07 * high));
+    this.onDeck(elbow, -0.2, 0.8, side);
+    this.onDeck(point, 0.25, high > 0 ? -0.05 : -0.25 * effort, 0);
+  }
+
+  /** From lying to standing: push up with both hands, swing the feet under you, stand. */
+  private popUp(stand: number) {
+    const t = stand * stand * (3 - 2 * stand);
+    const { pose, lyingPose } = this;
+    pose.blend(lyingPose, pose, t);
+    if (stand < 0.005) return;
+    const push = smoothstep(0, 0.2, stand) * (1 - smoothstep(0.45, 0.75, stand));
+    const j = pose.at;
+    j.hip.addScaledVector(this.up, Math.sin(stand * Math.PI) * 0.13);
+    j.handL.lerp(this.onDeck(this.tmp, 0.22, DECK + 0.04, -0.23), push);
+    j.handR.lerp(this.onDeck(this.tmp, 0.18, DECK + 0.04, 0.23), push);
+    const lift = Math.sin(t * Math.PI) * 0.1; // feet come through the air
+    j.footL.addScaledVector(this.up, lift);
+    j.footR.addScaledVector(this.up, lift * 0.6);
+  }
+
+  /** Wipeout: limp, limbs trailing behind, with the board spinning off on its own. */
+  private tumbling() {
+    const { body: b, board: brd } = this.rider;
+    const { fwd, up, right, left, spine } = this;
+    this.spot.set(this.rider.u, b.y + 0.25, b.z - this.rider.z);
+    this.tumbleTurn.set(b.spin, b.spin * 0.35, b.spin * 0.6);
+    fwd.set(0, 0, 1).applyEuler(this.tumbleTurn);
+    up.set(0, 1, 0).applyEuler(this.tumbleTurn);
+    spine.copy(up);
+    right.set(-1, 0, 0).applyEuler(this.tumbleTurn);
+    left.copy(right).negate();
+
+    const j = this.pose.at;
+    const flap = Math.sin(this.time * 9);
+    const flop = Math.cos(this.time * 7);
+    this.at(j.hip, 0, -0.1, 0);
+    this.at(j.chest, 0.12 + flop * 0.05, 0.34, flap * 0.04);
+    this.at(j.belly, 1, 0, 0);
+    this.at(j.breast, 1, 0, 0.2 * flap);
+    this.at(j.crown, 0.25, 1, 0.15 * flop);
+    this.at(j.gaze, 1, -0.35, 0.2 * flap);
+    this.at(j.handL, 0.12 + flap * 0.18, 0.18 + flop * 0.2, -0.42, j.chest);
+    this.at(j.handR, 0.05 - flap * 0.2, 0.12 - flop * 0.22, 0.44, j.chest);
+    this.at(j.elbowL, -1, -0.4, 0);
+    this.at(j.elbowR, -1, -0.4, 0);
+    j.pointL.set(0, 0, 0);
+    j.pointR.set(0, 0, 0);
+    this.at(j.footL, 0.1 - flop * 0.2, -0.78, -0.24 + flap * 0.1);
+    this.at(j.footR, -0.12 + flop * 0.2, -0.72, 0.26 + flap * 0.1);
+    this.at(j.kneeL, 1, 0, -0.4);
+    this.at(j.kneeR, 1, 0, 0.4);
+    for (const toe of [j.toeL, j.toeR]) this.at(toe, 0.7, -0.7, 0);
+    for (const sole of [j.soleL, j.soleR]) this.at(sole, 0.7, 0.7, 0);
+    j.loose.set(0.2, 0.2, 0.3);
+
+    this.boardAt.set(brd.u - b.u, brd.y - b.y - 0.15, brd.z - b.z).divideScalar(tuning.people.size);
+    this.boardTurn.setFromEuler(this.tumbleTurn.set(brd.spin, brd.spin * 0.4, 0));
+  }
+
+  private blinking(dt: number) {
+    const { blinkEvery, blinkTime } = tuning.people;
+    this.nextBlink -= dt;
+    if (this.nextBlink < 0) this.nextBlink = blinkEvery * (0.4 + 1.2 * Math.abs(Math.sin(this.time * 91.7)));
+    return this.nextBlink < blinkTime ? Math.sin((this.nextBlink / blinkTime) * Math.PI) : 0;
+  }
+
+  /** Loose hair is on a soft spring behind the head. */
+  private swingHair(dt: number) {
+    const { hairSwing, hairSpring, hairDamping } = tuning.people;
+    const step = Math.min(dt, 1 / 30);
+    if (step <= 0) return;
+    const { headPlace, headTurn, hairTurn } = this.skeleton;
+    const now = this.tmp.copy(headPlace).add(this.tmp2.set(this.spot.x, this.spot.y, this.rider.z).divideScalar(tuning.people.size));
+    const moved = this.tmp2.copy(this.headWas).sub(now);
+    this.headWas.copy(now);
+    if (moved.lengthSq() < 4) this.hairLag.add(moved); // unless we were put somewhere else
+    this.hairRate.addScaledVector(this.hairLag, -hairSpring * step).multiplyScalar(1 - Math.min(1, hairDamping * step));
+    this.hairLag.addScaledVector(this.hairRate, step);
+    const local = this.tmp.copy(this.hairLag).applyQuaternion(this.turn.copy(headTurn).invert());
+    const reach = 0.25;
+    const tiltX = clamp(-local.z / reach, -1, 1) * hairSwing;
+    const tiltZ = clamp(local.x / reach, -1, 1) * hairSwing;
+    hairTurn.set(tiltX / 2, 0, tiltZ / 2, 1).normalize();
+  }
+}

@@ -1,92 +1,90 @@
 import * as THREE from 'three';
 import type { Crowd } from '../game/crowd';
 import type { Sea } from '../wave/sea';
-import { palette } from './palette';
-import { type Look, Surfer } from './surfer';
+import { bodies, Bodies, Person, type Who } from './bodies';
+import { makeBoards, type Paint } from './boards';
+import { Puppet } from './puppet';
+import { dropSpot, landingSpot } from './surfer';
 
 const SIGHT = 340; // metres along the coast. Further away is lost in the haze
 
+const SURFERS: Who[] = ['kai', 'maya', 'finn', 'lani', 'ravi', 'rosa', 'sam', 'otto'];
 const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));
-const SUITS = list('#ff5a36', '#7a5cff', '#37c978', '#ffffff', '#ff9a1f', '#1f7fe0', '#e8348b', '#1b1b26');
-const BOARDS = list('#fff6dc', '#ffd21f', '#ff7ab8', '#8ff0e0', '#ffffff', '#b5e853', '#c9a7ff');
-const SHORTS = list('#2b4a6b', '#1b1b26', '#ffd21f', '#37c978', '#ff5a36');
-const SKINS = list('#e9a873', '#8d5a3a', '#f3c69b', '#6f4428');
-const HAIRS = list('#5b2d12', '#1b1b26', '#e8c25a', '#a8401c', '#ff7ab8');
+const SUITS = list('#e8502e', '#1f8fb0', '#f0b429', '#7a4fd0', '#2f9e6b', '#e2407a', '#f4ead6', '#1c5fb4', '#c8324f', '#59b7a5');
+const SHORTS = list('#c9543c', '#2b4a6b', '#e0a52e', '#2f8f6b', '#7d4a8f');
+const BOARDS = list('#f7efdc', '#ffcf33', '#ff8fb8', '#8fdccf', '#f4f4f0', '#a9cf57', '#b9a0ee', '#5fb4e8');
+const TRIMS = list('#d8432e', '#1d4d6b', '#fff6dc', '#ff8a2e', '#2c2f3a', '#e8348b');
 
 /**
- * Draws the other surfers. Each one is a full `Surfer`, with all the same moves as
- * you, but those are only used as puppets: we never put them in the scene. Instead
- * we copy where every bone ended up into instanced meshes, one per kind of bone, so
- * two dozen people cost about fifteen draw calls instead of six hundred.
+ * Draws the other surfers. Each one is a `Puppet`, with all the same moves as you. Everybody with the same body
+ * is drawn in one go (see bodies.ts), and so are all the boards, so two dozen people cost no more than a few.
  */
 export class CrowdView {
   readonly group = new THREE.Group();
-  private puppets: Surfer[];
-  private bones: { mesh: THREE.InstancedMesh; parts: THREE.Mesh[] }[] = [];
-  private shadows: THREE.InstancedMesh;
+  private puppets: Puppet[];
+  private people: Person[];
+  private bodies: Bodies;
+  private boards: THREE.InstancedMesh;
+  private spots: THREE.InstancedMesh;
+  private spot = new THREE.Object3D();
+  private place = new THREE.Matrix4();
   private hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 
   constructor(
     private crowd: Crowd,
-    sea: Sea,
+    private sea: Sea,
   ) {
-    this.puppets = crowd.buddies.map((b, i) => new Surfer(sea, b, lookOf(i)));
-
-    // Sort the bones of everybody by shape.
-    const kinds = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
-    for (const puppet of this.puppets) {
-      puppet.group.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        const same = kinds.get(o.geometry);
-        if (same) same.push(o);
-        else kinds.set(o.geometry, [o]);
-      });
-    }
-    for (const [geometry, parts] of kinds) {
-      const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }), parts.length);
-      parts.forEach((part, i) => mesh.setColorAt(i, (part.material as THREE.MeshLambertMaterial).color));
-      this.bones.push({ mesh, parts });
-    }
-    this.shadows = new THREE.InstancedMesh(
-      this.puppets[0].shadow.geometry,
-      new THREE.MeshBasicMaterial({ color: '#04384a', transparent: true, opacity: 0.25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
-      this.puppets.length,
-    );
-    this.shadows.renderOrder = 2; // on top of the water
-    for (const mesh of [...this.bones.map((b) => b.mesh), this.shadows]) {
-      mesh.frustumCulled = false;
-      this.group.add(mesh);
-    }
+    const who = crowd.buddies.map((_, i) => bodies[SURFERS[i % SURFERS.length]]);
+    this.people = who.map((body, i) => new Person(body, [pick(SUITS, i, 3), pick(SHORTS, i, 2)]));
+    this.people.forEach((p, i) => {
+      p.row = i;
+      p.phase = i * 2.4;
+    });
+    this.puppets = crowd.buddies.map((b, i) => new Puppet(sea, b, who[i], i));
+    this.bodies = new Bodies(this.people, SURFERS.map((name) => bodies[name]));
+    this.boards = makeBoards(crowd.buddies.map((_, i): Paint => ({ design: (i * 2 + Math.floor(i / 8)) % 3, first: pick(BOARDS, i, 3), second: pick(TRIMS, i, 1) })));
+    const spot = landingSpot();
+    this.spots = new THREE.InstancedMesh(spot.geometry, spot.material, this.puppets.length);
+    this.spots.renderOrder = spot.renderOrder;
+    this.spots.frustumCulled = false;
+    this.group.add(this.bodies.group, this.boards, this.spots);
   }
 
-  update(dt: number, playerZ: number) {
+  update(dt: number, playerZ: number, camera: THREE.Camera) {
     // Measured from the player, to keep GPU numbers small.
     this.group.position.z = playerZ;
+    let landing = false;
     this.puppets.forEach((puppet, i) => {
       const b = this.crowd.buddies[i];
-      const near = (puppet.group.visible = Math.abs(b.z - playerZ) < SIGHT);
-      if (near) {
+      const person = this.people[i];
+      person.visible = Math.abs(b.z - playerZ) < SIGHT;
+      let shadow = this.hidden;
+      if (person.visible) {
         b.settle();
         puppet.update(dt);
-        puppet.group.position.z -= playerZ;
-        puppet.group.updateMatrixWorld(true);
-        puppet.shadow.position.z -= playerZ;
-        puppet.shadow.updateMatrix();
-      }
-      this.shadows.setMatrixAt(i, near && puppet.shadow.visible ? puppet.shadow.matrix : this.hidden);
+        this.place.makeTranslation(0, 0, b.z - playerZ);
+        puppet.write(this.bodies.bones, this.bodies.offset(i));
+        person.place.copy(puppet.spot);
+        person.place.z += b.z - playerZ;
+        person.wet = puppet.wet;
+        this.boards.setMatrixAt(i, this.place.multiply(puppet.boardWorld));
+        if (b.airborne) {
+          landing = true;
+          dropSpot(this.spot, b, this.sea);
+          this.spot.position.z -= playerZ;
+          this.spot.updateMatrix();
+          shadow = this.spot.matrix;
+        }
+      } else this.boards.setMatrixAt(i, this.hidden);
+      this.spots.setMatrixAt(i, shadow);
     });
-    this.shadows.instanceMatrix.needsUpdate = true;
-    const perPuppet = (parts: THREE.Mesh[]) => parts.length / this.puppets.length;
-    for (const { mesh, parts } of this.bones) {
-      const each = perPuppet(parts);
-      parts.forEach((part, i) => mesh.setMatrixAt(i, this.puppets[Math.floor(i / each)].group.visible ? part.matrixWorld : this.hidden));
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    this.boards.instanceMatrix.needsUpdate = true;
+    this.spots.visible = landing;
+    if (landing) this.spots.instanceMatrix.needsUpdate = true;
+    this.bodies.moved();
+    this.bodies.update(camera, this.group.position);
   }
 }
 
 /** Walk through the lists at different paces, so no two neighbours match. */
-function lookOf(i: number): Look {
-  const pick = (colors: THREE.Color[], step: number) => colors[(i * step + Math.floor(i / colors.length)) % colors.length];
-  return { suit: pick(SUITS, 3), board: pick(BOARDS, 2), shorts: pick(SHORTS, 2), skin: pick(SKINS, 1), hair: pick(HAIRS, 3), stripe: palette.boardStripe };
-}
+const pick = (colors: THREE.Color[], i: number, step: number) => colors[(i * step + Math.floor(i / colors.length)) % colors.length];
