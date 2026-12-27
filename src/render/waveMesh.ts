@@ -9,19 +9,17 @@ import type { WaterLook } from './waterMaterial';
 
 /**
  * Rows of points across the waves, metres from the middle. Close together near you,
- * then twice as far apart, and then on to the horizon.
+ * further apart in the distance, and then on to the horizon.
  */
 const ROW = 1.25;
-const NEAR = 48; // up to here
-const MIDDLE = 128;
-const FAR = [135, 145, 160, 180, 205, 240, 285, 350, 450, 620, 900, 1400];
+const JUMP = ROW * 4; // the grid follows you in steps of this, so that all rows but the furthest keep landing on the same places
 const ROWS = (() => {
-  const half = [...FAR];
-  for (let z = ROW; z <= NEAR; z += ROW) half.push(z);
-  for (let z = NEAR + ROW * 2; z <= MIDDLE; z += ROW * 2) half.push(z);
+  const half = [136, 146, 160, 180, 205, 240, 285, 350, 450, 620, 900, 1400];
+  for (let z = ROW; z <= 45; z += ROW) half.push(z);
+  for (let z = 45 + ROW * 2; z <= 75; z += ROW * 2) half.push(z);
+  for (let z = 80; z <= 130; z += JUMP) half.push(z);
   return [...half.map((z) => -z), 0, ...half].sort((a, b) => a - b);
 })();
-const JUMP = ROW * 2; // the grid follows you in steps of this, so that every row keeps landing on the same places
 
 /**
  * Lines of points down the coast. The nearest wave sits at u = 0 and gets the finest
@@ -32,11 +30,11 @@ const { spacing } = tuning.sea;
 const COLUMNS = (() => {
   const nearest = [-19, -16, -13.4, -11, -8.8, -6.8, -5, -3.5, -2.2, -1.2, -0.5, 0, 0.35, 0.75, 1.2, 1.7, 2.25, 2.85, 3.5, 4.2, 4.95, 5.75, 6.6, 7.5, 8.45, 9.45, 10.5, 11.6, 12.8, 14.1, 15.5, 17, 18.7];
   const next = [-22, -16, -11, -7, -4, -1.7, -0.5, 0, 0.7, 1.6, 2.7, 4, 5.4, 7, 8.8, 11, 13.5, 16.5, 20];
-  const far = [-20, -11, -5, -1.5, 0, 1.8, 4, 7, 11, 16];
-  const swell = [-15, -7, 0, 7, 15];
+  const far = [-18, -8, -2, 0, 2.2, 5, 9, 15];
+  const swell = [-14, -5, 5, 14];
   const lines = [...nearest];
-  for (let u = -78; u <= -21; u += 2.9) lines.push(u);
-  for (let u = 21.4; u <= 80; u += 2.9) lines.push(u);
+  for (let u = -78.5; u <= -21; u += 3.3) lines.push(u);
+  for (let u = 21.6; u <= 80; u += 3.3) lines.push(u);
   for (let k = 1; k <= REACH; k++) {
     for (const side of [-1, 1]) {
       lines.push(...(k === 1 ? next : far).map((u) => side * k * spacing + u));
@@ -123,21 +121,21 @@ export class WaveMesh {
     const base = Math.floor((player.z + lookZ * 26) / JUMP) * JUMP;
     this.look.update(dt, base, camera);
     this.mesh.position.z = base;
-    this.shape(base, player.u >= 0 ? 0 : -1);
+    this.shape(base, player);
     this.tilt();
-    for (const attribute of [this.position, this.slope, this.foam, this.face]) attribute.needsUpdate = true;
+    this.position.needsUpdate = this.slope.needsUpdate = this.foam.needsUpdate = this.face.needsUpdate = true;
   }
 
-  /** `hitBy` says which wave will reach you next, counted like in `Sea.at`. */
-  private shape(base: number, hitBy: number) {
+  private shape(base: number, player: Player) {
     const { sea, slices, waves, swells, depths } = this;
     const { wave } = sea;
     const { eye, cues } = this.look;
+    const hitBy = player.u >= 0 ? 0 : -1; // the wave that will reach you next
     const pos = this.position.array as Float32Array;
     const foam = this.foam.array as Uint8Array;
     const face = this.face.array as Uint8Array;
     for (let k = -REACH; k <= REACH; k++) waves[k + REACH] = sea.at(k);
-    COLUMNS.forEach((u, c) => (depths[c] = depthAt(u + wave.x)));
+    for (let c = 0; c < COLUMNS.length; c++) depths[c] = depthAt(COLUMNS[c] + wave.x);
 
     let i = 0;
     let j = 0;
@@ -150,10 +148,10 @@ export class WaveMesh {
         swells[k] = sea.betweenHeight((k - REACH + 0.5) * spacing, z);
       }
       const roof = wave.tube > 0 && s > -4 ? wave.tube * smoothstep(0.35, 0.95, wave.lipProgress(s)) : 0;
+      const landing = roof * smoothstep(0.8, 1, wave.lipProgress(s)); // the lip of a tube hits the water here
       const pocket = wave.pocketness(s) * (1 - slices[REACH].foam) * wave.breaking * wave.amount;
       const danger = 1 - smoothstep(-6, 5, s);
-      const rippled = Math.abs(row) < 135;
-      const near = Math.abs(z - eye.z) < 9;
+      const rippled = Math.abs(row) < 100;
 
       for (let c = 0; c < COLUMNS.length; c++) {
         const u = COLUMNS[c];
@@ -162,12 +160,16 @@ export class WaveMesh {
         const sl = slices[info.slice];
         const w = info.onWave ? waves[info.slice] : undefined;
         let own = w ? w.heightInSlice(du, sl) : 0;
-        if (w && sl.foam > 0.02 && du > 0) own = Math.max(own, wall(du / sl.width, sl.crest) * sl.foam * (near ? smoothstep(3, 9, Math.hypot(u - eye.x, z - eye.z)) : 1));
+        if (w && sl.foam > 0.02 && du > 0) {
+          const room = Math.min(Math.hypot(u - eye.x, z - eye.z), Math.hypot(u - player.u, z - player.z));
+          own = Math.max(own, wall(du / sl.width, sl.crest) * sl.foam * smoothstep(3, 9, room));
+        }
         const between = info.swell > 0 ? info.swell * (swells[info.m + REACH] || 0) : 0;
         const ripples = rippled && info.ripples > 0 ? info.ripples * sea.chop(u, z, own / (sl.crest + 0.01)) : 0;
         const h = own + between + ripples;
+        const splash = landing > 0 && info.k === 0 ? landing * bump((u - wave.lipThrow - 0.9) / 3.2) : 0;
         pos[i] = u;
-        pos[i + 1] = h;
+        pos[i + 1] = h + splash * 0.9;
         pos[i + 2] = row;
         i += 3;
 
@@ -176,12 +178,12 @@ export class WaveMesh {
         // White on top and in front. Behind it the water is already clear again, but for the lace.
         const broken = info.onWave ? sl.foam * smoothstep(0.02, 0.12, high) * smoothstep(-9, -3, du) : 0;
         const lace = sl.foam * info.lace * Math.min(1, crest * 3);
-        foam[j] = byte(broken);
+        foam[j] = byte(Math.max(broken, splash));
         foam[j + 1] = byte(lace * 0.75);
         foam[j + 2] = byte(Math.sqrt(Math.max(0, h + depths[c])) / 4);
         foam[j + 3] = byte(sl.steep * info.stretch);
-        const covered = roof > 0 && info.k === 0 && u > -0.4 && u < wave.lipThrow ? roof * (1 - smoothstep(0.86, 1, u / wave.lipThrow)) : 0;
-        face[j] = byte(high);
+        const covered = roof > 0 && info.k === 0 && u > -0.4 && u < wave.lipThrow * 1.05 ? roof * (1 - smoothstep(0.95, 1.05, u / wave.lipThrow)) : 0;
+        face[j] = byte(Math.max(high, splash * 0.3));
         face[j + 1] = du > 0 && info.onWave ? byte((0.5 * (sl.crest - h)) / Math.max(du, 1)) : 0;
         face[j + 2] = byte(covered);
         let light = 0;
@@ -213,6 +215,9 @@ export class WaveMesh {
     }
   }
 }
+
+/** 1 in the middle, 0 from one step away. */
+const bump = (d: number) => (d > 1 || d < -1 ? 0 : (1 - d * d) ** 2);
 
 /** Broken water stands up like a wall: nearly level on top, and then a steep front. `t` as in `Wave.heightInSlice`. */
 const wall = (t: number, crest: number) => crest * 0.96 * (1 - smoothstep(0.22, 0.62, t));

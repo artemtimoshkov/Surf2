@@ -102,6 +102,9 @@ export const WATER_FRAGMENT = /* glsl */ `
   const mat2 BIG = mat2(5.0, -2.0, 2.0, 5.0);
   const mat2 MIDDLE = mat2(17.0, 9.0, -9.0, 17.0);
   const mat2 SMALL = mat2(79.0, -33.0, 33.0, 79.0);
+  const vec2 DRAWN = vec2(9.0, 37.0); // foam, pulled into long threads up the face
+  const mat2 NET = mat2(21.0, 12.0, -12.0, 21.0);
+  const mat2 FINE_NET = mat2(61.0, -37.0, 37.0, 61.0);
   vec2 tiltOf(vec3 waves, mat2 turn) {
     return (waves.xy - 0.5) * turn / length(turn[0]); // times a matrix from the left = turned back
   }
@@ -146,10 +149,14 @@ export const WATER_FRAGMENT = /* glsl */ `
 
     // ---- 1. Ripples. Small ones only where you can see them, or they would flicker.
     vec2 at = vWater / PATTERN;
+    // How fast that changes from pixel to pixel. Textures we only need here and there are
+    // looked up inside an "if", and in there the chip cannot work out by itself how blurred they should be.
+    vec2 atX = dFdx(at), atY = dFdy(at);
     vec3 big = texture2D(tWaves, BIG * at + uDrift.xy).xyz;
     vec3 middle = texture2D(tWaves, MIDDLE * at - uDrift.yz).xyz;
-    vec3 small = texture2D(tWaves, SMALL * at + uDrift.zw).xyz;
-    float gust = texture2D(tFoam, mat2(3.0, 1.0, -1.0, 3.0) * at + uDrift.xy * 0.3).b; // wind comes in patches: rough here, smooth there
+    vec3 small = vec3(0.5);
+    if (far < 70.0) small = textureGrad(tWaves, SMALL * at + uDrift.zw, SMALL * atX, SMALL * atY).xyz;
+    float gust = texture2D(tFoam, mat2(3.0, 1.0, -1.0, 3.0) * at + uDrift.xy).b; // wind comes in patches: rough here, smooth there
     float glassy = (0.45 + 0.85 * gust) * (1.0 - 0.5 * smoothstep(0.1, 0.8, steep)); // and a steep face is pulled smooth
     vec2 tilt = tiltOf(big, BIG) * 0.62 * (1.0 - 0.5 * smoothstep(120.0, 420.0, far))
               + tiltOf(middle, MIDDLE) * 0.55 * glassy * (1.0 - 0.8 * smoothstep(60.0, 260.0, far))
@@ -205,7 +212,8 @@ export const WATER_FRAGMENT = /* glsl */ `
     body = mix(body, uThin * 0.55, shallow * 0.7);
     // The higher up a wave, the thinner the water, and the more light gets through. In
     // streaks, because the face is drawn out into ribs on its way up.
-    vec3 drawn = texture2D(tFoam, vec2(vWater.x * 9.0, vWater.y * 37.0) / PATTERN + tilt * 0.01).xyz;
+    vec3 drawn = vec3(0.5);
+    if (steep + high > 0.02) drawn = textureGrad(tFoam, DRAWN * at + tilt * 0.01, DRAWN * atX, DRAWN * atY).xyz;
     float ribs = 0.4 * drawn.b + 0.25 * drawn.g + 0.35 * middle.z;
     float thin = smoothstep(0.42, 1.12, high + (ribs - 0.5) * 0.4) * smoothstep(0.0, 0.45, steep + 0.2);
     thin *= thin * (0.6 + 0.8 * ribs);
@@ -228,15 +236,21 @@ export const WATER_FRAGMENT = /* glsl */ `
     float nh = max(dot(n, half_), 0.0);
     float d = nh * nh * (a2 - 1.0) + 1.0;
     float spark = a2 / (PI * d * d) * (0.02 + 0.98 * pow(1.0 - clamp(dot(toEye, half_), 0.0, 1.0), 5.0)) * 0.25 / max(facing, 0.12);
-    water += uSun * min(spark * uGlitter, 14.0) * smoothstep(0.0, 0.08, dot(n, uSunFrom)) * shadow * (1.0 - under) * (1.0 - hides);
+    water += uSun * min(spark * uGlitter, 14.0) * smoothstep(0.0, 0.08, dot(n, uSunFrom)) * shadow * (1.0 - under) * (1.0 - 0.6 * hides);
 
     // ---- 5. Foam.
-    vec2 drift = tilt * 0.35;
-    vec3 netA = texture2D(tFoam, (mat2(21.0, 12.0, -12.0, 21.0) * at) + drift * 0.06).xyz;
-    vec3 netB = texture2D(tFoam, (mat2(61.0, -37.0, 37.0, 61.0) * at) + drift * 0.12).xyz;
-    float net = sqrt(mix(netA.r, drawn.r, steep * 0.8) * (0.35 + 0.65 * netB.r)); // thin lines, only where both nets agree
     // Here and there the net of an old wave is still afloat. The face pulls it into streaks.
-    float amount = vFoam.y * (0.7 + 0.6 * netA.b) + uOldFoam * (smoothstep(0.5, 0.95, gust) + 0.45 * steep);
+    float amount = vFoam.y * (0.7 + 0.6 * gust) + uOldFoam * (smoothstep(0.5, 0.95, gust) + 0.45 * steep);
+    vec3 netA = vec3(0.0), netB = vec3(0.0);
+    float net = 0.0;
+    #ifndef LIP
+    if (amount + broken > 0.01)
+    #endif
+    {
+      netA = textureGrad(tFoam, NET * at + tilt * 0.02, NET * atX, NET * atY).xyz;
+      netB = textureGrad(tFoam, FINE_NET * at + tilt * 0.04, FINE_NET * atX, FINE_NET * atY).xyz;
+      net = sqrt(mix(netA.r, drawn.r, steep * 0.8) * (0.35 + 0.65 * netB.r)); // thin lines, only where both nets agree
+    }
     #ifdef LIP
       net = drawn.r * 0.5 + netB.r * 0.5;
       amount *= 1.0 - vLip.z;
@@ -245,21 +259,20 @@ export const WATER_FRAGMENT = /* glsl */ `
     float cover = lace * (0.35 + 0.6 * amount);
     vec3 white = mix(uFoamShade, uFoam, 0.4 + 0.6 * netB.g) * (fromSky + fromSide * (0.25 + 0.75 * max(dot(up, side), 0.0)) * shadow);
 
+    vec2 front = vec2(vPlace.x - vPlace.y, vWater.y) / 12.8; // down the front rather than flat across it, or the lumps would be stretched
+    vec2 frontX = dFdx(front), frontY = dFdy(front);
     if (broken > 0.004) {
       // Two layers of lumps, tumbling down the front at different speeds.
-      float down = vPlace.x - vPlace.y; // down the front rather than flat across it, or the lumps would be stretched
-      vec2 q1 = vec2(down - uRoll.x, vWater.y) / 12.8;
-      vec2 q2 = vec2(down - uRoll.y, vWater.y + 3.0) / 5.12;
-      vec3 l1 = texture2D(tBoil, q1).xyz;
-      vec3 l2 = texture2D(tBoil, q2).xyz;
-      vec2 lean = (l1.xy - 0.5) * 2.4 + (l2.xy - 0.5) * 1.5;
+      vec3 l1 = textureGrad(tBoil, front - vec2(uRoll.x / 12.8, 0.0), frontX, frontY).xyz;
+      vec3 l2 = textureGrad(tBoil, front * 4.0 - vec2(uRoll.y / 3.2, 0.3), frontX * 4.0, frontY * 4.0).xyz;
+      vec2 lean = (l1.xy - 0.5) * 2.6 + (l2.xy - 0.5) * 2.2 * (1.0 - smoothstep(40.0, 140.0, far));
       vec3 bump = normalize(up - across * lean.x - vec3(0.0, 0.0, 1.0) * lean.y);
-      float height = l1.z * 0.62 + l2.z * 0.38;
+      float height = l1.z * 0.55 + l2.z * 0.45;
       float crease = smoothstep(0.12, 0.62, height); // dark between the lumps
       float foot = smoothstep(0.0, 0.34 + 0.1 * uDive.y, high + (height - 0.5) * 0.1); // hardly any light gets down there
       vec3 lit = fromSky * mix(0.4, 1.0, crease) * (0.62 + 0.38 * bump.y)
                + fromSide * (0.2 * crease + 0.95 * max(dot(bump, side), 0.0)) * shadow * mix(0.55, 1.0, crease);
-      vec3 mass = mix(uFoamShade, uFoam, smoothstep(0.2, 0.75, height) * 0.8 + 0.2 * netB.g) * lit;
+      vec3 mass = mix(uFoamShade, uFoam, smoothstep(0.2, 0.75, height) * 0.65 + 0.35 * netB.g) * lit * (0.8 + 0.3 * netB.r);
       mass = mix(mix(uBody, uFoamShade, 0.35 * height) * light * mix(0.7, 0.45, uDive.y), mass, foot);
       float solid = smoothstep(0.18, 0.62, broken + (height - 0.45) * 0.7 + (net - 0.5) * 0.3);
       white = mix(white, mass, smoothstep(0.1, 0.5, broken));
@@ -294,7 +307,7 @@ export const WATER_FRAGMENT = /* glsl */ `
       vec2 arm = vec2(vPlace.x - uWave.w * 0.45, (s - uWave.z + 4.0) * 0.55);
       float reach = length(arm);
       float turn = atan(arm.x, arm.y) + 0.7 * log(reach);
-      float threads = textureLod(tFoam, vec2(turn * 1.1, 0.07 * log(reach) + uTime * 0.05), 2.5).r;
+      float threads = textureLod(tFoam, vec2(turn * 1.1, 0.035 * log(reach) + uTime * 0.04), 3.5).r;
       float pull = smoothstep(13.0, 4.0, reach) * smoothstep(1.5, 4.5, reach) * smoothstep(-2.0, 2.0, arm.y) * smoothstep(-1.0, 1.5, vPlace.x) * smoothstep(0.02, 0.2, high);
       glow += uGlow * opening * pull * smoothstep(0.62, 1.0, threads) * (0.5 + ribs) * light * 0.8;
       water *= 1.0 - 0.3 * opening * pull;
@@ -307,8 +320,8 @@ export const WATER_FRAGMENT = /* glsl */ `
       #else
         float round_ = vPlace.x + 20.0;
       #endif
-      float run = textureLod(tFoam, vec2(round_ * 0.5, vWater.y * 0.02 - uTime * 0.35), 2.5).b;
-      run = pow(run, 4.0) * (0.3 + 1.4 * ribs) + 0.6 * mouth * mouth * mouth;
+      float run = textureLod(tFoam, vec2(round_ * 0.5, vWater.y * 5.0 / PATTERN - uTime * 0.35), 2.5).b;
+      run = pow(run, 4.0) * (0.2 + 1.6 * ribs * ribs) * 0.55 + (0.25 + ribs) * mouth * mouth * (0.35 + 0.9 * uClosing);
       vec3 runLight = mix(uEmber * 1.5, uGlow, smoothstep(0.0, 0.4, uTube.w) * (1.0 - uClosing));
       glow += runLight * under * uTube.z * run * mouth * light * 0.45;
     }
@@ -318,7 +331,7 @@ export const WATER_FRAGMENT = /* glsl */ `
       float rim = smoothstep(0.78, 1.0, vLip.y);
       float torn = 0.6 * net + 0.4 * drawn.r;
       cover = max(cover, smoothstep(0.35, 0.95, torn + rim * 0.55 - 0.3) * smoothstep(0.35, 0.95, vLip.y) * 0.7);
-      cover = max(cover, smoothstep(0.9, 0.99, vLip.y) * (0.6 + 0.4 * drawn.r));
+      cover = max(cover, smoothstep(0.88, 0.97, vLip.y) * (0.55 + 0.35 * drawn.r));
       glow += mix(uGlow, uEmber * 2.0, uClosing * 0.8) * light * smoothstep(0.93, 1.0, vLip.y) * uTube.x * (0.5 + 1.2 * uTube.y + uClosing * (0.7 + 0.5 * sin(uTime * 9.0)));
       // The sun comes in through the roof, most where it is thinnest.
       float roof = vLip.z * uTube.x;
@@ -326,8 +339,8 @@ export const WATER_FRAGMENT = /* glsl */ `
       glow += mix(uThin, uGlow, vLip.x * mouth) * light * roof * (0.025 + thinnest) * (0.1 + 2.4 * ribs * ribs) * (1.0 - 0.5 * uClosing);
     #else
       // The lip just above you is within reach.
-      vec2 bead = vec2((vPlace.z - uSurfer.y - 1.0) / 2.4, (vPlace.x - 0.1) / 0.4);
-      glow += mix(uGlow, vec3(1.0), 0.6) * uRide.w * exp(-dot(bead, bead)) * (0.4 + 1.2 * ribs) * light * 2.2;
+      vec2 bead = vec2((vPlace.z - uSurfer.y - 1.0) / 2.4, (vPlace.x - 0.1) / 0.35);
+      glow += mix(uGlow, vec3(1.0), 0.6) * uRide.w * exp(-dot(bead, bead)) * (0.3 + 1.4 * ribs * ribs) * light * 1.7;
     #endif
 
     vec3 color = mix(water, white, cover) + glow * (1.0 - 0.5 * cover);
@@ -335,7 +348,7 @@ export const WATER_FRAGMENT = /* glsl */ `
     float through = exp(-vFoam.z * uClear / max(facing, 0.3)) * (1.0 - mirror) * (1.0 - cover);
     float alpha = 1.0 - through;
     #ifdef LIP
-      alpha = opacity * smoothstep(0.0, 0.5, (1.0 - vLip.y) * 5.0 + netB.r * 1.3 - 0.35);
+      alpha = opacity * smoothstep(0.0, 0.7, (1.0 - vLip.y) * 6.0 + drawn.r * 1.2 - 0.2);
     #endif
     gl_FragColor = vec4(color, alpha);
     #include <fog_fragment>

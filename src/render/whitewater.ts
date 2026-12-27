@@ -68,7 +68,7 @@ export class Whitewater {
     this.mesh.position.z = this.look.base;
     this.shape();
     this.turn();
-    for (const attribute of [this.position, this.normal, this.lip, this.foam, this.face]) attribute.needsUpdate = true;
+    this.position.needsUpdate = this.normal.needsUpdate = this.lip.needsUpdate = this.foam.needsUpdate = this.face.needsUpdate = true;
   }
 
   private shape() {
@@ -80,14 +80,14 @@ export class Whitewater {
     const face = this.face.array as Uint8Array;
     const first = Math.ceil((wave.pocketZ + wave.lipStart) / ROW) * ROW;
     const { tube } = wave;
-    const sink = 1 - wave.amount; // sinks away with a dying wave
 
     for (let r = 0; r < ROWS; r++) {
       const z = first - r * ROW;
       const s = z - wave.pocketZ;
       wave.slice(s, sl);
-      const end = 1 - smoothstep(ROWS - 12, ROWS - 1, r); // tucks in under the white water
-      const progress = wave.lipProgress(s) * end;
+      // Sinks away with a dying wave, and goes under where the white water takes over.
+      const sink = 1 - wave.amount + 2.2 * smoothstep(0.35, 0.8, sl.foam);
+      const progress = wave.lipProgress(s) * (1 - smoothstep(0.3, 0.75, sl.foam)) * (1 - smoothstep(ROWS - 12, ROWS - 1, r));
       const reach = Math.max(0.002, progress * (1 + 0.13 * (ragged(z) - 0.5) * (1 - 0.4 * tube))); // a torn edge
       const root = Math.min(1, progress * 5) * lerp(0.45, 0.85, tube); // how thick it is at the crest
       let walked = 0;
@@ -172,7 +172,7 @@ function ragged(z: number) {
   const at = z / 1.7;
   const cell = Math.floor(at);
   const wide = lerp(hash(cell), hash(cell + 1), smoothstep(0, 1, at - cell));
-  return wide * 0.6 + hash(Math.round(z / ROW) + 0.5) * 0.4;
+  return wide * 0.8 + hash(Math.round(z / ROW) + 0.5) * 0.2;
 }
 
 function grid(size: number, Kind: typeof Float32Array | typeof Uint8Array) {

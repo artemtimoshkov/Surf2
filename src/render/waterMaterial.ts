@@ -75,16 +75,16 @@ export class WaterLook {
     this.base = base;
     this.eye.copy(eye);
     this.eye.x *= wave.spec.dir;
-    this.time = (this.time + dt) % 1000;
+    this.time += dt;
     const t = this.time;
 
     u.uEye.value.set(this.eye.x, this.eye.y, this.eye.z - base);
     u.uSurfer.value.set(player.u, player.z - base);
     u.uSide.value = wave.spec.dir;
     u.uFlow.value.set(wrap(sea.flow), wrap(base));
-    u.uDrift.value.set(t * 0.01, t * 0.017, -t * 0.04, t * 0.055);
+    u.uDrift.value.set((t * 0.008) % 1, (t * 0.014) % 1, (-t * 0.04) % 1, (t * 0.055) % 1);
     u.uRoll.value.set(wrap(t * water.tumble), wrap(t * water.tumble * 0.4));
-    u.uTime.value = t;
+    u.uTime.value = t % 1000;
     u.uWave.value.set(wave.pocketZ - base, wave.pocketCenter, wave.lipStart, wave.lipThrow);
 
     const k = player.u >= 0 ? 0 : -1; // the wave that will reach you next

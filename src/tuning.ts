@@ -632,7 +632,7 @@ export const tuning = {
     sunThrough: 1, // how much light comes through a crest
     lumps: 1.9, // how lumpy broken water is, metres
     tumble: 4.2, // how fast it rolls down the front, m/s
-    oldFoam: 0.32, // patches of lace still afloat from earlier waves, 0..1
+    oldFoam: 0.28, // patches of lace still afloat from earlier waves, 0..1
   },
 };
 
