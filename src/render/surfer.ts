@@ -8,6 +8,7 @@ import { palette } from './palette';
 import { Puppet } from './puppet';
 import { makeCup } from './shacks';
 
+const STRAW = new THREE.Vector3(0.238, 1.22, 0.03); // where the straw of a cup one metre tall ends, see makeCup
 const FACE = new THREE.Vector3(0, 0, 1); // the way a flat circle faces
 
 /** You, on your orange board with the cream stripe. How you move is in puppet.ts. */
@@ -22,6 +23,7 @@ export class Surfer {
   private cup = new THREE.Mesh(makeCup(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   private mouth = new THREE.Vector3();
   private palm = new THREE.Vector3();
+  private straw = new THREE.Vector3();
 
   constructor(
     private sea: Sea,
@@ -50,18 +52,20 @@ export class Surfer {
     if (this.cup.visible) this.holdCup();
   }
 
-  /** In your hand, and at your lips by the straw. */
+  /** In your hand, and once it is up, with the tip of the straw between your lips. */
   private holdCup() {
     const { skeleton, world } = this.puppet;
-    const size = 0.27;
+    const { cup, player: p, straw } = this;
+    const size = 0.25 * tuning.people.size;
+    // The straw leans towards +X, so that side goes to the face. The top leans in as well, to keep the cream off your nose.
+    cup.rotation.set(0, Math.PI / 2 - p.heading, -0.24, 'YXZ');
+    cup.scale.setScalar(size);
     skeleton.palm(this.palm, 0);
+    this.palm.applyMatrix4(world);
+    this.palm.y -= 0.3 * size;
     skeleton.mouth(this.mouth);
-    this.cup.position.copy(this.palm).applyMatrix4(world);
-    this.cup.position.y -= 0.3 * size * tuning.people.size;
-    this.cup.scale.setScalar(size * tuning.people.size);
-    // Lean it towards the mouth.
-    this.mouth.applyMatrix4(world).sub(this.cup.position).normalize();
-    this.cup.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, this.mouth.lerp(THREE.Object3D.DEFAULT_UP, 0.6).normalize());
+    this.mouth.applyMatrix4(world).sub(straw.copy(STRAW).multiplyScalar(size).applyQuaternion(cup.quaternion));
+    cup.position.lerpVectors(this.palm, this.mouth, p.drinking ?? 0);
   }
 }
 

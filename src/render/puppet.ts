@@ -335,10 +335,10 @@ export class Puppet {
   /** Lift the shake, and lean back for the last of it. */
   private drink(j: Pose['at'], t: number) {
     j.chest.addScaledVector(this.fwd, -0.05 * t);
-    this.at(this.tmp, 0.17, 0.12, -0.05, j.chest);
+    this.at(this.tmp, 0.19, -0.05, -0.15, j.chest);
     j.handL.lerp(this.tmp, t);
-    j.elbowL.lerp(this.at(this.tmp, 0.3, -1, -0.6), t);
-    j.pointL.lerp(this.at(this.tmp, 0, 0.25, 0.35), t);
+    j.elbowL.lerp(this.at(this.tmp, 0, -1, -0.6), t);
+    j.pointL.lerp(this.at(this.tmp, 0.7, 0.1, 0.6), t);
     j.gaze.addScaledVector(WORLD_UP, 0.18 * t);
     j.loose.x = lerp(j.loose.x, 0.5, t);
   }
