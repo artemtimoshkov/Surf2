@@ -15,6 +15,7 @@ import { Quality } from './render/quality';
 import { Glowing } from './render/daylight';
 import { allLoaded } from './render/assets';
 import { CrowdView } from './render/crowdView';
+import { Guides } from './render/guides';
 import { Mountains } from './render/mountains';
 import { People } from './render/people';
 import { SeaLifeView } from './render/sealifeView';
@@ -44,14 +45,15 @@ const seaFloor = new SeaFloor();
 const waveMesh = new WaveMesh(sea);
 const whitewater = new Whitewater(sea, player);
 const surfer = new Surfer(sea, player);
-const spray = new Spray(sea, player);
+const spray = new Spray(sea, player, cues);
 const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
+const guides = new Guides(sea, player, cues);
 const shoreline = new Shoreline(sea);
 const animals = new SeaLifeView(game.life, sea);
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh);
+things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, guides.group, surfer.group, surfer.shadow, spray.group);
 
 const glowing = new Glowing(things);
 stage.world.add(things);
@@ -156,6 +158,7 @@ stage.renderer.setAnimationLoop((now: number) => {
   if (game.cuts !== shownCut) {
     shownCut = game.cuts;
     trail.reset();
+    spray.reset();
     chase.reset();
   }
   if (game.state !== shownState) {
@@ -175,9 +178,10 @@ stage.renderer.setAnimationLoop((now: number) => {
     whitewater.update(dt, chase.tube);
     surfer.update(dt);
     others.update(dt, player.z);
-    shoreline.update(player.z);
+    shoreline.update(dt, player.z);
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
-    spray.update(dt, riding);
+    guides.update(dt);
+    spray.update(dt, riding, swimming);
     let shot: Shot = 'ride';
     if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
     const drag = mouse.take();
@@ -189,6 +193,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     const { daylight } = stage;
     glowing.update(daylight);
     waveMesh.setLight(daylight);
+    spray.setLight(daylight);
     const eye = chase.camera.position;
     const shore = tuning.coast.shore - x;
     mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
