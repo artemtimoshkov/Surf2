@@ -157,6 +157,12 @@ export class Player implements Rider {
     this.startSwimming();
   }
 
+  /** Up on the board at once, as if we had been waiting here for a while. */
+  sitDown() {
+    this.sit = 1;
+    this.idle = tuning.swim.sitAfter + 1;
+  }
+
   /** Back in the water, after a ride or a fall. Keeps speed and direction. */
   startSwimming() {
     this.heading = offTurn(this.heading);

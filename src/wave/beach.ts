@@ -66,8 +66,8 @@ export const towers: PropRow = {
 
 /** Metres along the coast to the nearest of these. */
 const nearest = (row: PropRow, z: number) => Math.min(...[-1, 0, 1].map((k) => Math.abs(z - row.at(Math.round(z / row.gap) + k).z)));
-/** Nobody chills in the middle of the shack, under a tower, or where you start. */
-const free = (z: number) => toShack(z) > 8 && nearest(towers, z) > 7 && Math.abs(z) > 5;
+/** Nobody chills in the middle of the shack or under a tower. */
+const free = (z: number) => toShack(z) > 8 && nearest(towers, z) > 7;
 const NOBODY = 0; // their `scale`
 
 /** People taking it easy. Some lie next to an umbrella... */

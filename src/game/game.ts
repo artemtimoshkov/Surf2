@@ -117,10 +117,9 @@ export class Game {
     this.startDemo();
   }
 
-  /** GO. Also the restart. You begin on the beach, facing the sea. */
+  /** GO. Also the restart. You begin where the waves are caught, sitting on your board and facing the sea. */
   startRun() {
-    const { shore } = tuning.coast;
-    const x = shore + tuning.walk.startInland;
+    const x = tuning.coast.startAt;
     this.mode = 'playing';
     this.score.reset();
     this.trip.reset();
@@ -128,12 +127,12 @@ export class Game {
     this.untilBarrel = tuning.barrel.first;
     this.sea.reset(x - tuning.swim.firstWave, x, 0, false);
     this.player.place(x, 0, Math.PI / 2);
-    this.player.afoot = this.player.stand = 1;
     this.crowd.reset();
     this.life.reset();
     this.cuts++;
     this.fade = 1;
-    this.go('walking');
+    this.go('swimming');
+    this.player.sitDown();
     this.sounds.push('start');
   }
 

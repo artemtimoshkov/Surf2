@@ -1,4 +1,5 @@
 import { tuning } from '../tuning';
+import { load, save } from '../utils/storage';
 
 /**
  * Click and drag to look around. This only counts how far you dragged, in
@@ -7,6 +8,8 @@ import { tuning } from '../tuning';
 export class Look {
   /** Is the button down right now? */
   held = false;
+  /** Setting: the camera moves with your hand, instead of the world. */
+  reversed = load('reverseCamera', 0) === 1;
   private yaw = 0;
   private pitch = 0;
 
@@ -32,9 +35,16 @@ export class Look {
     window.addEventListener('blur', release);
   }
 
+  reverse() {
+    this.reversed = !this.reversed;
+    save('reverseCamera', this.reversed ? 1 : 0);
+  }
+
   /** How far the mouse has dragged since last asked. */
   take() {
-    const { yaw, pitch } = this;
+    const way = this.reversed ? -1 : 1;
+    const yaw = this.yaw * way;
+    const pitch = this.pitch * way;
     this.yaw = this.pitch = 0;
     return { yaw, pitch };
   }

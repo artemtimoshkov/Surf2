@@ -6,6 +6,7 @@ export interface MenuActions {
   go: () => void;
   resume: () => void;
   toggleMute: () => void;
+  reverseCamera: () => void;
 }
 
 const icon = (paths: string) =>
@@ -45,7 +46,7 @@ export class Menus {
   constructor(
     private game: Game,
     actions: MenuActions,
-    private settings: () => { muted: boolean; touch: boolean },
+    private settings: () => { muted: boolean; reversed: boolean; touch: boolean },
   ) {
     this.root.id = 'menus';
     document.body.appendChild(this.root);
@@ -103,9 +104,11 @@ export class Menus {
         ${stat('Longest barrel', score.longestBarrel ? `${score.longestBarrel.toFixed(1)} s` : '–')}
         ${stat('Biggest air', score.biggestAir > 0.05 ? `${score.biggestAir.toFixed(1)} m` : '–')}
       </dl>`;
-    const touch = this.settings().touch;
+    const { touch, reversed } = this.settings();
     const row = ([keys, does]: string[]) => `<div><dt>${touch ? keys : keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${does}</dd></div>`;
-    const controls = `<dl class="controls">${(touch ? TOUCHES : KEYS).map(row).join('')}</dl>`;
+    // Fingers do not move the camera, so there is nothing to reverse.
+    const reverse = touch ? '' : `<button class="switch" data-do="reverseCamera" type="button" role="switch" aria-checked="${reversed}">Reverse camera<i></i></button>`;
+    const controls = `<dl class="controls">${(touch ? TOUCHES : KEYS).map(row).join('')}</dl>${reverse}`;
     return `
       <div class="card">
         ${this.showKeys ? controls : stats}

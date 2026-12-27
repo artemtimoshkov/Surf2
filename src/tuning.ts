@@ -59,6 +59,7 @@ export const tuning = {
     atShore: 0.24, // how much is left when they reach the waterline
     runUp: 15, // and they run this far up the sand
     // The line-up: where you can catch waves, and where the other surfers float
+    startAt: -28, // you begin the game here
     lineupFrom: -64,
     lineupTo: 30, // inside of where waves break, but one waits for you if you swim for it
     crowdX: -38, // the other surfers float from here...
@@ -97,7 +98,7 @@ export const tuning = {
     immune: 2.6, // seconds after a fall or a ride in which nothing hits you
     washTime: 2.1, // seconds it carries you along if it does hit you
     diveNow: 0.9, // ...and "dive!" from here
-    firstWave: 20, // when you start, the nearest wave is this far out from you, so the next one is a while off
+    firstWave: 100, // when you start, the first wave is this far out: about 12 seconds away
   },
 
   /** Fish, turtles and dolphins. */
@@ -213,7 +214,6 @@ export const tuning = {
     wadeSlow: 0.45, // how much deep water slows your legs
     shove: 3.5, // whitewater pushes you up the beach at this speed
     furthest: 44, // metres from the water where the jungle stops you
-    startInland: 9, // you begin the game here
     step: 1.25, // metres per step: sound, splashes and legs
     pickUp: 4.5, // how fast the board goes from under your feet to under your arm
   },

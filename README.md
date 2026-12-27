@@ -2,7 +2,7 @@
 
 Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: calmer and freer.** One endless coast with no clock, no loading and always fine weather. Walk past the people chilling on the beach, swim out, dive under the whitewater and catch a wave by swimming with it. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
+**Status: calmer and freer.** One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past the people chilling there. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -19,7 +19,7 @@ npm run build    # type-check and build the static site into dist/
 | A / D or left / right arrows | Walking and swimming: turn. Riding: drop / climb. In the air: spin |
 | Space | Swimming: dive, and press again to come up (after 3 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
 | E | At the Magic Shake shack: buy one and drink it |
-| Click and drag | Look around. The camera swings back behind you once you move |
+| Click and drag | Look around. The camera swings back behind you once you move. Wrong way round for you? Pause, Controls, Reverse camera |
 | P or Escape | Pause: your records, sound, full screen and the controls |
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
