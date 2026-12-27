@@ -71,8 +71,8 @@ function go() {
 }
 const menus = new Menus(
   game,
-  { go, resume: () => setPaused(false), toggleMute: () => audio.toggleMute(), reverseCamera: () => mouse.reverse() },
-  () => ({ muted: audio.muted, reversed: mouse.reversed, touch: touch.active }),
+  { go, resume: () => setPaused(false), toggleMute: () => audio.toggleMute(), reverseX: () => mouse.toggle('reverseX'), reverseY: () => mouse.toggle('reverseY') },
+  () => ({ muted: audio.muted, reverseX: mouse.reverseX, reverseY: mouse.reverseY, touch: touch.active }),
 );
 const pauseButton = document.createElement('button');
 pauseButton.id = 'pause';

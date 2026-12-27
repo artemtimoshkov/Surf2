@@ -19,7 +19,7 @@ npm run build    # type-check and build the static site into dist/
 | A / D or left / right arrows | Walking and swimming: turn. Riding: drop / climb. In the air: spin |
 | Space | Swimming: dive, and press again to come up (after 3 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
 | E | At the Magic Shake shack: buy one and drink it |
-| Click and drag | Look around. The camera swings back behind you once you move. Wrong way round for you? Pause, Controls, Reverse camera |
+| Click and drag | Look around. The camera swings back behind you once you move. Wrong way round for you? Pause, Controls, Reverse X axis or Reverse Y axis |
 | P or Escape | Pause: your records, sound, full screen and the controls |
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |

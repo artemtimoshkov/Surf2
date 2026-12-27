@@ -8,8 +8,9 @@ import { load, save } from '../utils/storage';
 export class Look {
   /** Is the button down right now? */
   held = false;
-  /** Setting: the camera moves with your hand, instead of the world. */
-  reversed = load('reverseCamera', 0) === 1;
+  /** Settings: the camera moves with your hand, instead of the world. X = sideways, Y = up and down. */
+  reverseX = load('reverseX', 0) === 1;
+  reverseY = load('reverseY', 0) === 1;
   private yaw = 0;
   private pitch = 0;
 
@@ -35,16 +36,15 @@ export class Look {
     window.addEventListener('blur', release);
   }
 
-  reverse() {
-    this.reversed = !this.reversed;
-    save('reverseCamera', this.reversed ? 1 : 0);
+  toggle(axis: 'reverseX' | 'reverseY') {
+    this[axis] = !this[axis];
+    save(axis, this[axis] ? 1 : 0);
   }
 
   /** How far the mouse has dragged since last asked. */
   take() {
-    const way = this.reversed ? -1 : 1;
-    const yaw = this.yaw * way;
-    const pitch = this.pitch * way;
+    const yaw = this.reverseX ? -this.yaw : this.yaw;
+    const pitch = this.reverseY ? -this.pitch : this.pitch;
     this.yaw = this.pitch = 0;
     return { yaw, pitch };
   }
