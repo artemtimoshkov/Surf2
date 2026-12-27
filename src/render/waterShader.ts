@@ -287,12 +287,13 @@ export const WATER_FRAGMENT = /* glsl */ `
       // Light bounces about between the bubbles, so shadows in foam are pale and blue, never grey.
       vec3 lit = (fromSky + fromSide * uFoamShade * 0.22) * mix(0.55, 1.0, crease) * (0.62 + 0.38 * bump.y)
                + fromSide * (0.2 * crease + 0.95 * max(dot(bump, side), 0.0)) * shadow * mix(0.55, 1.0, crease);
-      vec3 mass = mix(uFoamShade, uFoam, smoothstep(0.2, 0.75, height) * 0.65 + 0.35 * netB.g) * lit * (0.8 + 0.3 * netB.r);
+      float billow = smoothstep(0.15, 0.75, l1.z) * (0.75 + 0.25 * smoothstep(0.0, 0.5, high)); // each big lump overshadows the next
+      vec3 mass = mix(uFoamShade, uFoam, billow * 0.75 + 0.25 * netB.g) * lit * (0.55 + 0.4 * billow) * (0.85 + 0.25 * netB.r);
       // Between the lumps and low down it is not foam but water full of air: green, with froth on it.
       vec3 airy = mix(uBody, mix(uThin, uFoamShade, 0.45), 0.25 + 0.6 * height) * light * mix(0.85, 0.6, uDive.y);
       float froth = height * 0.75 + run.r * 0.45 + run.b * 0.25;
       float lowest = 1.0 - smoothstep(0.0, 0.42, high);
-      mass = mix(airy, mass, smoothstep(0.38, 0.72, froth + 0.12 - 0.3 * lowest * (1.0 - 0.3 * uDive.y)));
+      mass = mix(airy, mass, smoothstep(0.36, 0.74, froth + 0.02 - 0.22 * lowest));
       float solid = smoothstep(0.2, 0.55, broken + (height - 0.5) * 0.9 + (net - 0.5) * 0.7);
       white = mix(white, mass, smoothstep(0.1, 0.5, broken));
       cover = max(cover, solid);
@@ -345,7 +346,7 @@ export const WATER_FRAGMENT = /* glsl */ `
         float round_ = vPlace.x + 20.0;
       #endif
       float run = textureLod(tFoam, vec2(round_ * 0.5, vWater.y * 5.0 / PATTERN - uTime * 0.35), 2.5).b;
-      float highlight = smoothstep(0.5, 0.95, run) * smoothstep(0.42, 0.7, ribs); // on the crests of the ribs only
+      float highlight = run * run * smoothstep(0.45, 0.8, ribs + (middle.z - 0.5) * 0.5) * middle.z; // on the crests of the ribs only
       float nearOut = (0.25 + ribs) * mouth * mouth * (0.25 + 0.75 * uClosing);
       vec3 runLight = mix(uEmber * 1.7, uGlow, smoothstep(0.0, 0.4, uTube.w) * (1.0 - uClosing));
       runLight = runLight * (highlight * 0.9 + nearOut * mouth) + uGlow * 0.18 * nearOut;
