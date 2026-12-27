@@ -51,7 +51,7 @@ export class WaveSpray {
     const u = this.player.u - next.distance;
     for (let n = this.due('feather', tuning.spray.feather * signal * (0.35 + 0.65 * signal), dt); n > 0; n--) {
       const off = near();
-      this.blowOff(next.wave, u, peakZ + off * lerp(7, 13, signal), (1 - Math.abs(off) * 0.6) * (0.55 + 0.45 * signal), 1.5);
+      this.blowOff(next.wave, u, peakZ + off * lerp(8, 15, signal), (1 - Math.abs(off) * 0.6) * (0.6 + 0.4 * signal), 1.9);
     }
   }
 
@@ -191,7 +191,7 @@ export class WaveSpray {
     // ...and all the air in there is blown out past you.
     for (let n = this.due('spit', sp.spit * cues.closing * wave.tube, dt); n > 0; n--) {
       const dice = Math.random();
-      const d = this.air.spawn(dice < 0.45 ? 'mist' : dice < 0.55 ? 'bursts' : dice < 0.88 ? 'drops' : 'threads');
+      const d = this.air.spawn(dice < 0.42 ? 'mist' : dice < 0.86 ? 'drops' : 'threads');
       d.x = width * lerp(0.15, 0.62, Math.random());
       d.z = wave.pocketZ + lerp(-3, 5, Math.random());
       d.y = lerp(wave.height(d.x, d.z) + 0.4, wave.height(0, d.z) * 0.8, Math.random() * 0.8);
@@ -199,7 +199,7 @@ export class WaveSpray {
       d.vy = Math.random() * 1.5;
       d.vz = wave.peelSpeed + sp.spitSpeed * (0.7 + 0.6 * Math.random());
       d.size *= 1.15;
-      d.thick = 1.5;
+      d.thick = 1.2;
       d.light = 0.85;
       d.wind = 0;
     }

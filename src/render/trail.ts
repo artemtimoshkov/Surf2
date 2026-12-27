@@ -189,7 +189,7 @@ const LOOK = {
       float foam = lace(at / vec2(2.4, 3.0), cover * 0.75) * 0.75 + lace(at.yx / 1.3 + 0.37, cover * 0.55) * 0.35;
       foam = min(foam, 1.0) * smoothstep(0.0, 0.03, old);
       float bubbles = inside * uGlow * vPower.x * young * young * (0.55 + 0.45 * cloud.b) * smoothstep(0.0, 0.05, old);
-      vec3 green = (uKey * 0.9 + uSky) * vec3(0.16, 0.62, 0.56);
+      vec3 green = (uKey * 0.9 + uSky) * vec3(0.03, 0.44, 0.4);
       float alpha = foam + bubbles * (1.0 - foam);
       gl_FragColor = vec4(mix(green, foamLight(0.45 + 0.55 * foam), foam / max(alpha, 0.001)), alpha);
     }`,

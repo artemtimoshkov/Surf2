@@ -618,7 +618,7 @@ export const tuning = {
     kinds: {
       drops: { max: 380, gravity: 13, drag: 1.1, life: 0.85, size: 0.85, grow: 1.8, stretch: 0.09, thick: 0.9, soft: 0 },
       threads: { max: 150, gravity: 12, drag: 0.9, life: 0.6, size: 0.8, grow: 1.7, stretch: 0.1, thick: 0.75, soft: 0 },
-      mist: { max: 110, gravity: 0.7, drag: 2.4, life: 1.7, size: 1.3, grow: 3, stretch: 0, thick: 0.32, soft: 0.7 },
+      mist: { max: 130, gravity: 0.7, drag: 2.4, life: 1.7, size: 1.3, grow: 3, stretch: 0, thick: 0.32, soft: 0.7 },
       bursts: { max: 150, gravity: 7, drag: 1.5, life: 0.85, size: 1.4, grow: 2.2, stretch: 0.07, thick: 0.75, soft: 0.6 },
     },
     breeze: 4, // m/s. It blows out to sea, so it lifts spray off the back of a wave
@@ -643,7 +643,7 @@ export const tuning = {
     splashDrops: 34,
 
     // The waves themselves
-    feather: 85, // puffs per second blown off the top of the next wave
+    feather: 110, // puffs per second blown off the top of the next wave
     crest: 12, // and off your own, near the breaking point
     lipLanding: 55, // where the lip hits the water
     front: 24, // explosions per second along the white water
@@ -660,7 +660,7 @@ export const tuning = {
     trailWidth: 0.3, // half as wide as this at the board, metres
     trailSpread: 1.25, // and this much wider at the end
     trailFoam: 0.95, // 0..1 how much foam
-    trailGlow: 0.42, // 0..1 the band of turquoise bubbles between the lines
+    trailGlow: 0.4, // 0..1 the band of turquoise bubbles between the lines
     swimWake: 0.55, // how strong all that is while you swim
 
     // The beach
