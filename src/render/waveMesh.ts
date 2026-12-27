@@ -161,10 +161,13 @@ export class WaveMesh {
         const { du } = info;
         const sl = slices[info.slice];
         const w = info.onWave ? waves[info.slice] : undefined;
+        let thrown = 0;
         let own = w ? w.heightInSlice(du, sl) : 0;
         if (w && sl.foam > 0.02 && du > 0) {
           const room = Math.min(Math.hypot(u - eye.x, z - eye.z), Math.hypot(u - player.u, z - player.z));
           own = Math.max(own, wall((du / sl.width) * bulge, sl.crest) * sl.foam * smoothstep(3, 9, room));
+          // Froth it has thrown out ahead of itself, onto water that is still flat.
+          thrown = sl.foam * bump((du - sl.width * 0.75) / 5.5) * (0.35 + bulge * 0.4);
         }
         const between = info.swell > 0 ? info.swell * (swells[info.m + REACH] || 0) : 0;
         const ripples = rippled && info.ripples > 0 ? info.ripples * sea.chop(u, z, own / (sl.crest + 0.01)) : 0;
@@ -178,8 +181,8 @@ export class WaveMesh {
         const crest = sl.crest / wave.height0;
         const high = own / wave.height0 + between * 0.06;
         // White on top and in front. Behind it the water is already clear again, but for the lace.
-        const broken = info.onWave ? sl.foam * smoothstep(0.02, 0.12, high) * smoothstep(-9, -3, du) : 0;
-        const lace = sl.foam * info.lace * Math.min(1, crest * 3);
+        const broken = info.onWave ? sl.foam * smoothstep(0.01, 0.2, high) * smoothstep(-9, -3, du) : 0;
+        const lace = Math.max(sl.foam * info.lace, thrown) * Math.min(1, crest * 3);
         foam[j] = byte(Math.max(broken, splash));
         foam[j + 1] = byte(lace * 0.75);
         foam[j + 2] = byte(Math.sqrt(Math.max(0, h + depths[c])) / 4);

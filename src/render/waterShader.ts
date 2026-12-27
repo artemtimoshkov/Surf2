@@ -146,8 +146,14 @@ export const WATER_FRAGMENT = /* glsl */ `
     vec3 away = uEye - vPlace;
     float far = length(away);
     vec3 toEye = away / far;
-    float broken = vFoam.x, high = vFace.x, under = vFace.z;
-    float steep = vFoam.w; // 1 = top of a hollow face
+    // At the edge of a triangle these can land a little outside 0..1.
+    vec4 face = clamp(vFace, 0.0, 1.0);
+    float broken = clamp(vFoam.x, 0.0, 1.0), high = face.x, under = face.z;
+    float steep = clamp(vFoam.w, 0.0, 1.0); // 1 = top of a hollow face
+    float deep = max(vFoam.z, 0.0);
+    #ifdef LIP
+      vec3 sheet = clamp(vLip, 0.0, 1.0);
+    #endif
     float s = vPlace.z - uWave.x; // metres ahead of the breaking point
 
     // ---- 1. Ripples. Small ones only where you can see them, or they would flicker.
@@ -190,7 +196,8 @@ export const WATER_FRAGMENT = /* glsl */ `
     float inwards = max(0.0, uWave.z - 3.0 - s);
     float mouth = exp(-inwards / 6.5);
     vec3 exitLight = mix(uEmber * 1.7, vec3(1.0), smoothstep(0.0, 0.35, uTube.w) * (1.0 - uClosing));
-    vec3 dim = mix(vec3(1.0), 0.16 + 0.9 * mouth * exitLight, under);
+    // The colour of the way out only reaches the walls next to it. Deeper in, water stays the colour of water.
+    vec3 dim = mix(vec3(1.0), 0.16 + 0.9 * mouth * mix(vec3(0.62, 0.95, 1.0), exitLight, mouth * mouth * mouth), under);
     fromSky *= dim;
     fromSide *= dim * (1.0 - under * 0.9);
 
@@ -211,7 +218,7 @@ export const WATER_FRAGMENT = /* glsl */ `
     float ndl = max(dot(relief, side), 0.0);
     float shade = mix(0.62, 1.0, shadow);
     vec3 inner = (fromSky + fromSide * (0.12 + 1.15 * ndl)) * shade;
-    float shallow = exp(-vFoam.z * 0.22);
+    float shallow = exp(-deep * 0.22);
     vec3 body = mix(uDeep, uBody, clamp(0.15 + 0.5 * facing + 0.55 * high, 0.0, 1.0));
     body = mix(body, uThin * 0.55, shallow * 0.7);
     // The higher up a wave, the thinner the water, and the more light gets through. In
@@ -228,7 +235,7 @@ export const WATER_FRAGMENT = /* glsl */ `
 
     // The wave in front of flat water hides part of the sky, and you see its dark face instead.
     vec3 calm = reflect(-toEye, normalize(up * 0.6 + n * 0.4));
-    float hides = smoothstep(-0.25, 0.25, vFace.y * 2.0 - abs(calm.y) / max(-calm.x, 0.02)) * smoothstep(0.0, 0.25, -calm.x) * (1.0 - high);
+    float hides = smoothstep(-0.25, 0.25, face.y * 2.0 - abs(calm.y) / max(-calm.x, 0.02)) * smoothstep(0.0, 0.25, -calm.x) * (1.0 - high);
     reflected = mix(reflected, mix(uDeep, uBody, 0.5) * light * 1.1, hides * 0.85);
     // In the tunnel you see the other wall, and daylight only towards the mouth.
     vec3 wall = (mix(uDeep, uBody, 0.6) + uThin * 0.12) * light * (0.3 + 0.7 * mouth);
@@ -246,7 +253,7 @@ export const WATER_FRAGMENT = /* glsl */ `
 
     // ---- 5. Foam.
     // Here and there the net of an old wave is still afloat. The face pulls it into streaks.
-    float amount = vFoam.y * (0.7 + 0.6 * gust) + uOldFoam * (smoothstep(0.5, 0.95, gust) + 0.45 * steep);
+    float amount = clamp(vFoam.y, 0.0, 1.0) * (0.7 + 0.6 * gust) + uOldFoam * (smoothstep(0.5, 0.95, gust) + 0.45 * steep);
     vec3 netA = vec3(0.0), netB = vec3(0.0);
     float net = 0.0;
     #ifndef LIP
@@ -259,10 +266,10 @@ export const WATER_FRAGMENT = /* glsl */ `
     }
     #ifdef LIP
       net = drawn.r * 0.5 + netB.r * 0.5;
-      amount *= 1.0 - vLip.z;
+      amount *= 1.0 - sheet.z;
     #endif
     float lace = smoothstep(1.0 - amount, 1.16 - amount * 0.8, net) * smoothstep(0.0, 0.06, amount);
-    float cover = lace * (0.35 + 0.6 * amount);
+    float cover = lace * min(1.0, 0.35 + 0.6 * amount);
     vec3 white = mix(uFoamShade, uFoam, 0.4 + 0.6 * netB.g) * (fromSky + fromSide * (0.25 + 0.75 * max(dot(up, side), 0.0)) * shadow);
 
     vec2 front = vec2(vPlace.x - vPlace.y, vWater.y) / 12.8; // down the front rather than flat across it, or the lumps would be stretched
@@ -275,34 +282,39 @@ export const WATER_FRAGMENT = /* glsl */ `
       vec3 bump = normalize(up - across * lean.x - vec3(0.0, 0.0, 1.0) * lean.y);
       float height = l1.z * 0.55 + l2.z * 0.45;
       float crease = smoothstep(0.12, 0.62, height); // dark between the lumps
-      float foot = smoothstep(0.0, 0.34 + 0.1 * uDive.y, high + (height - 0.5) * 0.1); // hardly any light gets down there
+      // Froth runs down the front in streaks, faster than the lumps themselves.
+      vec3 run = textureGrad(tFoam, vec2(front.x * 0.5 - uRoll.y / 6.4, front.y * 2.0) + lean * 0.02, frontX * vec2(0.5, 2.0), frontY * vec2(0.5, 2.0)).xyz;
       // Light bounces about between the bubbles, so shadows in foam are pale and blue, never grey.
       vec3 lit = (fromSky + fromSide * uFoamShade * 0.22) * mix(0.55, 1.0, crease) * (0.62 + 0.38 * bump.y)
                + fromSide * (0.2 * crease + 0.95 * max(dot(bump, side), 0.0)) * shadow * mix(0.55, 1.0, crease);
       vec3 mass = mix(uFoamShade, uFoam, smoothstep(0.2, 0.75, height) * 0.65 + 0.35 * netB.g) * lit * (0.8 + 0.3 * netB.r);
-      mass = mix(mix(uBody, uFoamShade * vec3(0.6, 0.95, 1.0), 0.45 * height * height) * light * mix(0.75, 0.5, uDive.y), mass, foot);
-      float solid = smoothstep(0.18, 0.62, broken + (height - 0.45) * 0.7 + (net - 0.5) * 0.3);
+      // Between the lumps and low down it is not foam but water full of air: green, with froth on it.
+      vec3 airy = mix(uBody, mix(uThin, uFoamShade, 0.45), 0.25 + 0.6 * height) * light * mix(0.85, 0.6, uDive.y);
+      float froth = height * 0.75 + run.r * 0.45 + run.b * 0.25;
+      float lowest = 1.0 - smoothstep(0.0, 0.42, high);
+      mass = mix(airy, mass, smoothstep(0.38, 0.72, froth + 0.12 - 0.3 * lowest * (1.0 - 0.3 * uDive.y)));
+      float solid = smoothstep(0.2, 0.55, broken + (height - 0.5) * 0.9 + (net - 0.5) * 0.7);
       white = mix(white, mass, smoothstep(0.1, 0.5, broken));
       cover = max(cover, solid);
     }
 
     // ---- 6. What the sea says.
     vec3 glow = vec3(0.0);
-    float lightHere = vFace.w * 2.0 - 1.0;
+    float lightHere = face.w * 2.0 - 1.0;
     // The good part of the wave is lit from behind, in streaks that rush up the face.
     glow += mix(uThin, uGlow, high * high * 0.6) * max(lightHere, 0.0) * smoothstep(0.1, 0.8, high) * (0.2 + 1.5 * ribs * ribs) * light * 0.6;
     // The bad part lies in shadow.
     water *= 1.0 - 0.62 * max(-lightHere, 0.0);
     white *= 1.0 - 0.5 * max(-lightHere, 0.0);
     // Too far out, the face goes dull and grey.
-    float dull = uRide.z * smoothstep(uWave.y + 7.0, uWave.y + 24.0, s) * smoothstep(20.0, 8.0, abs(vPlace.x - 4.0));
+    float dull = uRide.z * smoothstep(uWave.y + 7.0, uWave.y + 24.0, s) * (1.0 - smoothstep(8.0, 20.0, abs(vPlace.x - 4.0)));
     water = mix(water, (uDull * 0.4 + 0.25 * dot(water, vec3(0.33))) * light, dull * 0.62);
 
     // Here comes your wave: the sun stands behind the peak and shines right through it.
     if (uCatch.z > 0.003) {
       float dx = vPlace.x - uCatch.y;
       vec2 off = vec2((vPlace.z - uCatch.x) / 15.0, (1.0 - high) / 0.55);
-      float window = exp(-dot(off, off)) * smoothstep(-3.0, 0.0, dx) * smoothstep(18.0, 8.0, dx);
+      float window = exp(-dot(off, off)) * smoothstep(-3.0, 0.0, dx) * (1.0 - smoothstep(8.0, 18.0, dx));
       float shafts = 0.45 + 1.1 * drawn.b;
       glow += uGlow * window * shafts * uCatch.z * light * (0.8 + 1.4 * window * window);
       water *= 1.0 - 0.35 * uCatch.z * (1.0 - window) * smoothstep(0.1, 0.4, high);
@@ -312,50 +324,57 @@ export const WATER_FRAGMENT = /* glsl */ `
     float opening = max(uTube.x * 0.5, uTube.y) * (1.0 - uTube.z) * step(0.01, uTube.x);
     if (opening > 0.01) {
       vec2 arm = vec2(vPlace.x - uWave.w * 0.45, (s - uWave.z + 4.0) * 0.55);
-      float reach = length(arm);
-      float turn = atan(arm.x, arm.y) + 0.7 * log(reach);
-      float threads = textureLod(tFoam, vec2(turn * 1.1, 0.035 * log(reach) + uTime * 0.04), 3.5).r;
-      float pull = smoothstep(13.0, 4.0, reach) * smoothstep(1.5, 4.5, reach) * smoothstep(-2.0, 2.0, arm.y) * smoothstep(-1.0, 1.5, vPlace.x) * smoothstep(0.02, 0.2, high);
-      glow += uGlow * opening * pull * smoothstep(0.62, 1.0, threads) * (0.5 + ribs) * light * 0.8;
-      water *= 1.0 - 0.3 * opening * pull;
+      float reach = max(length(arm), 0.01);
+      // It is the water itself that is drawn in: ripples stretched long, broken up by the
+      // small ones, and catching the light only here and there.
+      float turn = atan(arm.x, arm.y) + 0.7 * log(reach) + (middle.z - 0.5) * 0.3 + tilt.y * 0.25;
+      float inwards_ = log(reach) * 0.16 + uTime * 0.06;
+      float wide = textureLod(tFoam, vec2(turn * 0.7, inwards_), 4.0).b;
+      float fine = textureLod(tFoam, vec2(turn * 2.3, inwards_ * 1.7), 3.0).r;
+      float streaks = smoothstep(0.5, 1.0, wide) * (0.35 + smoothstep(0.35, 0.9, fine)) * (0.35 + 1.6 * middle.z * ribs);
+      float pull = exp(-pow2(reach / 6.5)) * smoothstep(1.5, 4.0, reach) * smoothstep(-2.0, 2.0, arm.y) * smoothstep(-1.0, 1.5, vPlace.x) * smoothstep(0.02, 0.3, high);
+      glow += mix(uThin, uGlow, streaks) * opening * pull * streaks * light * 1.7;
+      water *= 1.0 - 0.4 * opening * pull * (1.0 - streaks);
     }
 
     // In the tube: light runs along the walls to the way out.
     if (under * uTube.z > 0.01) {
       #ifdef LIP
-        float round_ = vLip.x * 9.0;
+        float round_ = sheet.x * 9.0;
       #else
         float round_ = vPlace.x + 20.0;
       #endif
       float run = textureLod(tFoam, vec2(round_ * 0.5, vWater.y * 5.0 / PATTERN - uTime * 0.35), 2.5).b;
-      run = pow(run, 4.0) * (0.2 + 1.6 * ribs * ribs) * 0.55 + (0.25 + ribs) * mouth * mouth * (0.35 + 0.9 * uClosing);
-      vec3 runLight = mix(uEmber * 1.5, uGlow, smoothstep(0.0, 0.4, uTube.w) * (1.0 - uClosing));
-      glow += runLight * under * uTube.z * run * mouth * light * 0.75;
+      float highlight = smoothstep(0.5, 0.95, run) * smoothstep(0.42, 0.7, ribs); // on the crests of the ribs only
+      float nearOut = (0.25 + ribs) * mouth * mouth * (0.25 + 0.75 * uClosing);
+      vec3 runLight = mix(uEmber * 1.7, uGlow, smoothstep(0.0, 0.4, uTube.w) * (1.0 - uClosing));
+      runLight = runLight * (highlight * 0.9 + nearOut * mouth) + uGlow * 0.18 * nearOut;
+      glow += runLight * under * uTube.z * mouth * light * 0.75;
     }
 
     #ifdef LIP
       // The falling edge: thick bright glass, torn into white threads.
-      float rim = smoothstep(0.78, 1.0, vLip.y);
+      float rim = smoothstep(0.78, 1.0, sheet.y);
       float torn = 0.6 * net + 0.4 * drawn.r;
-      cover = max(cover, smoothstep(0.35, 0.95, torn + rim * 0.55 - 0.3) * smoothstep(0.35, 0.95, vLip.y) * 0.7);
-      cover = max(cover, smoothstep(0.88, 0.97, vLip.y) * (0.55 + 0.35 * drawn.r));
-      glow += mix(uGlow, uEmber * 2.0, uClosing * 0.8) * light * smoothstep(0.93, 1.0, vLip.y) * uTube.x * (0.5 + 1.2 * uTube.y + uClosing * (0.7 + 0.5 * sin(uTime * 9.0)));
+      cover = max(cover, smoothstep(0.35, 0.95, torn + rim * 0.55 - 0.3) * smoothstep(0.35, 0.95, sheet.y) * 0.7);
+      cover = max(cover, smoothstep(0.88, 0.97, sheet.y) * (0.55 + 0.35 * drawn.r));
+      glow += mix(uGlow, uEmber * 2.0, uClosing * 0.8) * light * smoothstep(0.93, 1.0, sheet.y) * uTube.x * (0.5 + 1.2 * uTube.y + uClosing * (0.7 + 0.5 * sin(uTime * 9.0)));
       // The sun comes in through the roof, most where it is thinnest.
-      float roof = vLip.z * uTube.x;
-      float thinnest = pow(vLip.x, 3.0) * 0.3 + 0.3 * mouth * mouth;
-      glow += mix(uThin, uGlow, vLip.x * mouth) * light * roof * (0.035 + 1.3 * thinnest) * (0.1 + 2.4 * ribs * ribs) * (1.0 - 0.5 * uClosing);
+      float roof = sheet.z * uTube.x;
+      float thinnest = pow(sheet.x, 3.0) * 0.3 + 0.3 * mouth * mouth;
+      glow += mix(uThin, uGlow, sheet.x * mouth) * light * roof * (0.035 + 1.3 * thinnest) * (0.1 + 2.4 * ribs * ribs) * (1.0 - 0.5 * uClosing);
     #else
       // The lip just above you is within reach.
       vec2 bead = vec2((vPlace.z - uSurfer.y - 1.0) / 2.4, (vPlace.x - 0.1) / 0.35);
       glow += mix(uGlow, vec3(1.0), 0.6) * uRide.w * exp(-dot(bead, bead)) * (0.3 + 1.4 * ribs * ribs) * light * 1.7;
     #endif
 
-    vec3 color = mix(water, white, cover) + glow * (1.0 - 0.5 * cover);
+    vec3 color = max(mix(water, white, cover) + glow * (1.0 - 0.5 * cover), vec3(0.0));
     // How much of the bottom do you see through it?
-    float through = exp(-vFoam.z * uClear / max(facing, 0.3)) * (1.0 - mirror) * (1.0 - cover);
+    float through = exp(-deep * uClear / max(facing, 0.3)) * (1.0 - mirror) * (1.0 - cover);
     float alpha = 1.0 - through;
     #ifdef LIP
-      alpha = opacity * smoothstep(0.0, 0.7, (1.0 - vLip.y) * 6.0 + drawn.r * 1.2 - 0.2);
+      alpha = opacity * smoothstep(0.0, 0.7, (1.0 - sheet.y) * 6.0 + drawn.r * 1.2 - 0.2);
     #endif
     gl_FragColor = vec4(color, alpha);
     #include <fog_fragment>
