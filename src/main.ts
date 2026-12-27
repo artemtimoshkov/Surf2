@@ -137,6 +137,15 @@ function simulate(dt: number) {
   }
 }
 
+/** The first picture is there: fade the loading screen out. */
+let loading = document.getElementById('loading');
+function curtainUp() {
+  const curtain = loading!;
+  loading = null;
+  curtain.style.opacity = '0';
+  setTimeout(() => curtain.remove(), 700);
+}
+
 const focus = new THREE.Vector3(); // where the shadows are
 let last = performance.now();
 let time = 0; // seconds of play, stands still while paused
@@ -207,4 +216,5 @@ stage.renderer.setAnimationLoop((now: number) => {
   tripping = game.trip.active;
   quality.update(realDt);
   stage.render(chase.camera, sea.wave.spec.dir, game.trip, dt);
+  if (loading) curtainUp();
 });
