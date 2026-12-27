@@ -128,7 +128,8 @@ export class Puppet {
     const p = this.rider;
     const bob = Math.sin(this.time * 2.6) * 0.05 * (1 - p.stand);
     const y = p.airborne || p.under > 0 ? p.y : lerp(this.sea.surface(p.u, p.z), p.y, smoothstep(0, 1, p.afoot));
-    this.spot.set(p.u, y + 0.06 + bob * (1 - p.afoot), 0);
+    const sunk = tuning.people.sitDeep * p.sit * (1 - p.afoot) * (1 - p.stand); // nobody is light enough to sit on a dry shortboard
+    this.spot.set(p.u, y + 0.06 - sunk + bob * (1 - p.afoot), 0);
     this.aimBoard();
     if (p.stand > 0.005) this.standing(this.pose);
     if (p.stand < 0.995) {
@@ -207,8 +208,8 @@ export class Puppet {
     const c = this.crouch;
     const j = out.at;
     const turn = this.armSwing;
-    this.onDeck(j.footL, 0.40, DECK, -0.07).addScaledVector(this.up, 0);
-    this.onDeck(j.footR, -0.44, DECK, -0.07);
+    this.onDeck(j.footL, 0.43, DECK, -0.07);
+    this.onDeck(j.footR, -0.46, DECK, -0.07);
     this.at(j.toeL, 0.62, 0, 1);
     this.at(j.toeR, -0.06, 0, 1);
     j.soleL.copy(this.up);
@@ -216,7 +217,7 @@ export class Puppet {
     this.at(j.kneeL, 0.75, 0, 0.8);
     this.at(j.kneeR, 0.30, 0, 1);
 
-    this.at(j.hip, -0.07, lerp(0.86, 0.56, c), -0.05 - 0.17 * c);
+    this.at(j.hip, -0.07, lerp(0.80, 0.52, c), -0.07 - 0.17 * c);
     this.at(j.chest, 0.08 + 0.07 * c, 0.44, 0.09 + 0.22 * c, j.hip);
     this.at(j.belly, 0.55, 0, 1);
     this.at(j.breast, 0.85 - turn * 0.5, 0, 0.8 + turn * 0.3);
@@ -226,12 +227,12 @@ export class Puppet {
 
     // Arms out for balance, elbows soft. They swing with the carve and jiggle with speed.
     const jiggle = Math.sin(this.time * 11) * 0.02 * (p.speed / tuning.speed.max);
-    this.at(j.handL, 0.50, -0.13 + turn * 0.24 + jiggle, -0.10 + Math.abs(turn) * 0.1, j.chest);
-    this.at(j.handR, -0.40, -0.10 - turn * 0.26 - jiggle, 0.26 + turn * 0.16, j.chest);
-    this.at(j.elbowL, 0, -1, -0.5);
-    this.at(j.elbowR, -0.6, -1, 0.1);
-    this.at(j.pointL, 0.12, 0.1, 0.12);
-    this.at(j.pointR, -0.1, 0.1, 0.05);
+    this.at(j.handL, 0.52, -0.25 + turn * 0.24 + jiggle, -0.10 + Math.abs(turn) * 0.1, j.chest);
+    this.at(j.handR, -0.46, -0.21 - turn * 0.26 - jiggle, 0.20 + turn * 0.16, j.chest);
+    this.at(j.elbowL, -0.2, -0.6, -1);
+    this.at(j.elbowR, -0.3, -1, -0.5);
+    this.at(j.pointL, 0.2, -0.05, 0.1);
+    this.at(j.pointR, -0.2, -0.05, 0.1);
     j.loose.set(0.12, 0.12, 0.12 + 0.16 * c);
 
     // In the barrel, trail a hand along the wave. Of course.

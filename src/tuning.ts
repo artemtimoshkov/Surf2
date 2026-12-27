@@ -655,6 +655,7 @@ export const tuning = {
     size: 1.4, // bigger than life, so that you read well from the camera
     near: 26, // metres: closer than this people get their good shape, and a shadow
     behind: 9, // metres behind the camera before we stop drawing somebody
+    sitDeep: 0.17, // metres a board sinks when you sit on it
     dryTime: 25, // seconds on the sand until clothes and hair are dry
     blinkEvery: 3.6, // seconds, more or less
     blinkTime: 0.16,
