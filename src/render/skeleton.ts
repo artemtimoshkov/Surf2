@@ -11,7 +11,7 @@ export const BONES = [
   'clavicleL', 'armL', 'foreL', 'handL', 'fingersL', 'thighL', 'shinL', 'footL', 'toesL',
   'clavicleR', 'armR', 'foreR', 'handR', 'fingersR', 'thighR', 'shinR', 'footR', 'toesR',
 ] as const;
-export type JointName = (typeof BONES)[number] | 'fingertipL' | 'fingertipR' | 'indexL' | 'indexR' | 'littleL' | 'littleR' | 'top';
+type JointName = (typeof BONES)[number] | 'fingertipL' | 'fingertipR' | 'indexL' | 'indexR' | 'littleL' | 'littleR' | 'top';
 export type Joints = Record<JointName, [number, number, number]>;
 
 const bone = (name: (typeof BONES)[number]) => BONES.indexOf(name);

@@ -1,0 +1,21 @@
+The people in this folder were baked by tools/bake_people.py out of the
+character data of MakeHuman (http://www.makehumancommunity.org): base mesh,
+body and face shapes, skeleton and skin weights, photographed skins, eyes,
+eyebrows, hair and clothes. That data was released under CC0 1.0 Universal
+(public domain) in September 2020 by:
+
+  Data Collection AB, https://www.datacollection.se
+  Joel Palmius
+  Jonas Hauquier
+
+Some of the clothes and hairstyles come from the MakeHuman community packs
+suits01, dress01 and hair01, also CC0 1.0, by Margaret Toigo, Elvaerwyn,
+culturalibre, RehmanPolanski, aethelraed, mindfront and wdg.
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+We took the data from the npm package `ara3d-data` 1.4.0, folder assets. The
+motion capture recordings in that package have other terms and are not used.
+
+None of the people exist. Their mixtures, clothes, patterns and prints are our
+own (tools/people/), and so are the surfboards and towels (tools/bake_boards.py).

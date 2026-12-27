@@ -103,6 +103,7 @@ export class Person {
   }
 }
 
+const ROOM = 4; // metres around somebody that count as them. Generous, because the camera moves once more before we draw
 const NUMBERS = BONES.length * 12; // per person: every bone is 3 rows of 4
 const life = { value: 0 }; // seconds, shared by all shaders
 
@@ -125,6 +126,9 @@ export class Bodies {
   private troops: Troop[] = [];
   private ahead = new THREE.Vector3();
   private seen = new THREE.Vector3();
+  private view = new THREE.Frustum();
+  private lens = new THREE.Matrix4();
+  private around = new THREE.Sphere();
 
   /** `rows` = how many different poses there are. `cast` = every body anybody in here can have. */
   constructor(readonly people: Person[], cast: Body[], rows = people.length, private onlyNear = false) {
@@ -151,12 +155,14 @@ export class Bodies {
     const { near, behind } = tuning.people;
     const eye = camera.position;
     camera.getWorldDirection(this.ahead);
+    this.view.setFromProjectionMatrix(this.lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const troop of this.troops) troop.count = 0;
     for (const p of this.people) {
       if (!p.visible) continue;
       this.seen.copy(p.place).add(origin).sub(eye);
       if (!this.onlyNear && this.seen.dot(this.ahead) < -behind) continue;
       const close = this.onlyNear || this.seen.lengthSq() < near * near;
+      if (!close && !this.view.intersectsSphere(this.around.set(this.seen.add(eye), ROOM))) continue; // those close by may still throw a shadow into the picture
       for (const troop of this.troops) if (troop.body === p.body && troop.near === close) this.add(troop, p);
     }
     for (const { mesh, geometry, lists, count } of this.troops) {
@@ -191,6 +197,11 @@ export class Bodies {
     mesh.receiveShadow = true;
     mesh.castShadow = near;
     if (near) mesh.customDepthMaterial = shadowMaterial(this.picture);
+    if (near && !this.onlyNear) {
+      // Nobody can tell that the shadows of the others come from the simple shape.
+      mesh.onBeforeShadow = () => void geometry.setIndex(body.far);
+      mesh.onAfterShadow = () => void geometry.setIndex(body.near);
+    }
     this.troops.push({ body, mesh, geometry, near, lists, count: 0 });
     this.group.add(mesh);
   }
