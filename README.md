@@ -2,7 +2,7 @@
 
 Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: Milestone 11, sunset and weather.** One endless coast with no clock and no loading between waves. Walk into the sea and swim out, dive under the whitewater, wait with the other surfers and catch a wave. They catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. The day goes by while you play, from morning to a golden sunset to moonlight, and now and then a storm brings bigger waves. Your best wave ever is kept in this browser.
+**Status: Milestone 12, life in the sea.** One endless coast with no clock and no loading between waves. Walk into the sea and swim out, dive under the whitewater, wait with the other surfers and catch a wave. They catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach. The day goes by while you play, from morning to a golden sunset to moonlight, and now and then a storm brings bigger waves. Fish and turtles live under the surface, and dolphins sometimes join you on a wave. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -55,6 +55,8 @@ npm run build    # type-check and build the static site into dist/
 | `src/wave/beach.ts` | Where the palms, umbrellas and towers stand, and bumping into them |
 | `src/wave/nextWave.ts` | Rolls the dice for each new wave |
 | `src/game/trip.ts` | The Magic Shake: how far gone you are right now |
+| `src/game/sealife.ts` | Fish, turtles and dolphins: where they go and what scares them |
+| `src/render/sealifeView.ts` | What they look like |
 | `src/game/weather.ts` | The time of day, and when it storms |
 | `src/render/daylight.ts` | Turns the hour and the storm into colours for everything else |
 | `src/render/sky.ts` | Sky, sun, moon and stars |

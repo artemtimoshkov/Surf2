@@ -183,10 +183,14 @@ export class Hud {
     if (impact < warnTime) return ['', 'Wave coming, get ready to dive'];
     if (game.isWaiting) {
       const next = game.nextWave;
-      if (!next || next.seconds > tuning.paddle.readyTime) return ['', game.weather.storm > 0.6 ? 'Big waves are coming with this storm...' : 'Waiting for a wave...'];
+      const wait = next?.seconds ?? Infinity;
+      if (game.weather.storm > 0.6 && wait > tuning.paddle.readyTime) return ['', 'Big waves are coming with this storm...'];
+      if (wait > tuning.swim.breath) return ['', 'Waiting for a wave... or dive and look around'];
+      if (!next || wait > tuning.paddle.readyTime) return ['', 'Waiting for a wave...'];
       if (game.crowd.rival) return ['They want your wave!', touch ? 'Hold the screen to paddle' : 'Hold W to paddle'];
       return [next.big ? 'Big one coming!' : 'Here comes your wave', touch ? 'Hold the screen to paddle' : 'Hold W to paddle'];
     }
+    if (game.player.isUnder) return ['', ''];
     if (game.inLineup) return ['', touch ? 'Let go and wait here for a wave' : 'Stop and wait here for a wave'];
     if (!game.foundLineup && game.time < HELLO) return ['', touch ? 'Dive under the waves with the button' : 'Dive under the waves with Space'];
     return ['', ''];

@@ -187,11 +187,15 @@ export class Wave {
     this.barrelClock = 0;
   }
 
+  /** Is there time for a whole barrel before the beach? Only in the first half of a ride. */
+  get canStillBarrel(): boolean {
+    const b = tuning.barrel;
+    return this.runway / tuning.wave.travelSpeed >= b.formTime + b.openTime + b.closeTime;
+  }
+
   /** Throw a barrel, if there is still time for a whole one. True if it worked. */
   startBarrel(): boolean {
-    const b = tuning.barrel;
-    const timeLeft = this.runway / tuning.wave.travelSpeed;
-    if (this.barrelPhase !== 'none' || this.age < b.notBefore || timeLeft < b.formTime + b.openTime + b.closeTime) return false;
+    if (this.barrelPhase !== 'none' || this.age < tuning.barrel.notBefore || !this.canStillBarrel) return false;
     this.setBarrel('forming');
     return true;
   }

@@ -13,6 +13,7 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
   swim: { speed: [2, 25, 0.5], turnRate: [0.5, 5, 0.1], breath: [1, 30, 0.5], washTime: [0.5, 5, 0.1], hitHeight: [0, 8, 0.1] },
   walk: { speed: [1, 20, 0.5], turnRate: [0.5, 6, 0.1], kneeDeep: [0.2, 1, 0.05], shove: [0, 12, 0.5] },
   crowd: { rivals: [0, 1, 0.05], takes: [0, 1, 0.05], joins: [0, 1, 0.05], crossGapMin: [1, 60, 1], crossGapMax: [1, 120, 1], shareMax: [0, 30, 0.5], crashReach: [0, 4, 0.05], brushReach: [0, 5, 0.05], swimSpeed: [1, 12, 0.5] },
+  life: { fishFear: [0, 15, 0.1], fishDash: [2, 20, 0.5], turtleSees: [0, 30, 0.5], turtleAir: [4, 60, 1], dolphinsMin: [1, 200, 1], dolphinsMax: [1, 200, 1], dolphinsStay: [2, 30, 0.5], dolphinJump: [1, 8, 0.1], dolphinEvery: [0.8, 4, 0.1] },
   sky: { hoursPerMinute: [0, 60, 0.1], eveningPace: [0.1, 2, 0.05], nightPace: [0.1, 4, 0.1], stormWaves: [1, 1.5, 0.01], stormChop: [1, 5, 0.1], gather: [1, 90, 1], calmMin: [10, 900, 10], calmMax: [10, 900, 10] },
   trip: { duration: [20, 300, 5], kickIn: [1, 60, 1], fadeOut: [1, 60, 1], bend: [0, 3, 0.05], melt: [0, 1.5, 0.05], colour: [0, 1.5, 0.05], sky: [0, 1.5, 0.05], trails: [0.01, 0.5, 0.01], sound: [0, 2, 0.05] },
   danger: { foamTime: [0.1, 4, 0.05], loseStart: [5, 50, 0.5], loseFull: [16, 80, 0.5], loseTime: [0.3, 8, 0.1] },

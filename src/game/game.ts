@@ -6,6 +6,7 @@ import { load, save } from '../utils/storage';
 import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
 import { counterNear } from '../wave/beach';
+import { SeaLife } from './sealife';
 import { Trip } from './trip';
 import { Weather } from './weather';
 
@@ -53,7 +54,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'stroke' | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'thunder';
+  | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'thunder' | 'dolphins';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
 export interface Controls {
@@ -86,6 +87,7 @@ export class Game {
   /** The Magic Shake at work. */
   readonly trip = new Trip();
   readonly weather = new Weather();
+  readonly life = new SeaLife(this.sea, this.player);
 
   mode: Mode = 'title';
   /** The most points anybody has banked from one wave on this device. */
@@ -144,6 +146,7 @@ export class Game {
     this.player.place(x, 0, Math.PI / 2);
     this.player.afoot = this.player.stand = 1;
     this.crowd.reset();
+    this.life.reset();
     this.cuts++;
     this.fade = 1;
     this.go('walking');
@@ -171,7 +174,15 @@ export class Game {
     this.fade = Math.max(0, this.fade - dt / tuning.fadeTime);
     this.sea.update(dt, this.player.x, this.player.z);
     this.states[this.state].update(controls, dt);
-    if (this.mode === 'playing') this.meetOthers(dt);
+    if (this.mode !== 'playing') return;
+    this.meetOthers(dt);
+    if (this.life.update(dt, this.state === 'swimming', this.state === 'riding' || this.state === 'airborne', this.roomForDolphins)) this.sounds.push('dolphins');
+  }
+
+  /** Dolphins come when you have the wave to yourself, and in the second half of a ride: the first half is for barrels. */
+  private get roomForDolphins() {
+    const { crowd, wave } = this;
+    return !wave.canStillBarrel && !crowd.crossing && !crowd.sharing(wave) && wave.barrelPhase === 'none';
   }
 
   // ------------------------------------------------------------- other surfers
@@ -182,6 +193,7 @@ export class Game {
     const onWave = state === 'riding' || state === 'airborne';
     this.you.inLineup = this.inLineup && (state === 'swimming' || state === 'paddling');
     this.you.wave = onWave ? this.wave : null;
+    this.you.dolphins = this.life.podWave !== null;
     crowd.update(dt, this.you);
     if (state === 'wipeout' || state === 'walking' || state === 'drinking' || state === 'popup') return;
     const meeting = crowd.meet(onWave ? 'riding' : state === 'paddling' ? 'paddling' : 'floating');
@@ -195,7 +207,7 @@ export class Game {
   }
   /** Who won the shoving match for this wave, for the HUD. */
   shove: 'shoved' | 'shovedYou' | null = null;
-  private you: You = { inLineup: false, wave: null };
+  private you: You = { inLineup: false, wave: null, dolphins: false };
 
   // ----------------------------------------------------------- the Magic Shake
 

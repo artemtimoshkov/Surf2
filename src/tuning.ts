@@ -88,7 +88,7 @@ export const tuning = {
     sitAfter: 0.7, // seconds of doing nothing before you sit up
     diveDown: 0.33, // seconds to get under
     diveUp: 0.4, // and to come back up
-    breath: 4, // seconds you can stay down. Then you pop up by yourself
+    breath: 7, // seconds you can stay down. Then you pop up by yourself
     diveDepth: 2.6,
     offBottom: 0.7, // but never closer to the sand than this
     diveSpeed: 1, // extra speed while under
@@ -101,6 +101,26 @@ export const tuning = {
     warnTime: 2.6, // "wave coming" this long before it hits...
     diveNow: 0.9, // ...and "dive!" from here
     firstWave: 20, // when you start, the nearest wave is this far out from you, so the next one is a while off
+  },
+
+  /** Fish, turtles and dolphins. */
+  life: {
+    shoalSpeed: 0.7, // m/s, how fast a whole shoal drifts about
+    fishSpeed: 1.6,
+    fishFear: 4.5, // metres. Closer than this and they dart away...
+    fishDash: 9, // ...this fast
+    outOfSight: 62, // metres. Under water you cannot see this far
+    turtleSpeed: 1.2,
+    turtleSees: 11, // swim this close to one, and it comes along
+    turtleGap: 2.6, // but keeps this far from you
+    turtleAir: 22, // seconds between breaths, about
+    dolphinsFirst: 9, // seconds of riding until the first visit...
+    dolphinsMin: 25, // ...and until the next ones
+    dolphinsMax: 60,
+    dolphinsStay: 9, // seconds they stay
+    dolphinsUntil: 200, // they turn back when the wave gets this close to the beach (world x)
+    dolphinJump: 3.1, // metres
+    dolphinEvery: 1.9, // seconds from one leap to the next
   },
 
   /** Time of day and storms. */

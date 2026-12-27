@@ -14,6 +14,7 @@ import { Quality } from './render/quality';
 import { Glowing } from './render/daylight';
 import { Rain } from './render/rain';
 import { CrowdView } from './render/crowdView';
+import { SeaLifeView } from './render/sealifeView';
 import { Scenery } from './render/scenery';
 import { SeaFloor } from './render/seaFloor';
 import { Shoreline } from './render/shoreline';
@@ -41,10 +42,11 @@ const spray = new Spray(sea, player);
 const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);
+const animals = new SeaLifeView(game.life, sea);
 const rain = new Rain();
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(scenery.group, seaFloor.group, others.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh, rain.mesh);
+things.add(scenery.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.group, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.mesh, rain.mesh);
 
 const glowing = new Glowing(things);
 stage.world.add(things);
@@ -172,6 +174,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     const drag = mouse.take();
     if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot, game.crowd.comingUp);
+    animals.update(time, player.z, game.mode === 'playing', chase.submerged);
     seaFloor.update(tuning.coast.shore - x, chase.camera.position.z);
     stage.setLight(game.weather, chase.submerged);
     const { daylight } = stage;

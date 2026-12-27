@@ -158,6 +158,10 @@ export class GameAudio {
         this.burst(3.2, 240, 50, 0.95, 0.15);
         this.tone('sine', 62, 34, 2.6, 0.7, 0.1, 3);
         return this.burst(1.8, 160, 60, 0.8, 1.4);
+      case 'dolphins': // "eh-eh-eh-eeek!"
+        for (let i = 0; i < 4; i++) this.tone('sine', 1500 + i * 180, 2500 + i * 260, 0.09, 0.22, i * 0.12);
+        this.tone('sine', 1700, 3300, 0.32, 0.22, 0.52, 26);
+        return this.tone('sine', 3100, 1900, 0.25, 0.16, 0.86, 26);
       case 'step': return this.burst(0.07, 900, 300, 0.16);
       case 'wetStep': return this.burst(0.16, 1300, 500, 0.28);
       case 'ashore': this.tone('sine', 150, 330, 0.16, 0.3); return this.burst(0.3, 1800, 600, 0.35);

@@ -14,6 +14,8 @@ export interface You {
   inLineup: boolean;
   /** The wave you are standing on, if any. */
   wave: Wave | null;
+  /** Dolphins are here. Nobody paddles into that. */
+  dolphins: boolean;
 }
 
 /** What happened when you met somebody. */
@@ -99,7 +101,7 @@ export class Crowd {
   update(dt: number, you: You) {
     if (this.sea.frozen) return; // behind the title screen they just float
     this.giveWaves(you);
-    this.crossYou(dt, you.wave);
+    this.crossYou(dt, you.wave, you.dolphins);
     const ring = SPOTS * tuning.coast.spotGap;
     for (const b of this.buddies) {
       b.update(dt, you.wave);
@@ -150,7 +152,7 @@ export class Crowd {
   }
 
   /** Send somebody out across the line you are riding. `wave` is yours. */
-  private crossYou(dt: number, wave: Wave | null) {
+  private crossYou(dt: number, wave: Wave | null, dolphins: boolean) {
     const c = tuning.crowd;
     const { player } = this;
     if (!wave) {
@@ -177,7 +179,7 @@ export class Crowd {
     }
 
     this.untilCross -= dt;
-    if (this.untilCross > 0 || wave.breaking < 1 || wave.barrelPhase !== 'none') return;
+    if (this.untilCross > 0 || wave.breaking < 1 || wave.barrelPhase !== 'none' || dolphins) return;
     this.crossMiss = random(-c.crossMiss, c.crossMiss);
     const x = wave.x + wave.faceWidth * 0.4 + (tuning.wave.travelSpeed + c.crossSpeed) * c.crossTime;
     if (x > tuning.coast.shore - 5 || x - c.crossSpeed * c.crossTime > tuning.coast.shore - c.crossNearShore) return;
