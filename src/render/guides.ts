@@ -37,9 +37,16 @@ export class Guides {
     this.group.add(this.lane.mesh, this.pool.mesh);
   }
 
+  /** Drawn once before anything is on, invisibly: then the graphics card has its programs ready and the game does not stutter later. */
+  private ready = false;
+
   update(dt: number) {
     const { cues, player: p, sea } = this;
     const g = tuning.guides;
+    if (!this.ready) {
+      this.ready = this.lane.mesh.visible = this.pool.mesh.visible = true;
+      return;
+    }
 
     const lane = cues.catch * (1 - cues.dive);
     this.lane.mesh.visible = lane > 0.01;

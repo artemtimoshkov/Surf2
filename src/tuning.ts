@@ -652,7 +652,7 @@ export const tuning = {
     spit: 130, // blown out past you as a barrel shuts
     spitSpeed: 15, // m/s
     drips: 45, // from the ceiling
-    bead: 46, // along the lip when you can jump
+    bead: 80, // along the lip when you can jump
 
     // The wake
     trailLife: 2.6, // seconds the wake lasts

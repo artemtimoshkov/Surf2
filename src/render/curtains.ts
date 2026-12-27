@@ -76,7 +76,7 @@ export class Curtains {
     this.time += dt;
     this.clock.value = this.time;
     const quiet = this.time - this.lastBorn > tuning.spray.curtainLife * 2;
-    this.mesh.visible = !quiet;
+    this.mesh.visible = !quiet || this.time === dt; // and once at the very start, so that the graphics card has the program ready
     // Places are measured from here, to keep the numbers small.
     if (quiet) this.originZ = playerZ;
     this.mesh.position.z = this.originZ;

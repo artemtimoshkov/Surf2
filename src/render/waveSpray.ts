@@ -64,14 +64,16 @@ export class WaveSpray {
       this.blowOff(wave, 0, wave.pocketZ + s, 0.75 - s * 0.025, 0.8);
     }
     for (let n = this.due('bead', tuning.spray.bead * cues.jump, dt); n > 0; n--) {
-      const d = this.air.spawn(n % 6 ? 'drops' : 'mist');
-      d.x = 0.35 - Math.random() * 0.5;
+      const kind = n % 3 ? 'drops' : 'mist';
+      const d = this.air.spawn(kind);
+      d.x = 0.7 - Math.random() * 0.7;
       d.z = p.z + near() * 4.5 + 1.5;
       d.y = wave.height(Math.max(0, d.x), d.z) + 0.1;
       d.vx = -1.2 * Math.random();
-      d.vy = 1.6 + Math.random() * 1.6;
-      d.vz = p.speed * 0.5;
-      d.size *= 0.55;
+      d.vy = 2.4 + Math.random() * 2.4;
+      d.vz = p.speed * 0.6;
+      d.size *= kind === 'mist' ? 0.6 : 0.8;
+      if (kind === 'mist') d.thick = 1.7;
       d.gold = 0.8;
     }
   }
@@ -86,10 +88,10 @@ export class WaveSpray {
     d.y = wave.height(Math.max(0, d.x - crestU), z) + 0.1;
     d.z = z;
     d.vx = -0.5 - Math.random() * 2.5;
-    d.vy = (kind === 'mist' ? 2 + Math.random() * 3 : 3.5 + Math.random() * 4) * (0.5 + 0.5 * strength);
+    d.vy = (kind === 'mist' ? 2.5 + Math.random() * 4.5 : 4 + Math.random() * 5) * (0.5 + 0.5 * strength);
     d.vz = near() * 0.8;
     d.size *= size * (0.55 + 0.6 * strength);
-    d.thick = strength * 1.3;
+    d.thick = strength * (kind === 'mist' ? 2.3 : 1.2);
     d.wind = 1.6;
     d.gold = 0.35 * strength;
   }

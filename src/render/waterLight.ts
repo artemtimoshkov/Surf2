@@ -25,7 +25,8 @@ export function lightWater(sky: Daylight) {
   const { uSun, uKey, uRim, uSky } = waterLight;
   const lamp = sky.power / Math.PI; // white paper facing the sun is this bright
   uSun.value.copy(sky.night > 0.5 ? sky.moon : sky.sun);
-  uKey.value.copy(sky.light).multiplyScalar(lamp * FACING);
+  // Light that has been round a million bubbles comes out paler than it went in.
+  uKey.value.copy(sky.light).lerp(WHITE, 0.28).multiplyScalar(lamp * FACING);
   uRim.value.copy(sky.light).multiplyScalar(lamp * tuning.spray.rim * smoothstep(-0.06, 0.12, uSun.value.y));
   const { r, g, b } = sky.unlit;
   // Half of it has bounced off other foam, so it is not as blue as the sky.

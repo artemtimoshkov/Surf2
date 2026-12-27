@@ -192,7 +192,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     whitewater.update(dt, chase.tube);
     surfer.update(dt);
     others.update(dt, player.z);
-    shoreline.update(dt, player.z);
+    shoreline.update(dt, player.x, player.z);
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
     guides.update(dt);
     spray.update(dt, riding, swimming);

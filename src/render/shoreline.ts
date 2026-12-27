@@ -24,6 +24,8 @@ export class Shoreline {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private rows: number[] = [];
   private from = DRY;
+  private waited = 9; // seconds since the last time we worked it all out...
+  private madeAt = 0; // ...with the reference wave here
   private position: THREE.BufferAttribute;
   private shape: THREE.BufferAttribute; // metres from the edge, metres from the old line, how fresh that line is
   /** World x of the line each row of sand remembers, and how fresh it is, 1..0. */
@@ -54,10 +56,17 @@ export class Shoreline {
     this.mesh.renderOrder = 2; // on top of the water
   }
 
-  update(dt: number, playerZ: number) {
+  update(dt: number, playerX: number, playerZ: number) {
     const { sea } = this;
     const { shore } = tuning.coast;
-    // Out in the line-up you cannot see any of this.
+    // From out in the line-up it is a thin white line far away, so now and then is enough.
+    this.waited += dt;
+    this.mesh.position.x = this.madeAt - sea.wave.x;
+    if (playerX < shore - 110 && this.waited < 0.15) return;
+    dt = this.waited;
+    this.waited = 0;
+    this.madeAt = sea.wave.x;
+    this.mesh.position.x = 0;
     const base = Math.round(playerZ / STEP) * STEP;
     this.mesh.position.z = base;
     const waveX = sea.wave.x;
