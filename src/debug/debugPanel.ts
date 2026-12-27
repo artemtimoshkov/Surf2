@@ -51,8 +51,8 @@ const SLIDERS: { [G in keyof typeof tuning]?: Partial<Record<keyof (typeof tunin
     yawRate: [0.5, 20, 0.1], airDistance: [0, 10, 0.1], barrelDistance: [1.5, 9, 0.1], barrelHeight: [0, 3, 0.05], barrelSide: [-3, 3, 0.1], fov: [40, 100, 1], fovSpeedKick: [0, 45, 1], rollDeg: [0, 25, 0.5],
   },
   spray: {
-    carveRate: [0, 700, 5], cruiseRate: [0, 200, 1], fan: [0, 15, 0.1], lift: [0, 15, 0.1],
-    size: [0.03, 0.5, 0.01], life: [0.2, 2.5, 0.05], trailLife: [0.3, 6, 0.1],
+    carveRate: [0, 300, 5], cruiseRate: [0, 100, 1], fan: [0, 15, 0.1], lift: [0, 15, 0.1], breeze: [0, 15, 0.5],
+    curtainLife: [0.2, 2, 0.05], trailLife: [0.3, 6, 0.1],
   },
   pose: { boardBankDeg: [0, 60, 1], bodyLean: [0, 1.4, 0.01], upright: [0, 1, 0.01] },
 };

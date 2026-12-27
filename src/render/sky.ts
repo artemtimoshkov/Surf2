@@ -39,7 +39,8 @@ export class Sky {
     this.reflected.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 24), this.makeDome(true)));
   }
 
-  update(d: Daylight, hour: number, dt: number) {
+  /** `pixels` is how many real pixels go into one on the page, so that stars are as big on every screen. */
+  update(d: Daylight, hour: number, dt: number, pixels: number) {
     lightClouds(d, dt);
     const u = this.uniforms;
     u.uSun.value.copy(d.sun);
@@ -50,7 +51,7 @@ export class Sky {
     u.uBelow.value.copy(d.below).multiplyScalar(0.25);
     u.uMilkyWay.value = d.night ** 2 * tuning.sky.milkyWay;
     u.uTime.value += dt;
-    u.uPixel.value = window.devicePixelRatio;
+    u.uPixel.value = pixels;
     // The whole starry sky turns round one point in it.
     turn.setFromAxisAngle(POLE, (hour / 24) * Math.PI * 2);
     u.uStarTurn.value.setFromMatrix4(matrix.makeRotationFromQuaternion(turn.multiply(TILT)));

@@ -1,58 +1,67 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { clamp } from '../utils/math';
+import { clamp, lerp } from '../utils/math';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
-import { palette } from './palette';
+import { foamMaterial, FOAM_REPEAT } from './foam';
 
-const POINTS = 90;
-const TAIL = 1.0; // the wake starts this far behind the board's centre
+const POINTS = 96;
+const APART = 0.5; // metres from one point to the next
+const ACROSS = [-1, -0.7, -0.35, 0, 0.35, 0.7, 1]; // corners across the wake, so that it bends with the water
+const TAIL = 0.95; // the wake starts this far behind the board's centre
 
+/** A place the board has been. */
 interface TrailPoint {
   u: number;
   z: number;
-  sideU: number; // unit vector across the wake
-  sideZ: number;
   age: number;
-  strength: number;
+  along: number; // metres surfed up to here
+  strength: number; // 0 where a wake begins or ends
+  swim: number; // 1 = made by swimming
 }
 
-/** The foam line drawn on the water behind the board: a ribbon draped over the wave. */
+/**
+ * The wake: two lines of foam running apart, with a smooth band of turquoise bubbles
+ * between them. All of it breaks up into lace and is gone. It is a strip draped over
+ * the water, but you never see its shape: the shader decides where there is foam.
+ */
 export class Trail {
-  readonly mesh: THREE.Mesh;
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private points: TrailPoint[] = []; // newest first
-  private sinceLast = 0;
+  private spare: TrailPoint[] = Array.from({ length: POINTS }, () => ({ u: 0, z: 0, age: 0, along: 0, strength: 0, swim: 0 }));
+  private along = 0;
+  private drawing = false;
   private position: THREE.BufferAttribute;
-  private color: THREE.BufferAttribute;
+  private shape: THREE.BufferAttribute; // metres from the middle, half as wide as the wake, metres along, age 0..1
+  private power: THREE.BufferAttribute;
 
   constructor(
     private sea: Sea,
     private player: Player,
   ) {
-    const geo = new THREE.BufferGeometry();
-    this.position = new THREE.BufferAttribute(new Float32Array(POINTS * 6), 3).setUsage(THREE.DynamicDrawUsage);
-    this.color = new THREE.BufferAttribute(new Float32Array(POINTS * 8), 4).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('position', this.position);
-    geo.setAttribute('color', this.color);
+    const geometry = new THREE.BufferGeometry();
+    const n = ACROSS.length;
+    const attribute = (size: number) => new THREE.BufferAttribute(new Float32Array(POINTS * n * size), size).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position', (this.position = attribute(3)));
+    geometry.setAttribute('aShape', (this.shape = attribute(4)));
+    geometry.setAttribute('aPower', (this.power = attribute(2)));
     const index: number[] = [];
     for (let i = 0; i < POINTS - 1; i++) {
-      const a = i * 2;
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      for (let k = 0; k < n - 1; k++) {
+        const a = i * n + k;
+        index.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
+      }
     }
-    geo.setIndex(index);
-    this.mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshBasicMaterial({
-        vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-      }),
-    );
+    geometry.setIndex(index);
+    this.mesh = new THREE.Mesh(geometry, foamMaterial(LOOK));
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 2; // on top of the water
+    this.mesh.renderOrder = 3; // on top of the water
   }
 
   reset() {
+    this.spare.push(...this.points);
     this.points.length = 0;
+    this.drawing = false;
   }
 
   /** The scene moved over by `dx`: another wave is now the reference. */
@@ -65,63 +74,123 @@ export class Trail {
     const { trailLife } = tuning.spray;
     // On the face the wave draws the wake up with it. Swimming, it stays behind in the water.
     const drift = swimming ? tuning.wave.travelSpeed : tuning.spray.trailDrift;
-
-    for (const pt of this.points) {
+    const { points } = this;
+    for (const pt of points) {
       pt.age += dt;
       pt.u -= drift * dt;
     }
-    while (this.points.length && this.points[this.points.length - 1].age > trailLife) this.points.pop();
+    while (points.length && points[points.length - 1].age > trailLife) this.spare.push(points.pop()!);
 
-    if (drawing) this.extend(dt, swimming);
-    this.drape();
+    if (drawing) this.extend(swimming);
+    else if (this.drawing) points[0].strength = 0;
+    this.drawing = drawing;
+    this.mesh.visible = points.length > 1;
+    if (this.mesh.visible) this.drape();
   }
 
-  /** The newest point is glued to the tail. Every so often we leave it behind. */
-  private extend(dt: number, swimming: boolean) {
-    const { trailLife } = tuning.spray;
+  /** The newest point is glued to the tail. Every half a metre we leave it behind. */
+  private extend(swimming: boolean) {
+    const { points } = this;
+    if (!this.drawing) this.leave().strength = 0; // a gap since the last wake: start from nothing
     const p = this.player;
-    const sin = Math.sin(p.heading);
-    const cos = Math.cos(p.heading);
-    this.sinceLast += dt;
-    if (!this.points.length || this.sinceLast > trailLife / (POINTS - 2)) {
-      this.sinceLast = 0;
-      const recycled = this.points.length >= POINTS ? this.points.pop() : undefined;
-      this.points.unshift(recycled ?? { u: 0, z: 0, sideU: 0, sideZ: 0, age: 0, strength: 0 });
+    const u = p.u + Math.sin(p.heading) * TAIL;
+    const z = p.z - Math.cos(p.heading) * TAIL;
+    let last = points[1];
+    if (!last || Math.hypot(points[0].u - last.u, points[0].z - last.z) > APART) {
+      last = points[0];
+      this.leave();
     }
-    const head = this.points[0];
-    head.u = p.u + sin * TAIL;
-    head.z = p.z - cos * TAIL;
-    head.sideU = cos;
-    head.sideZ = sin;
+    const head = points[0];
+    head.u = u;
+    head.z = z;
     head.age = 0;
-    head.strength = swimming ? clamp(p.speed / tuning.swim.speed, 0, 1) * 0.45 : clamp(0.5 + p.carve * 0.6, 0, 1);
+    head.along = last ? last.along + Math.hypot(u - last.u, z - last.z) : this.along;
+    head.swim = swimming ? 1 : 0;
+    head.strength = swimming ? clamp(p.speed / tuning.swim.speed, 0, 1) * tuning.spray.swimWake : clamp(0.62 + p.carve * 0.5, 0, 1);
+  }
+
+  /** A new point at the front. */
+  private leave(): TrailPoint {
+    const point = this.spare.pop() ?? this.points.pop()!;
+    const p = this.player;
+    point.u = p.u + Math.sin(p.heading) * TAIL;
+    point.z = p.z - Math.cos(p.heading) * TAIL;
+    point.age = 0;
+    point.along = this.points.length ? this.points[0].along : 0;
+    this.points.unshift(point);
+    return point;
   }
 
   private drape() {
     const { trailLife, trailWidth, trailSpread } = tuning.spray;
-    const p = this.player;
-    const pos = this.position.array as Float32Array;
-    const col = this.color.array as Float32Array;
-    this.mesh.position.z = p.z;
-    this.points.forEach((pt, i) => {
+    const { points } = this;
+    const n = ACROSS.length;
+    const baseZ = this.player.z;
+    this.mesh.position.z = baseZ;
+    // Count metres from a whole repeat of the picture, to keep the numbers small.
+    const from = Math.floor(points[points.length - 1].along / FOAM_REPEAT) * FOAM_REPEAT;
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
       const old = pt.age / trailLife;
-      const half = (trailWidth + trailSpread * old) * (0.6 + pt.strength * 0.5);
-      const alpha = pt.strength * (1 - old) * 0.9;
-      for (const k of [0, 1]) {
-        const dir = k ? 1 : -1;
-        const u = pt.u + pt.sideU * half * dir;
-        const z = pt.z + pt.sideZ * half * dir;
-        const v = (i * 2 + k) * 3;
-        pos[v] = u;
-        pos[v + 1] = this.sea.surface(u, z) + 0.05;
-        pos[v + 2] = z - p.z;
-        const c = (i * 2 + k) * 4;
-        palette.foam.toArray(col, c);
-        col[c + 3] = alpha;
+      // Its direction, looked at over a few points: that keeps sharp turns smooth.
+      const before = points[Math.max(0, i - 2)];
+      const after = points[Math.min(points.length - 1, i + 2)];
+      const du = before.u - after.u;
+      const dz = before.z - after.z;
+      const length = Math.hypot(du, dz) || 1;
+      const half = (trailWidth + trailSpread * Math.sqrt(old)) * lerp(0.75 + pt.strength * 0.35, 1.1, pt.swim) + 0.25;
+      // On the inside of a turn it may not be wider than the turn itself, or it would fold over.
+      const bend = ((before.u - pt.u) * (pt.z - after.z) - (before.z - pt.z) * (pt.u - after.u)) / (length * length * 0.25 * length + 0.001);
+      for (let k = 0; k < n; k++) {
+        const inside = bend * ACROSS[k] > 0 ? 1 / (1 + Math.abs(bend) * half) : 1;
+        const side = ACROSS[k] * half * inside;
+        const u = pt.u + (dz / length) * side;
+        const z = pt.z - (du / length) * side;
+        const v = i * n + k;
+        this.position.setXYZ(v, u, this.sea.surface(u, z) + 0.03, z - baseZ);
+        this.shape.setXYZW(v, ACROSS[k] * half, half, pt.along - from, old);
+        this.power.setXY(v, pt.strength, pt.swim);
       }
-    });
-    this.mesh.geometry.setDrawRange(0, Math.max(0, this.points.length - 1) * 6);
-    this.position.needsUpdate = true;
-    this.color.needsUpdate = true;
+    }
+    this.mesh.geometry.setDrawRange(0, (points.length - 1) * (n - 1) * 6);
+    this.position.needsUpdate = this.shape.needsUpdate = this.power.needsUpdate = true;
   }
 }
+
+const LOOK = {
+  uniforms: { uFoamy: { value: tuning.spray.trailFoam }, uGlow: { value: tuning.spray.trailGlow } },
+  vertex: /* glsl */ `
+    attribute vec4 aShape;
+    attribute vec2 aPower;
+    varying vec4 vShape;
+    varying vec2 vPower;
+    void pass() {
+      vShape = aShape;
+      vPower = aPower;
+    }`,
+  fragment: /* glsl */ `
+    uniform float uFoamy, uGlow;
+    varying vec4 vShape;
+    varying vec2 vPower;
+    void paint() {
+      float old = vShape.w;
+      float young = 1.0 - old;
+      vec2 at = vec2(vShape.x, vShape.z) ;
+      vec3 cloud = texture2D(uFoam, at / 6.0).rgb;
+      // The two lines, a little wobbly, running apart from the tail.
+      float line = vShape.y - 0.3 - 0.12 * cloud.b;
+      float width = mix(0.09, 0.34, old);
+      float off = (abs(vShape.x) - line) / width;
+      float lines = exp(-off * off);
+      float inside = smoothstep(line + width, line - width, abs(vShape.x));
+      // Right behind the fins everything is churned up.
+      float churn = inside * smoothstep(0.32, 0.0, old) * (1.0 - vPower.y);
+      float cover = (lines * (0.92 - 0.5 * old) + churn * 0.55 + inside * 0.3 * young) * uFoamy * vPower.x * smoothstep(1.0, 0.55, old);
+      float foam = lace(at / vec2(2.4, 3.0), cover * 0.75) * 0.75 + lace(at.yx / 1.3 + 0.37, cover * 0.55) * 0.35;
+      foam = min(foam, 1.0) * smoothstep(0.0, 0.03, old);
+      float bubbles = inside * uGlow * vPower.x * young * young * (0.55 + 0.45 * cloud.b) * smoothstep(0.0, 0.05, old);
+      vec3 green = (uKey * 0.9 + uSky) * vec3(0.03, 0.44, 0.4);
+      float alpha = foam + bubbles * (1.0 - foam);
+      gl_FragColor = vec4(mix(green, foamLight(0.45 + 0.55 * foam), foam / max(alpha, 0.001)), alpha);
+    }`,
+};

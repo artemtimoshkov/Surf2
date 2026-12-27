@@ -43,7 +43,7 @@ export class Picture {
     varying vec2 vUv;
     vec4 sum = vec4(0.0);
     void add(vec2 uv) {
-      vec3 c = min(texture2D(tFrom, uv).rgb, vec3(24.0));
+      vec3 c = clamp(texture2D(tFrom, uv).rgb, 0.0, 24.0);
       float top = max(c.r, max(c.g, c.b));
       if (uFrom > 0.0) {
         // One tiny glint must not flash like a lamp, so the brighter it is the less it counts.

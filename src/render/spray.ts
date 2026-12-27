@@ -1,70 +1,77 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { damp } from '../utils/math';
+import { clamp, smoothstep } from '../utils/math';
+import type { Cues } from '../game/cues';
 import type { Player } from '../player/player';
-import { groundAt } from '../wave/ground';
 import type { Sea } from '../wave/sea';
-import { palette } from './palette';
+import { Curtains } from './curtains';
+import type { Daylight } from './daylight';
+import { Particles } from './particles';
+import { lightWater } from './waterLight';
+import { WaveSpray } from './waveSpray';
 
-/** One drop. Plain numbers in a fixed pool, so riding never allocates memory. */
-interface Drop {
-  life: number; // seconds left, <= 0 = free
-  total: number;
-  size: number;
-  x: number; y: number; z: number;
-  vx: number; vy: number; vz: number;
-}
+const COLUMN_EVERY = 0.018; // seconds between two columns of the curtain
 
-/** Chunky droplets thrown by the board, the lip and hard hits. */
+/** -1..1 */
+const any = () => Math.random() * 2 - 1;
+
+/**
+ * The water you throw up: from the rail in a turn, off the lip, from your hands when you
+ * paddle, and when you fall in. What the waves throw up by themselves is in waveSpray.ts.
+ */
 export class Spray {
-  readonly mesh: THREE.InstancedMesh;
-  private drops: Drop[] = [];
-  private next = 0;
-  private owed = { board: 0, lip: 0, foam: 0 }; // fractions of a drop carried between frames
-  private dummy = new THREE.Object3D();
+  readonly group = new THREE.Group();
+  private air: Particles;
+  private curtains = new Curtains();
+  private waves: WaveSpray;
+  private owed = { board: 0, lip: 0, column: 0 }; // fractions of a puff carried between frames
+  private stroke = 0;
 
   constructor(
     private sea: Sea,
     private player: Player,
+    cues: Cues,
   ) {
-    const n = tuning.spray.maxParticles;
-    this.mesh = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(1, 0),
-      new THREE.MeshLambertMaterial({ color: palette.foam, emissive: palette.foamShade, emissiveIntensity: 0.45, flatShading: true }),
-      n,
-    );
-    this.mesh.frustumCulled = false;
-    for (let i = 0; i < n; i++) {
-      this.drops.push({ life: 0, total: 1, size: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
-    }
-  }
-
-  private get wave() {
-    return this.sea.wave;
+    this.air = new Particles(sea);
+    this.waves = new WaveSpray(this.air, sea, player, cues);
+    this.group.add(this.curtains.mesh, this.air.mesh);
   }
 
   /** The scene moved over by `dx`: another wave is now the reference. */
   shift(dx: number) {
-    for (const d of this.drops) d.x += dx;
+    this.air.shift(dx);
+    this.curtains.shift(dx);
   }
 
-  update(dt: number, riding: boolean) {
-    if (riding) this.emitFromBoard(dt);
-    if (riding && this.player.stalling) this.owed.board += tuning.spray.stallRate * dt;
+  /** We are somewhere else all of a sudden: nothing in the air comes along. */
+  reset() {
+    this.air.reset();
+    this.curtains.reset();
+  }
+
+  setLight(sky: Daylight) {
+    lightWater(sky);
+  }
+
+  update(dt: number, riding: boolean, swimming: boolean) {
+    this.curtains.update(dt, this.player.z);
+    if (riding) this.fromBoard(dt);
+    else this.curtains.endCarve();
+    if (swimming) this.fromHands(dt);
     for (const s of this.player.splashes) this.splash(s.u, s.z, s.size);
     this.player.splashes.length = 0;
-    this.emitFromLip(dt);
-    this.simulate(dt);
+    this.waves.update(dt);
+    this.air.update(dt, this.player.z);
   }
 
-  private emitFromBoard(dt: number) {
+  private fromBoard(dt: number) {
     const sp = tuning.spray;
     const p = this.player;
     const fast = p.speed / tuning.speed.max;
     const boost = 1 + p.pocket * sp.pocketBoost;
-
-    this.owed.board += (sp.carveRate * p.carve * p.carve + sp.cruiseRate * fast) * boost * dt;
-    this.owed.lip += sp.lipHitRate * p.lipHit * dt;
+    const light = p.inBarrel ? 0.45 : 1;
+    const wind = p.inBarrel ? 0 : 1;
+    const gold = p.pocket * (0.3 + 0.7 * p.carve);
 
     const fwdX = -Math.sin(p.heading);
     const fwdZ = Math.cos(p.heading);
@@ -72,93 +79,129 @@ export class Spray {
     const side = Math.sign(p.steer) || 1;
     const outX = fwdZ * side;
     const outZ = -fwdX * side;
-    const y = this.sea.surface(p.u, p.z);
+    // The rail bites from the middle of the board back to the tail.
+    const railX = p.u + outX * 0.28 - fwdX * 0.55;
+    const railZ = p.z + outZ * 0.28 - fwdZ * 0.55;
+    const y = this.sea.surface(railX, railZ);
+    const hard = smoothstep(sp.curtainFrom, 0.95, p.carve);
 
-    while (this.owed.board >= 1) {
-      this.owed.board--;
-      const r = Math.random();
-      const fan = sp.fan * (0.2 + p.carve * 1.1) * (0.4 + r);
-      const along = -0.2 - Math.random() * 1.0; // from mid-board back to the tail
-      this.spawn(
-        p.u + fwdX * along + outX * 0.3,
-        y + 0.1,
-        p.z + fwdZ * along + outZ * 0.3,
-        fwdX * p.speed * sp.inherit + outX * fan,
-        sp.lift * (0.25 + p.carve * 0.9) * (0.4 + Math.random() * 0.8),
-        fwdZ * p.speed * sp.inherit + outZ * fan,
-      );
+    // 1. The curtain.
+    this.owed.column += dt;
+    if (hard > 0) {
+      if (this.owed.column >= COLUMN_EVERY) {
+        const step = Math.min(this.owed.column, 0.1) * p.speed;
+        this.owed.column = 0;
+        const out = sp.fan * (0.35 + 0.75 * hard);
+        this.curtains.carve(
+          railX, y + 0.02, railZ,
+          outX * out + fwdX * p.speed * sp.inherit * 0.7, sp.lift * (0.45 + 0.75 * hard), outZ * out + fwdZ * p.speed * sp.inherit * 0.7,
+          0.45 + 0.55 * hard, step,
+        );
+      }
+    } else this.curtains.endCarve();
+
+    // 2. Drops, threads and mist out of its edge.
+    this.owed.board += ((sp.carveRate * p.carve * p.carve + sp.cruiseRate * fast) * boost + (p.stalling ? sp.stallRate * fast : 0)) * dt;
+    for (; this.owed.board >= 1; this.owed.board--) {
+      const dice = Math.random();
+      const kind = dice < 0.62 ? 'drops' : dice < 0.62 + 0.16 * p.carve ? 'threads' : dice < 0.93 ? 'drops' : 'mist';
+      const throwing = 0.3 + 0.8 * Math.random();
+      const out = sp.fan * (0.15 + p.carve) * throwing;
+      const back = -Math.random() * 0.9;
+      const d = this.air.spawn(kind);
+      d.x = railX + fwdX * back + any() * 0.12;
+      d.y = y + 0.08;
+      d.z = railZ + fwdZ * back + any() * 0.12;
+      d.vx = fwdX * p.speed * sp.inherit + outX * out + any() * 0.7;
+      d.vy = sp.lift * (0.22 + p.carve * 0.95) * throwing;
+      d.vz = fwdZ * p.speed * sp.inherit + outZ * out + any() * 0.7;
+      d.size *= 0.45 + 0.55 * p.carve;
+      if (kind === 'mist') d.thick = 0.35 + 0.6 * p.carve;
+      d.light = light;
+      d.wind = wind;
+      d.gold = gold;
     }
-    while (this.owed.lip >= 1) {
-      this.owed.lip--;
-      this.spawn(
-        p.u - Math.random() * 0.6,
-        y + 0.2,
-        p.z + (Math.random() - 0.5) * 1.4,
-        -2 - Math.random() * 4,
-        sp.lift * (0.7 + Math.random()),
-        p.speed * sp.inherit + (Math.random() - 0.5) * 6,
-      );
+
+    // 3. Smacking the lip sends it up over the back of the wave.
+    this.owed.lip += sp.lipHitRate * p.lipHit * dt;
+    for (; this.owed.lip >= 1; this.owed.lip--) {
+      const dice = Math.random();
+      const d = this.air.spawn(dice < 0.55 ? 'drops' : dice < 0.75 ? 'threads' : dice < 0.93 ? 'bursts' : 'mist');
+      d.x = p.u - Math.random() * 0.5;
+      d.y = y + 0.15;
+      d.z = p.z + any() * 0.6;
+      d.vx = -1.5 - Math.random() * 3;
+      d.vy = sp.lift * (0.5 + Math.random() * 0.75);
+      d.vz = p.speed * sp.inherit + any() * 2.5;
+      d.size *= 0.7;
+      d.gold = p.pocket;
     }
   }
 
-  /** A ring of water thrown up and out by something falling in. */
+  /** Your hands dip in on either side in turn. */
+  private fromHands(dt: number) {
+    const p = this.player;
+    if (p.isUnder) return;
+    const before = Math.floor(this.stroke / Math.PI);
+    this.stroke += p.effort * dt * tuning.pose.strokeRate; // the same beat as the arms, see surfer.ts
+    const beat = Math.floor(this.stroke / Math.PI);
+    if (beat === before || p.effort < 0.25) return;
+    const side = beat % 2 ? 1 : -1;
+    const fwdX = -Math.sin(p.heading);
+    const fwdZ = Math.cos(p.heading);
+    const x = p.u + fwdZ * 0.5 * side + fwdX * 0.75;
+    const z = p.z - fwdX * 0.5 * side + fwdZ * 0.75;
+    const y = this.sea.surface(x, z);
+    for (let i = 0; i < 4; i++) {
+      const d = this.air.spawn(i ? 'drops' : 'threads');
+      d.x = x + any() * 0.1;
+      d.y = y + 0.05;
+      d.z = z + any() * 0.1;
+      d.vx = -fwdX * (0.4 + Math.random()) + fwdZ * side * Math.random();
+      d.vy = 1.1 + Math.random() * 1.4;
+      d.vz = -fwdZ * (0.4 + Math.random()) - fwdX * side * Math.random();
+      d.size *= 0.5;
+      d.thick = 0.8;
+    }
+  }
+
+  /** Something falls in: a crown opens round it, a column shoots up in the middle, and mist drifts off. */
   private splash(u: number, z: number, size: number) {
     const sp = tuning.spray;
     const y = this.sea.surface(u, z);
-    for (let i = 0; i < sp.splashDrops * size; i++) {
+    const force = sp.splashSpeed * Math.sqrt(size);
+    const big = clamp(size * 1.3, 0, 1);
+    if (size > 0.2) this.curtains.crown(u, y - 0.05, z, force * 0.42, force * 0.8, 0.55 + 0.45 * big);
+
+    for (let i = 0; i < 7 * size * size + 1; i++) {
+      const d = this.air.spawn('bursts');
+      d.x = u + any() * 0.5 * size;
+      d.y = y - 0.1;
+      d.z = z + any() * 0.5 * size;
+      d.vx = any() * 1.6 * size;
+      d.vy = force * (0.35 + 0.75 * Math.random());
+      d.vz = any() * 1.3 * size;
+      d.size *= 0.3 + 0.5 * size;
+    }
+    for (let i = 0; i < 2 + sp.splashDrops * size; i++) {
+      const d = this.air.spawn(i % 3 ? 'drops' : 'threads');
       const angle = Math.random() * Math.PI * 2;
-      const out = sp.splashSpeed * size * (0.15 + Math.random() * 0.6);
-      const up = sp.splashSpeed * size * (0.5 + Math.random());
-      this.spawn(u, y + 0.1, z, Math.cos(angle) * out, up, Math.sin(angle) * out);
+      const out = force * (0.1 + Math.random() * 0.55);
+      d.x = u;
+      d.y = y + 0.1;
+      d.z = z;
+      d.vx = Math.cos(angle) * out;
+      d.vy = force * (0.4 + Math.random() * 0.8);
+      d.vz = Math.sin(angle) * out;
+      d.size *= 0.4 + 0.5 * big;
     }
-  }
-
-  /** Mist exploding where the thrown lip hits the trough. */
-  private emitFromLip(dt: number) {
-    const sp = tuning.spray;
-    const { tube } = this.wave;
-    this.owed.foam += sp.foamRate * (1 + 2 * tube) * this.wave.breaking * this.wave.amount * dt;
-    while (this.owed.foam >= 1) {
-      this.owed.foam--;
-      const z = this.wave.pocketZ - 8 + Math.random() * (5 + tube * (3 + tuning.barrel.fullReach));
-      const u = this.wave.lipThrow + (Math.random() - 0.3) * 1.5;
-      this.spawn(u, this.wave.height(u, z) + 0.2, z, 1 + Math.random() * 4, 3 + Math.random() * 5, Math.random() * 6);
+    for (let i = 0; i < 6 * size - 1; i++) {
+      const d = this.air.spawn('mist');
+      d.x = u + any() * size;
+      d.y = y + 0.4 + Math.random() * size;
+      d.z = z + any() * size;
+      d.vy = force * 0.35 * Math.random();
+      d.size *= 0.6 + 0.5 * size;
     }
-  }
-
-  private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
-    const d = this.drops[this.next];
-    this.next = (this.next + 1) % this.drops.length; // when full, reuse the oldest
-    d.total = d.life = tuning.spray.life * (0.6 + Math.random() * 0.8);
-    d.size = tuning.spray.size * (0.5 + Math.random());
-    d.x = x; d.y = y; d.z = z;
-    d.vx = vx; d.vy = vy; d.vz = vz;
-  }
-
-  private simulate(dt: number) {
-    const { dummy } = this;
-    const airDrag = 1 - damp(1.2, dt);
-    // Instances are stored relative to the player to keep GPU numbers small.
-    this.mesh.position.z = this.player.z;
-    let shown = 0;
-    for (const d of this.drops) {
-      if (d.life <= 0) continue;
-      d.life -= dt;
-      d.vy -= tuning.spray.gravity * dt;
-      d.vx *= airDrag;
-      d.vz *= airDrag;
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-      d.z += d.vz * dt;
-      if (d.vy < 0 && d.y < Math.max(this.wave.height(d.x, d.z), groundAt(d.x + this.wave.x, d.z))) d.life = 0; // back in the water, or on the sand
-      if (d.life <= 0) continue;
-      dummy.position.set(d.x, d.y, d.z - this.player.z);
-      dummy.rotation.set(d.life * 9, d.life * 7, 0);
-      dummy.scale.setScalar(d.size * Math.sqrt(d.life / d.total));
-      dummy.updateMatrix();
-      this.mesh.setMatrixAt(shown++, dummy.matrix);
-    }
-    this.mesh.count = shown;
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
