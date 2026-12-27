@@ -32,7 +32,7 @@ HAZE_SCATTER, HAZE_ABSORB = 3.996e-3 * 1.5, 4.4e-4 * 1.5  # salt spray: a bit ha
 OZONE = np.array([0.650, 1.881, 0.085]) * 1e-3 * 1.3
 SQUEEZE_LOW, SQUEEZE_HIGH = 0.5, 0.2  # 0 = as in nature, 1 = the whole sky equally bright
 RICH = 0.35  # golden hour gets this much more colour
-GOLD = np.array([1.06, 0.9, 0.92])  # and leans from lemon to orange
+GOLD = np.array([1.08, 0.83, 0.86])  # and leans from lemon to orange
 GREY = np.tile(np.array([[0.2126], [0.7152], [0.0722]]), (1, 3))
 G = 0.78  # how much haze throws light forwards. Must match sky.ts
 

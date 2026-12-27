@@ -340,8 +340,8 @@ def paint(land, x, z, bush, ident, crown):
     c = mix(c, rock, smoothstep(2.5, 3.9, steep + 0.9 * small + 0.5 * big - 1.6 * bush) * 0.8)
     # Red earth where a slope came down.
     c = mix(c, rgb(0.20, 0.095, 0.05), smoothstep(0.95, 1.5, small + 0.7 * big - 0.25 * open_ - 0.2 * steep) * 0.45)
-    # Sand and rocks at the very foot.
-    return mix(rgb(0.24, 0.19, 0.13), c, smoothstep(0.006, 0.016, height))
+    # Bare rock at the very foot, where the swell keeps it clean.
+    return mix(rgb(0.085, 0.080, 0.066), c, smoothstep(0.006, 0.016, height))
 
 
 def shrink(v):
