@@ -1,8 +1,8 @@
 # Surfing Game
 
-Arcade, low-poly, third-person surfing in the browser. Vite + TypeScript + Three.js, no physics engine.
+Arcade, third-person surfing in the browser, with a look like a modern console game. Vite + TypeScript + Three.js, no physics engine.
 
-**Status: calmer and freer.** One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past the people chilling there. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
+One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past the people chilling there. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -34,6 +34,18 @@ npm run build    # type-check and build the static site into dist/
 
 **Barrels:** about once a minute the lip throws right over and makes a tunnel. Hold S to go in, deeper the longer you hold. Let go to shoot out of the front before it shuts.
 
+**Reading the water:** there are no arrows, the sea shows you what to do.
+
+| You see | It means |
+| --- | --- |
+| Sunlight shining through the top of a coming wave, and a lane of foam arrows on the water | The wave starts there. Be in front of it and swim |
+| A dark pool under you, with a ring of foam closing in | Dive. When the ring touches the pool it is time. No ring: this wave will not hurt you |
+| Bright streaks running up the face | The fast part. Stay here |
+| Grey, dull water ahead / a shadow behind you | Too far out in front / too close to the white water |
+| The lip gets a bright edge and light gathers in front of its mouth | A barrel is opening. Go in |
+| The light at the end turns warm, water drips from the roof | It is closing. Get out |
+| A bead of light and drops on the lip above you | Close enough to jump |
+
 **Speed:** drop down the face, swing back up, repeat. Each full swing makes you faster, and the faster you climb, the higher you jump.
 
 **Leaving the wave:** hold climb at the lip to launch. Hold climb and S together to kick out over the back instead, which ends the ride and banks your points.
@@ -45,6 +57,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/tuning.ts` | Every gameplay number |
 | `src/wave/wave.ts` | The wave as a height function. **Start reading here** |
 | `src/game/game.ts` | The state machine: walking, drinking, swimming, popup, riding, airborne, wipeout. **Read this second** |
+| `src/game/cues.ts` | What the sea is telling you: when to swim, dive, go in, get out |
 | `src/game/score.ts` | Pot, multiplier, banking and trick names |
 | `src/game/autopilot.ts` | Surfs behind the menus |
 | `src/audio/audio.ts` | Every sound, made from tones and noise |
@@ -57,7 +70,10 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/sealifeView.ts` | What they look like |
 | `src/game/day.ts` | The time of day |
 | `src/render/daylight.ts` | Turns the hour into colours for everything else |
-| `src/render/sky.ts` | Sky, sun, moon and stars |
+| `src/render/scene.ts` | The sun, its shadows, and the light from the sky |
+| `src/render/picture.ts` | Develops the picture like film: glow round bright things, then contrast and colour |
+| `src/render/sky.ts` | Sky, sun, moon and stars. `atmosphere.ts` and `clouds.ts` belong to it |
+| `src/render/mountains.ts` | The hills behind the beach and the far islands |
 | `src/render/worldWarp.ts` | Bends the whole world after a shake |
 | `src/render/tripView.ts` | Melts the picture: purple, trails, the kaleidoscope sky |
 | `src/render/shacks.ts` | The Magic Shake shack |
@@ -68,10 +84,15 @@ npm run build    # type-check and build the static site into dist/
 | `src/player/player.ts` | How the surfer moves in each state |
 | `src/camera/chaseCamera.ts` | Chase camera |
 | `src/input/` | Keyboard, touch and looking around with the mouse |
-| `src/render/` | Water, lip, spray, trail, surfer, sky, mountains and beach |
+| `src/render/waterShader.ts` | **What water looks like**: ripples, reflections, light through the wave, foam |
+| `src/render/waveMesh.ts`, `whitewater.ts` | The shape of the sea, and the lip that makes the barrel |
+| `src/render/spray.ts`, `trail.ts`, `guides.ts` | Spray and mist, the wake, and the signs on the water |
+| `src/render/scenery.ts` | The beach: sand, jungle, palms, umbrellas, lifeguard towers, shacks |
 | `src/render/crowdView.ts` | Draws all the other surfers in one go |
 | `src/render/shoreline.ts` | The white line where the sea meets the sand |
-| `src/render/seaFloor.ts` | Sand, reef and rocks under the water |
+| `src/render/seaFloor.ts`, `reef.ts`, `underwater.ts` | Sand, reef and the light under the water |
+| `src/assets/`, `tools/` | Pictures and shapes, and the scripts that made them |
+| `docs/graphics-prompt.md` | The brief the look was made from |
 | `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |
 | `src/hud/` | Score and key hints, plus the title and pause screens |
 | `src/debug/debugPanel.ts` | Sliders, FPS, live readout |
