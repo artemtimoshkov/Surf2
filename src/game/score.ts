@@ -1,4 +1,5 @@
 import { tuning } from '../tuning';
+import { load, save } from '../utils/storage';
 
 /** A floating "360 spin +300". Queued here, drawn by the HUD. */
 export interface Popup { text: string; points: number }
@@ -13,14 +14,14 @@ export type BankKind = 'full' | 'noMultiplier' | 'nothing';
  *
  *   pot         points earned on this ride so far, at risk
  *   multiplier  +1 for each clean trick or barrel
- *   total       safe points
+ *   total       safe points. This browser keeps them for your next visit
  *
  * Leaving cleanly banks pot x multiplier. Losing the wave banks the bare pot.
  * Wiping out banks nothing. So a big multiplier makes every extra second on
  * the wave more tempting and more frightening.
  */
 export class Score {
-  total = 0;
+  total = load('points', 0);
   pot = 0;
   multiplier = 1;
   /** What the last ride banked, and the best so far. */
@@ -33,8 +34,9 @@ export class Score {
   longestBarrel = 0; // seconds
   biggestAir = 0; // metres
 
+  /** A new visit. Your points stay. */
   reset() {
-    this.total = this.best = this.longestBarrel = this.biggestAir = 0;
+    this.best = this.longestBarrel = this.biggestAir = 0;
     this.startRide();
   }
 
@@ -58,7 +60,15 @@ export class Score {
 
   /** Points that are safe at once, for something you did on the beach. */
   win(points: number) {
-    this.total += points;
+    this.keep(points);
+  }
+
+  /** Safe from here on, also when you close the game. */
+  private keep(points: number) {
+    if (points <= 0) return;
+    // Read before adding: the game may be open in a second tab that earned points as well.
+    this.total = load('points', this.total) + points;
+    save('points', this.total);
   }
 
   say(text: string, points: number) {
@@ -74,7 +84,7 @@ export class Score {
     const paid = kind === 'full' ? this.worth : kind === 'noMultiplier' ? Math.round(this.pot) : 0;
     this.lastBank = paid;
     this.lastLost = this.worth - paid;
-    this.total += paid;
+    this.keep(paid);
     this.best = Math.max(this.best, paid);
     this.pot = 0;
     this.multiplier = 1;
