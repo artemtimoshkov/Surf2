@@ -20,14 +20,15 @@ export interface PropRow {
 }
 
 /**
- * There is one of each per surf spot, all about 64 m apart, with room to do nothing in between. In metres along
- * the coast from the middle of the spot. The spots repeat every 320 m, so from the ball to the next rings is 64 m as well.
+ * There is one of each per surf spot, all about 53 m apart, with room to do nothing in between. In metres along
+ * the coast from the middle of the spot. The spots repeat every 320 m, so from the ball to the next rings is about as far.
  */
-const RINGS_AT = -108;
-const CLASS_AT = -44;
+const RINGS_AT = -139;
+const CLASS_AT = -86;
+const CHESS_AT = -33;
 const SHACK_AT = 20;
-const PITCH_AT = 84;
-const COURT_AT = 148;
+const PITCH_AT = 73;
+const COURT_AT = 126;
 
 /** One Magic Shake shack at every surf spot. */
 export const shacks: PropRow = {
@@ -76,6 +77,17 @@ export const ringPlaces: PropRow = {
 };
 export const ringsNear = (z: number) => ringPlaces.at(Math.round((z - RINGS_AT) / ringPlaces.gap));
 
+/** A table with a chess board. The chess player has the sea behind him, you sit across from him: metres inland from the middle. */
+export const YOUR_SEAT = 0.98;
+export const HIS_SEAT = -0.98;
+export const BOARD_TOP = 1.0; // metres above the sand
+export const chessTables: PropRow = {
+  gap: tuning.coast.spotGap,
+  at: (id) => ({ inland: 17, z: noTower(id * tuning.coast.spotGap + CHESS_AT, 14), scale: 1 }),
+  solid: [[-0.3, 0, 0.6], [0.3, 0, 0.6], [HIS_SEAT, 0, 0.45], [YOUR_SEAT, 0, 0.3]],
+};
+export const chessNear = (z: number) => chessTables.at(Math.round((z - CHESS_AT) / chessTables.gap));
+
 /** `z`, or the nearest place that has `room` between its middle and a lifeguard, and is not in front of the shack. The camera has to fit in as well. */
 const noTower = (z: number, room: number) => {
   const tower = towers.at(Math.round((z - 60) / towers.gap)).z;
@@ -97,12 +109,13 @@ export const courtNear = (z: number) => courts.at(Math.round((z - COURT_AT) / co
  */
 export interface Stage { inland: number; z: number; wide: number; long: number }
 function stageNear(z: number): Stage {
-  const [yoga, boules, rings, ball] = [classNear(z).z, pitchNear(z).z, ringsNear(z).z, courtNear(z).z];
+  const [yoga, boules, rings, ball, chess] = [classNear(z).z, pitchNear(z).z, ringsNear(z).z, courtNear(z).z, chessNear(z).z];
   const all: Stage[] = [
     { inland: 19, z: yoga, wide: 10.5, long: 9 },
     { inland: 16, z: boules + 1.5, wide: 7, long: 11.5 },
     { inland: 16, z: rings - 1, wide: 7, long: 8 },
     { inland: 14.5, z: ball, wide: 8.5, long: 9.5 },
+    { inland: 16, z: chess, wide: 5.5, long: 5 },
   ];
   return all.reduce((a, b) => (Math.abs(b.z - z) - b.long < Math.abs(a.z - z) - a.long ? b : a));
 }
@@ -231,7 +244,7 @@ export const surfers: PropRow = {
 /** Metres along the coast from a surfer to the middle of their board. */
 export const BOARD_BESIDE = -1.25;
 
-const ROWS = [palms, umbrellas, towers, shacks, classes, pitches, ringPlaces, sunbathers, sitters, surfers];
+const ROWS = [palms, umbrellas, towers, shacks, classes, pitches, ringPlaces, chessTables, sunbathers, sitters, surfers];
 
 /** Push somebody of size `body` out of anything solid, so you slide round things instead of getting stuck. */
 export function bump(place: { x: number; z: number }, body: number) {

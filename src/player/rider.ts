@@ -52,6 +52,8 @@ export interface Rider {
   readonly volley?: Volley;
   /** You with something to throw. */
   readonly toss?: Toss;
+  /** You at the chess board. */
+  readonly chess?: Chess;
 }
 
 /** What your body does in the yoga class. */
@@ -68,6 +70,17 @@ export interface Toss {
   ready: number; // 0..1: your turn
   swing: Swing;
   cheer: number;
+  rise: number; // how much higher the sand is where your board lies
+}
+
+/** What your body does at the chess board. Places are in metres from where you sit: right, up from the sand, and ahead. */
+export interface Chess {
+  on: number; // 0..1, from standing to sitting
+  out: number; // 0..1, the right hand reaches out...
+  hand: { right: number; up: number; ahead: number }; // ...for this place
+  table: number; // metres the board lies above the sand under you
+  shake: number; // 0..1, a handshake
+  time: number; // seconds of it
   rise: number; // how much higher the sand is where your board lies
 }
 

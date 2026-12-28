@@ -79,7 +79,7 @@ export class Touch {
     if (tap) {
       this.tap = tap as BallKey;
       if (state !== 'volley') job = this.tap; // in yoga and for throwing you hold them
-    } else if (this.game.onStage) job = 'none';
+    } else if (this.game.onStage && state !== 'chess') job = 'none';
     else if (e.target === this.downButton) {
       const { down, back } = promptsFor(this.game);
       if (down) job = 'down';
@@ -89,7 +89,8 @@ export class Touch {
       if (state === 'airborne') job = 'up';
       // A thumb that was on its way to the old button must not press the new one.
       else if (this.labelAge > tuning.touch.newButtonDelay) this.action = true;
-    } else if (this.roaming) job = 'swim';
+    } else if (state === 'chess') job = 'none'; // see pointing.ts
+    else if (this.roaming) job = 'swim';
     else job = e.clientX < window.innerWidth / 2 ? 'left' : 'right';
     this.fingers.set(e.pointerId, { job, startX: e.clientX, x: e.clientX, y: e.clientY, time: e.timeStamp });
   }
@@ -116,12 +117,13 @@ export class Touch {
     this.layer.style.display = show ? 'block' : 'none';
     document.body.classList.toggle('touching', this.active);
     if (!show) return this.fingers.clear();
-    const { onStage } = this.game;
+    const chess = this.game.state === 'chess';
+    const onStage = this.game.onStage && !chess; // there you play with the pads
     this.pads.classList.toggle('on', onStage);
     this.pads.classList.toggle('three', this.game.state === 'throwing');
     const p = promptsFor(this.game);
     if (this.label(this.downButton, onStage ? '' : p.down || p.back)) this.downAge = 0;
-    if (this.label(this.actionButton, p.up || p.action)) this.labelAge = 0;
+    if (this.label(this.actionButton, chess ? '' : p.up || p.action)) this.labelAge = 0;
     this.actionButton.classList.toggle('dim', !p.actionReady);
     this.actionButton.classList.toggle('now', p.now || (this.game.state === 'walking' && !!p.action));
     this.label(this.leftHint, p.left);

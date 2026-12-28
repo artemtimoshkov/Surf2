@@ -52,15 +52,16 @@ export class Hud {
       return;
     }
     this.set(parts.keys, this.keys());
-    const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : game.atYoga ? 'to join the yoga class' : state === 'walking' && game.throwGame ? `to ${nameOf(game, game.throwGame)}` : '';
+    const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : game.atYoga ? 'to join the yoga class' : game.atChess ? 'to solve a chess puzzle' : state === 'walking' && game.throwGame ? `to ${nameOf(game, game.throwGame)}` : '';
     this.set(parts.offer, offer && !this.isTouch() ? `Press <kbd>E</kbd> ${offer}` : '');
-    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? this.verdict() : state === 'yoga' ? this.namaste() : state === 'throwing' ? this.result() : '');
+    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? this.verdict() : state === 'yoga' ? this.namaste() : state === 'throwing' ? this.result() : state === 'chess' ? this.solved() : '');
     this.ball();
     this.balance();
 
     const onWave = state === 'riding' || state === 'airborne';
     const stake = onWave && score.pot >= 1 ? ` <i>+${number(score.pot)}${score.multiplier > 1 ? ` ×${score.multiplier}` : ''}</i>` : '';
-    const standing = state === 'throwing' && game.throwGame ? ` <i>${game.throwGame.standing}</i>` : '';
+    const stands = state === 'throwing' && game.throwGame ? game.throwGame.standing : state === 'chess' && game.chess.phase !== 'solved' ? game.chess.goal : '';
+    const standing = stands && ` <i>${stands}</i>`;
     this.set(parts.score, (score.total ? number(score.total) : '') + stake + standing);
     // Even the words sway after a Magic Shake.
     const { level, time } = game.trip;
@@ -96,6 +97,7 @@ export class Hud {
       if (state === 'yoga') hints.push(hint('hold the pose', 'W S'), hint('balance', 'A D'));
       if (state === 'airborne') hints.push(hint('spin', 'A D'), hint('flip', 'W S'));
     }
+    if (state === 'chess' && practice < LEARNING * 2 && this.game.chess.yourTurn) hints.push(hint('choose a square', 'W A S D'));
     if (state === 'throwing' && this.game.throwGame?.aiming) hints.push(hint(this.game.rings.joined ? 'pick a lane' : 'aim', 'A D'), hint('hold, and let go to throw', 'W'));
     if (state === 'riding' && does.down) hints.push(hint(does.down, 'S'));
     // What you can buy is written larger, see `offer`.
@@ -117,6 +119,12 @@ export class Hud {
     const { throwGame, throwPrize, magicWin } = this.game;
     if (!throwGame) return '';
     return throwGame.won ? `${magicWin ? 'You win on magic!' : throwGame.verdict} <b>+${number(throwPrize)}</b>` : throwGame.verdict;
+  }
+
+  /** The chess player says nothing. He shakes your hand. */
+  private solved() {
+    const { chess, chessPrize, magicWin } = this.game;
+    return chess.phase === 'solved' ? `${magicWin ? 'Solved on magic!' : 'Solved!'} <b>+${number(chessPrize)}</b>` : '';
   }
 
   /** The key to press, and a ring that closes round it. When they meet, that is the moment. */

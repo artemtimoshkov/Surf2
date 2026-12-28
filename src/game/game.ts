@@ -6,11 +6,12 @@ import type { Wave } from '../wave/wave';
 import { load, save } from '../utils/storage';
 import { type BallKey, BeachBall, type BallNews } from './beachBall';
 import { BeachLife } from './beachLife';
+import { type ChessNews, ChessTable, LIFT } from './chess';
 import { Crowd, type You } from './crowd';
 import { Petanque } from './petanque';
 import { RingToss } from './ringToss';
 import { describeTrick, Score } from './score';
-import { counterNear } from '../wave/beach';
+import { BOARD_TOP, counterNear, YOUR_SEAT } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import { Day } from './day';
 import { SeaLife } from './sealife';
@@ -27,6 +28,7 @@ import { YogaClass, type YogaKeys } from './yoga';
  *      |  |     press E at the Magic Shake shack: drinking, then walking again
  *      |  |     press E at people with a ball: volley, until you drop it or win (see beachBall.ts)
  *      |  |     press E at the yoga class: yoga, until it is over (see yoga.ts)
+ *      |  |     press E at the chess board: chess, puzzle after puzzle until you press R (see chess.ts)
  *      |  |     press E at the boules or the rings: throwing, until somebody has won (see petanque.ts, ringToss.ts)
  *      v  |
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
@@ -54,7 +56,7 @@ import { YogaClass, type YogaKeys } from './yoga';
  * only way to change state is `go`. So to understand any behaviour, find the
  * state it happens in and read that one block.
  */
-export type StateName = 'walking' | 'drinking' | 'volley' | 'yoga' | 'throwing' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
+export type StateName = 'walking' | 'drinking' | 'volley' | 'yoga' | 'throwing' | 'chess' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
 /** `finished`: all the way to the beach. `early` / `late`: pop-up outside the green. */
 export type EndReason = 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
@@ -63,7 +65,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'bowl' | 'calm' | 'plop' | 'namaste' | 'ball' | 'smash' | 'thud' | 'ballOut' | 'ballWon' | 'throw' | 'clack' | 'ringOn'
+  | 'bowl' | 'calm' | 'plop' | 'namaste' | 'ball' | 'smash' | 'thud' | 'ballOut' | 'ballWon' | 'throw' | 'clack' | 'ringOn' | 'chessPick' | 'chessPut' | 'chessWrong'
   | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'dolphins';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
@@ -84,6 +86,16 @@ export interface Controls {
 const BALL_SOUNDS: Record<BallNews, Sound> = { hit: 'ball', smash: 'smash', thud: 'thud', out: 'ballOut', won: 'ballWon' };
 const THROW_SOUNDS: Record<ThrowNews, Sound> = { throw: 'throw', land: 'thud', clack: 'clack', on: 'ringOn', point: 'calm', lost: 'missed', won: 'ballWon', out: 'ballOut' };
 
+const CHESS_SOUNDS: Record<ChessNews, Sound> = { pick: 'chessPick', put: 'chessPut', wrong: 'chessWrong', solved: 'ballWon' };
+
+/** Where a game wants the camera, and what it looks at: places in the world. */
+export interface Look {
+  eye: [number, number, number];
+  at: [number, number, number];
+  /** `at` is not the middle of the picture, but what you see at the bottom edge. It opens up by `fov` degrees, or more if `wide` metres would not fit in from left to right. */
+  frame?: { fov: number; wide: number };
+}
+
 interface State {
   enter?: () => void;
   update: (c: Controls, dt: number) => void;
@@ -100,6 +112,7 @@ export class Game {
   readonly yoga = new YogaClass();
   readonly petanque = new Petanque();
   readonly rings = new RingToss();
+  readonly chess = new ChessTable();
   /** The wave being ridden, or the nearest one. */
   get wave() {
     return this.sea.wave;
@@ -174,6 +187,7 @@ export class Game {
   /** R: straight back to the waves of this surf spot. Not a new game: score, time of day and Magic Shake go on. */
   back() {
     if (this.onStage) { // one thing at a time: first out of the ball game or the class
+      if (this.state === 'chess') this.leaveTable();
       this.stopPlaying();
       return this.go('walking');
     }
@@ -182,8 +196,15 @@ export class Game {
     this.sounds.push('surface');
   }
 
+  /** From the chess board: the camera was in your head, so again there is a cut. */
+  private leaveTable() {
+    this.player.chess.on = 0;
+    this.cuts++;
+    this.fade = tuning.throwing.fade;
+  }
+
   private stopPlaying() {
-    for (const game of [this.ball, this.yoga, this.petanque, this.rings]) game.leave();
+    for (const game of [this.ball, this.yoga, this.petanque, this.rings, this.chess]) game.leave();
   }
 
   /** An endless easy ride to look at behind the menus. */
@@ -205,6 +226,7 @@ export class Game {
     this.stretch(controls, dt);
     this.moveArms(dt);
     this.throwThings(controls, dt);
+    this.playChess(dt);
     if (this.mode !== 'playing') return;
     this.meetOthers(dt);
     if (this.life.update(dt, this.state === 'swimming', this.state === 'riding' || this.state === 'airborne', this.roomForDolphins)) this.sounds.push('dolphins');
@@ -254,7 +276,7 @@ export class Game {
 
   /** Taking part in something, with the board on the sand. */
   get onStage() {
-    return this.state === 'volley' || this.state === 'yoga' || this.state === 'throwing';
+    return this.state === 'volley' || this.state === 'yoga' || this.state === 'throwing' || this.state === 'chess';
   }
 
   /** Yoga counts more after a Magic Shake. */
@@ -262,13 +284,16 @@ export class Game {
     return this.trip.active ? tuning.score.yogaMagic : 1;
   }
 
-  /** Press E or Space on the beach: a shake, a ball, a mat, or something to throw. */
+  /** Press E or Space on the beach: a shake, a ball, a mat, a seat, or something to throw. */
   private useBeach() {
     if (this.atShack) this.go('drinking');
     else if (this.ballParty) this.startBall();
     else if (this.atYoga) {
       this.yoga.join(this.player.z);
       this.go('yoga');
+    } else if (this.atChess) {
+      this.chess.join(this.player.z);
+      this.go('chess');
     } else if (this.throwGame) {
       this.throwGame.join(this.player.z);
       this.go('throwing');
@@ -352,6 +377,67 @@ export class Game {
   }
   /** What the last win was worth. */
   throwPrize = 0;
+
+  // ----------------------------------------------------------- the chess player
+
+  /** Is there a free seat right here? */
+  get atChess() {
+    return this.state === 'walking' && !this.atShack && this.chess.near(this.player.x, this.player.z);
+  }
+
+  /** What the last puzzle was worth. */
+  chessPrize = 0;
+
+  /** He plays on whether you sit there or not. This also moves your own body along with it. */
+  private playChess(dt: number) {
+    const { chess, player } = this;
+    chess.update(dt, player.z);
+    for (const news of chess.takeNews()) {
+      if (!chess.joined) continue;
+      this.sounds.push(CHESS_SOUNDS[news]);
+      if (news === 'solved') this.solveChess();
+    }
+    const body = player.chess;
+    body.on = lerp(body.on, chess.joined ? 1 : 0, damp(5, dt));
+    if (body.on < 0.001) body.on = 0;
+    const solved = chess.joined && chess.phase === 'solved';
+    body.shake = lerp(body.shake, solved && chess.clock > 0.3 && chess.clock < tuning.chess.solved - 1 ? 1 : 0, damp(7, dt));
+    body.time = chess.clock;
+    if (!chess.joined) return void (body.out = lerp(body.out, 0, damp(8, dt)));
+    body.table = groundAt(tuning.coast.shore + chess.middle.x, chess.middle.z) + BOARD_TOP - player.y;
+    const { hand } = chess;
+    const { square } = tuning.chess;
+    body.out = hand && chess.carry?.by === 'you' ? hand.out : 0;
+    if (body.out > 0) Object.assign(body.hand, { right: (hand!.col - 3.5) * square, up: body.table + 0.13 + LIFT * hand!.up, ahead: YOUR_SEAT + (hand!.row - 3.5) * square });
+    // Your surfboard lies behind you and to the right, like in `throwThings`.
+    body.rise = groundAt(player.x + 0.75, player.z - 1.85) - player.y;
+  }
+
+  private solveChess() {
+    const s = tuning.score;
+    this.magicWin = this.trip.active;
+    this.chessPrize = Math.round(((this.magicWin ? s.chessWinMagic : s.chessWin) * s.chessMistake ** this.chess.mistakes) / 100) * 100;
+    this.score.win(this.chessPrize);
+  }
+
+  /** Where the camera has to be, if a game wants to decide that. */
+  get look(): Look | null {
+    const { shore } = tuning.coast;
+    if (this.state === 'chess') {
+      const { middle } = this.chess;
+      const { viewBack, viewUp, viewFrom, viewFov, viewWide } = tuning.chess;
+      const x = shore + middle.x;
+      const y = groundAt(x, middle.z) + BOARD_TOP;
+      return { eye: [x + viewBack, y + viewUp, middle.z], at: [x + viewFrom, y, middle.z], frame: { fov: viewFov, wide: viewWide } };
+    }
+    const game = this.state === 'throwing' ? this.throwGame : null;
+    if (!game) return null;
+    const place = ({ a, c, up }: ThrowGame['view']['eye']): Look['eye'] => {
+      const { x, z } = game.pitch.toBeach({ a, c });
+      return [shore + x, game.pitch.ground(a, c) + up, z];
+    };
+    return { eye: place(game.view.eye), at: place(game.view.at) };
+  }
 
   // ----------------------------------------------------------- the beach ball
 
@@ -531,6 +617,26 @@ export class Game {
         const { x, z, heading } = this.throwPlace(game);
         player.standAt(x, z, heading, dt);
         player.u += sea.follow(player.u);
+      },
+    },
+
+    /** At the board, see `playChess`. Choosing squares with a finger or the mouse goes through input/pointing.ts. */
+    chess: {
+      // With a cut, like throwing: there is no good way to film somebody squeezing in behind a table.
+      enter: () => {
+        const { x, z } = this.chess.seat;
+        this.player.putAt(x, z, Math.PI / 2);
+        this.player.chess.on = 1;
+        this.cuts++;
+        this.fade = tuning.throwing.fade;
+      },
+      update: (c, dt) => {
+        const { player, sea, chess } = this;
+        const { x, z } = chess.seat;
+        player.standAt(x, z, Math.PI / 2, dt);
+        player.u += sea.follow(player.u);
+        if (c.tap) chess.tap(c.tap);
+        if (c.action || c.use) chess.choose();
       },
     },
 

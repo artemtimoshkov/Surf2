@@ -163,6 +163,9 @@ export class GameAudio {
       case 'throw': return this.burst(0.22, 500, 1500, 0.2);
       case 'clack': this.tone('triangle', 1250, 1050, 0.07, 0.35); return this.tone('sine', 2100, 1900, 0.12, 0.12);
       case 'ringOn': this.tone('triangle', 620, 560, 0.09, 0.4); return this.chime(4, 2);
+      case 'chessPick': return this.tone('triangle', 900, 700, 0.05, 0.14);
+      case 'chessPut': this.tone('sine', 330, 210, 0.09, 0.5); this.tone('triangle', 1150, 900, 0.04, 0.2); return this.burst(0.05, 1800, 600, 0.25); // wood on wood
+      case 'chessWrong': this.tone('triangle', 190, 150, 0.22, 0.4, 0.05, 6); return this.tone('triangle', 165, 125, 0.32, 0.4, 0.36, 6); // "mm-mm"
       case 'ballOut': return this.boing(140, 0.5, 0.5);
       case 'ballWon': return this.chime(4, 8);
       case 'step': return this.burst(0.07, 900, 300, 0.16);

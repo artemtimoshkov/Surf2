@@ -403,6 +403,8 @@ def make(mh, name, person):
     seen = np.ones(len(body.tris), bool)
     if hair is not None and person.get('thick_hair'):
         seen &= mesh.tuck_under(body, hair, reach=0.05)
+    if outfit['covered']:
+        seen &= ~outfit['covered'](body.points)[body.tris].all(axis=1)
     for i, garment in enumerate(outfit['loose']):
         seen &= mesh.tuck_under(body, garment)
         for under in outfit['loose'][i + 1:]:  # the first garment goes over the others

@@ -343,6 +343,9 @@ export const tuning = {
     ballWinMagic: 50000, // winning it after a Magic Shake
     petanqueWin: 20000, // beating Henri at pétanque...
     petanqueWinMagic: 50000, // ...and after a Magic Shake
+    chessWin: 10000, // a chess puzzle at the first try...
+    chessWinMagic: 25000, // ...and after a Magic Shake
+    chessMistake: 0.6, // every wrong move leaves you this much of it
     ringsWin: 10000, // rings on enough pegs...
     ringsWinMagic: 25000,
     yogaPose: 1500, // for one yoga pose, held calmly from beginning to end
@@ -747,6 +750,23 @@ export const tuning = {
     fade: 0.8, // the white flash when a game starts, 0..1
     viewRate: 3.2, // how quickly it goes from one to the other
     line: [1.4, 4.2], // the line on the sand that shows your aim, from and to
+  },
+  /** The chess player on the beach. See game/chess.ts. */
+  chess: {
+    reach: 3.2, // metres from the table: close enough to sit down
+    square: 0.09, // metres, one square of the board
+    yourMove: 0.62, // seconds from picking a square to the piece standing there
+    hisMove: 1.25,
+    show: 1.1, // seconds you see a new puzzle before he makes his move
+    shake: 1.35, // seconds he shakes his head at a wrong move
+    solved: 4.2, // seconds for the handshake, then comes the next puzzle
+    think: 7, // seconds between his moves while he plays alone
+    // The camera: a little above your eyes. Metres from the middle of the board, back and up
+    viewBack: 0.78,
+    viewUp: 1.2,
+    viewFrom: 0.44, // it sees the table from here on: metres from the middle, towards you
+    viewFov: 60, // degrees from top to bottom, or more...
+    viewWide: 0.84, // ...until so many metres fit in from left to right. On a phone held upright
   },
   petanque: {
     reach: 5.5, // metres from the middle line: close enough to join in

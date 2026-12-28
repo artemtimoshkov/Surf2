@@ -38,3 +38,5 @@
 #touch .pads .up { right: calc(14px + env(safe-area-inset-right)); }
 #touch .pads.three .down { display: none; }
 #touch .pads .left::before, #touch .pads .right::after { content: none; }
+/* Chess on a phone held upright: down there is the board. */
+@media (max-aspect-ratio: 1/1) { body.chess #touch .down { bottom: auto; top: calc(96px + env(safe-area-inset-top)); } }

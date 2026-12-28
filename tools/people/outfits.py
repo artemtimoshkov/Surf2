@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 import wardrobe as w
-from mesh import cut, islands
+from mesh import corner_normals, cut, islands
 from paint import Picture, cloth, flowers, hair, hexed, mix, print_palms, print_sun_wave, spots, step
 from wardrobe import Tight
 
@@ -23,6 +23,7 @@ def style_hair(mh, look, points, person, density=430, care=0.55, swing=0.0, stra
     piece.share = strands is None
     piece.rim = None
     if strands:
+        fill_in(piece)
         comb(piece)
     if under:
         cut(piece, under - piece.points[:, 1])
@@ -36,6 +37,20 @@ def style_hair(mh, look, points, person, density=430, care=0.55, swing=0.0, stra
     piece.weights = np.stack([1 - free * 0.85, free * 0.85, 0 * free, 0 * free], axis=1)
     piece.extra['swing'] = 0.6 * free
     return piece
+
+
+def fill_in(piece):
+    """A few locks have no place in the source picture: all their corners lie on one spot. Give them one, as seen from behind."""
+    def size(at, tris):
+        a, b, c = (at[tris[:, i]] for i in range(3))
+        return np.linalg.norm(np.cross(np.pad(b - a, ((0, 0), (0, 3 - at.shape[1]))), np.pad(c - a, ((0, 0), (0, 3 - at.shape[1])))), axis=1) / 2
+    real, flat = size(piece.points, piece.tris), size(piece.uv, piece.uvtris)
+    scale = np.sqrt(flat.sum() / real.sum())
+    lost = flat < real * scale ** 2 * 0.01
+    corners, index = np.unique(piece.tris[lost], return_inverse=True)
+    piece.uvtris = piece.uvtris.copy()
+    piece.uvtris[lost] = index.reshape(-1, 3) + len(piece.uv)
+    piece.uv = np.concatenate([piece.uv, piece.points[corners][:, :2] * scale])
 
 
 def comb(piece):
@@ -53,8 +68,9 @@ def comb(piece):
         piece.uv[own] = piece.uv[own] @ np.array([[way[0], -way[1]], [way[1], way[0]]])
 
 
-def wears(tight=(), loose=(), hair=None, more=()):
-    return dict(tight=list(tight), loose=list(loose), hair=hair, more=list(more))
+def wears(tight=(), loose=(), hair=None, more=(), covered=None):
+    """`covered(points)`: skin that nobody can ever see, however thin the cloth on top of it is."""
+    return dict(tight=list(tight), loose=list(loose), hair=hair, more=list(more), covered=covered)
 
 
 def hem_swing(piece, top, bottom, much):
@@ -173,6 +189,30 @@ def henri(mh, look, points, person):
     hat.care = 2.0
     return wears(loose=[hem_swing(shirt, look.armpit, look.hip[1], 0.14), hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)],
                  hair=style_hair(mh, look, points, person, under=band + 0.004), more=[hat])
+
+
+def lars(mh, look, points, person):
+    """A blazer and an open white shirt, and with it light trousers and bare feet: it is still a beach."""
+    name = 'outfit_toigo_suit_with_dinner_jacket'
+    size = lambda p: p.max(axis=0) - p.min(axis=0)
+    bow = lambda p: p[:, 1].min() > look.armpit + 0.1 and size(p)[0] < 0.07
+    trousers = lambda p: p[:, 1].max() < look.waist + 0.1 and size(p)[1] > 0.6
+    shirt = lambda p: p[:, 1].min() > look.armpit - 0.1 and 0.12 < size(p)[0] < 0.3
+    jacket = lambda p: not (bow(p) or trousers(p) or shirt(p))
+    photo = Picture(Image.open(f'{mh.folder}/textures/{name}.jpg').convert('RGB'), 2)
+
+    def lapels(t, rgb, out):
+        """The lapels are black in the photograph and the rest is white."""
+        return rgb * (1 - 0.3 * step(0.45, 0.25, photo(t.uv)[:, :3].mean(axis=1)))[:, None]
+    coat = w.garment(mh, look, points, name, jacket, cloth('#2c4470', lapels, rough=0.88, seed=41, fade=0.04), None, density=460)
+    # They lie on the coat, not in it.
+    dark = np.zeros(len(coat.points))
+    np.maximum.at(dark, coat.tris.ravel(), step(0.45, 0.25, photo(coat.uv[coat.uvtris.ravel()])[:, :3].mean(axis=1)))
+    coat.points = coat.points + corner_normals(coat.points, coat.tris) * 0.004 * dark[:, None]
+    white = w.garment(mh, look, points, name, shirt, cloth('#f7f5ef', rough=0.8, seed=42, fade=0.02), None, density=460)
+    legs = w.garment(mh, look, points, name, trousers, cloth('#d9c6a2', rough=0.9, seed=43, fade=0.05), None, density=330)
+    covered = lambda p: (p[:, 1] < look.neck[1] - 0.045) & (p[:, 1] > look.leg[2][1] + 0.05) & (np.abs(p[:, 0]) < look.arm[2][0] - 0.045)
+    return wears(loose=[coat, white, legs], hair=style_hair(mh, look, points, person, density=900, strands=(3.0, 330)), covered=covered)
 
 
 def lace(mh, fabric):
@@ -297,5 +337,5 @@ def moana(mh, look, points, person):
     return wears(loose=[shirt, hem_swing(shorts, look.crotch, look.leg[1][1], 0.1)], hair=style_hair(mh, look, points, person, swing=0.2))
 
 
-OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, henri=henri, sam=sam, ines=ines, ravi=ravi, moana=moana,
+OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, henri=henri, lars=lars, sam=sam, ines=ines, ravi=ravi, moana=moana,
                sofia=sofia, amara=amara, freya=freya, mei=mei, asha=asha, nora=nora, luna=luna, iris=iris)

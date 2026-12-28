@@ -3,12 +3,13 @@ import { HairSpring } from './hair';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import { REACH } from '../game/beachBall';
-import type { Rider, Toss, Volley, Yoga } from '../player/rider';
+import type { Chess, Rider, Toss, Volley, Yoga } from '../player/rider';
 import type { Sea } from '../wave/sea';
 import { DECK } from './boards';
 import type { Body } from './bodies';
 import { Pose, type PoseName, Skeleton } from './skeleton';
 import { ThrowMotion } from './throwMotion';
+import { HANDSHAKE, leanFor, LEVEL, shakes, WRIST } from './chessPlayer';
 import { Yogi } from './yogi';
 
 const DEG = Math.PI / 180;
@@ -378,6 +379,7 @@ export class Puppet {
     if (p.volley && p.volley.free > 0.01) this.volley(j, p.volley);
     if (p.toss && p.toss.on > 0.01) this.throwing(j, p.toss);
     if (p.yoga && p.yoga.on > 0.01) this.yoga(j, p.yoga);
+    if (p.chess && p.chess.on > 0.01) this.atTheBoard(j, p.chess);
     return out;
   }
 
@@ -427,13 +429,14 @@ export class Puppet {
     this.boardTurn.slerp(this.turn, t);
     this.boardAt.lerp(this.at(this.tmp, 0.08, 0.02, 0.19, this.walkingPose.at.hip), t);
     const yoga = this.rider.yoga?.on ?? 0;
-    const down = smoothstep(0, 1, Math.max(yoga, this.rider.volley?.free ?? 0, this.rider.toss?.on ?? 0));
+    const down = smoothstep(0, 1, Math.max(yoga, this.rider.volley?.free ?? 0, this.rider.toss?.on ?? 0, this.rider.chess?.on ?? 0));
     if (down === 0) return;
-    // Playing ball: it lies on the sand beside us. Yoga: next to the mats. Throwing: outside the pitch.
+    // Playing ball: it lies on the sand beside us. Yoga: next to the mats. Throwing and chess: behind us.
     this.left.crossVectors(WORLD_UP, fwd);
     this.boardTurn.slerp(this.turn.setFromRotationMatrix(this.basis.makeBasis(this.left, WORLD_UP, fwd)), down);
-    const { toss } = this.rider;
-    if (toss && toss.on > 0) this.at(this.tmp, -0.75, 0.07 + toss.rise / tuning.people.size, 1.85);
+    const { toss, chess } = this.rider;
+    const behind = toss && toss.on > 0 ? toss : chess && chess.on > 0 ? chess : null;
+    if (behind) this.at(this.tmp, -0.75, 0.07 + behind.rise / tuning.people.size, 1.85);
     else if (yoga > 0) this.at(this.tmp, 0.2, 0.07, 3.1);
     else this.at(this.tmp, -0.5, 0.07, 1.35);
     this.boardAt.lerp(this.tmp, down);
@@ -508,6 +511,45 @@ export class Puppet {
       (s < 0 ? j.pointL : j.pointR).lerp(this.at(tmp, 0, 1, s * 0.3), cheer);
     }
     this.jump(j, cheer);
+  }
+
+  /** On the stool, one arm on the table. The other hand moves the pieces, and shakes his in the end. */
+  private atTheBoard(j: Pose['at'], { on, out, hand, table, shake, time }: Chess) {
+    const { tmp } = this;
+    const t = smoothstep(0, 1, on);
+    const size = tuning.people.size * this.body.stretch;
+    const level = table / size;
+    const go = (part: PoseName, f: number, up: number, r: number) => j[part].lerp(this.at(tmp, f, up + (PLACES.has(part) ? GROUND : 0), r), t);
+    go('hip', 0, 0.52, 0);
+    go('chest', lerp(0.05, leanFor(hand.ahead / size), out), 1.0, 0);
+    go('belly', 1, 0, 0);
+    go('breast', 1, -0.1, -0.1 - 0.15 * Math.max(out, shake));
+    go('crown', 0.12, 1, 0);
+    go('gaze', 1, -0.75 + 0.6 * shake, 0);
+    for (const s of [-1, 1]) {
+      const side = s < 0 ? 'L' : 'R';
+      go(`foot${side}`, 0.4, 0, s * 0.2);
+      go(`toe${side}`, 1, 0, s * 0.25);
+      go(`sole${side}`, 0, 1, 0);
+      go(`knee${side}`, 0.6, 0.8, s * 0.25);
+      go(`hand${side}`, 0.27, 0.64 + level - LEVEL, s * 0.2);
+      go(`elbow${side}`, -0.5, -0.5, s);
+      go(`point${side}`, 1, -0.2, -s * 0.5);
+    }
+    if (out > 0) {
+      j.handR.lerp(this.at(tmp, hand.ahead / size - WRIST.back, GROUND + hand.up / size + WRIST.up, hand.right / size), out);
+      j.pointR.lerp(this.at(tmp, 0.8, -0.65, 0), out);
+      j.elbowR.lerp(this.at(tmp, -0.4, -0.3, 1), out);
+      j.loose.y = lerp(j.loose.y, 0.45, out);
+    }
+    if (shake > 0.01) {
+      j.handR.lerp(this.at(tmp, HANDSHAKE.ahead - 0.1, GROUND + level + HANDSHAKE.up + shakes(time), 0.02), shake);
+      j.pointR.lerp(this.at(tmp, 1, 0.05, 0), shake);
+      j.palmR.lerp(this.at(tmp, 0, 0, -1), shake);
+      j.elbowR.lerp(this.at(tmp, -0.6, -1, 0.3), shake);
+      j.loose.y = lerp(j.loose.y, 0.42, shake);
+    }
+    j.loose.z = lerp(j.loose.z, 0.12, t);
   }
 
   /** Flat on the board, chest up, arms reaching over in turn like front crawl. */

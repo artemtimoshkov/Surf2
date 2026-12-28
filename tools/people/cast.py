@@ -126,6 +126,15 @@ CAST = {
               'eyes/eye-bag': 0.3, 'eyebrows/eyebrows-trans': -0.2, 'mouth/mouth-angles': 0.35, 'eyebrows/eyebrows-angle': 0.45, 'cheek/cheek-bones': 0.3},
         eyes='brownlight', brows='eyebrow003', brow_color='#dcd6cb', smile=0.32,
         tall=1.72, hair=('short04', '#c9c4bb', '#fbf8f1'), roots=0.3, dyes=['#ffffff', '#b9a27c'], beard=0.7),
+    # He sits at a chess board and thinks. An invented face, like all the others: strong jaw, high forehead, hair that never lies down.
+    'lars': dict(
+        male=1, age=29, muscle=0.6, weight=0.5, height=0.55, proportions=0.8, origin={'caucasian': 1},
+        skin={'young_caucasian_male': 1}, tan='#fbdcc2', stubble='#a98a66',
+        face={'head/head-square': 0.45, 'head/head-rectangular': 0.35, 'chin/chin-width': 0.5, 'chin/chin-prominent': 0.35, 'nose/nose-width2': 0.1, 'nose/nose-scale-vert': 0.05,
+              'mouth/mouth-scale-horiz': 0.35, 'mouth/mouth-upperlip-volume': -0.15, 'eyes/eye-scale': -0.05, 'eyebrows/eyebrows-trans': -0.35, 'eyebrows/eyebrows-angle': 0.1,
+              'cheek/cheek-bones': 0.3, 'mouth/mouth-angles': 0.12},
+        eyes='brownlight', brows='eyebrow001', brow_color='#6b4826', smile=0.2,
+        tall=1.80, hair=('culturalibre_hair_05', '#6b4526', '#deb27a'), streaks=0.65, thick_hair=True, triangles=(7000, 4500), dyes=['#ffffff', '#ffffff'], texture=1024),
     # The yoga class. Sports tops are not pointed.
     'asha': dict(
         male=0, age=36, muscle=0.62, weight=0.41, height=0.52, proportions=0.92, origin={'caucasian': 0.5, 'african': 0.25, 'asian': 0.25},

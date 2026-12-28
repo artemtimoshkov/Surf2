@@ -4,7 +4,7 @@ import { texture } from './assets';
 import { BONES, type Joints } from './skeleton';
 
 /** Everybody in the game. The first is you. Made by tools/bake_people.py. */
-export type Who = 'you' | 'kai' | 'maya' | 'finn' | 'lani' | 'rosa' | 'otto' | 'zoe' | 'sam' | 'ines' | 'ravi' | 'moana' | 'sofia' | 'amara' | 'freya' | 'mei' | 'asha' | 'nora' | 'luna' | 'iris' | 'henri';
+export type Who = 'you' | 'kai' | 'maya' | 'finn' | 'lani' | 'rosa' | 'otto' | 'zoe' | 'sam' | 'ines' | 'ravi' | 'moana' | 'sofia' | 'amara' | 'freya' | 'mei' | 'asha' | 'nora' | 'luna' | 'iris' | 'henri' | 'lars';
 
 /** What is in the .json files. Long lists of numbers are packed as text. */
 interface Baked {
@@ -78,7 +78,7 @@ function unpack(text: string) {
   return bytes.buffer;
 }
 
-const NAMES: Who[] = ['you', 'kai', 'maya', 'finn', 'lani', 'rosa', 'otto', 'zoe', 'sam', 'ines', 'ravi', 'moana', 'sofia', 'amara', 'freya', 'mei', 'asha', 'nora', 'luna', 'iris', 'henri'];
+const NAMES: Who[] = ['you', 'kai', 'maya', 'finn', 'lani', 'rosa', 'otto', 'zoe', 'sam', 'ines', 'ravi', 'moana', 'sofia', 'amara', 'freya', 'mei', 'asha', 'nora', 'luna', 'iris', 'henri', 'lars'];
 const loaded = await Promise.all(NAMES.map(async (who) => new Body(who, (await (await fetch(file(files, `${who}.json`))).json()) as Baked)));
 export const bodies = Object.fromEntries(loaded.map((b) => [b.who, b])) as Record<Who, Body>;
 
@@ -127,6 +127,8 @@ export class Bodies {
   private ahead = new THREE.Vector3();
   private seen = new THREE.Vector3();
   private view = new THREE.Frustum();
+  /** 1 = only arms and legs: for when you look out of its eyes. The shadow keeps the rest. */
+  readonly bodiless = { value: 0 };
   private lens = new THREE.Matrix4();
   private around = new THREE.Sphere();
 
@@ -192,7 +194,7 @@ export class Bodies {
       geometry.setAttribute(name, list);
       return list;
     });
-    const mesh = new THREE.Mesh(geometry, bodyMaterial(body, this.picture));
+    const mesh = new THREE.Mesh(geometry, bodyMaterial(body, this.picture, this.bodiless));
     mesh.frustumCulled = false; // the shape alone does not say where people are
     mesh.receiveShadow = true;
     mesh.castShadow = near;
@@ -263,6 +265,7 @@ function shadowMaterial(bones: THREE.Texture) {
 }
 
 const FRAGMENT_COLOUR = /* glsl */ `
+  if (vTrunk * uBodiless > 0.5) discard;
   #include <map_fragment>
   vec4 bodySurface = texture2D(roughnessMap, vMapUv); // where to dye, how rough
   vec3 bodyBumps = texture2D(normalMap, vMapUv).xyz; // bumps, and where it is skin
@@ -288,24 +291,27 @@ const FRAGMENT_LIGHT = /* glsl */ `
     reflectedLight.directDiffuse += skin * around * directLight.color * diffuseColor.rgb * vec3(0.30, 0.09, 0.05);
   #endif
   // In the shade skin still glows a little by itself. Cloth and hair do not mirror the sky the way skin does.
+  // Without a trunk you look into your own sleeves. Lit like the outside, nobody notices.
+  if (uBodiless > 0.5 && !gl_FrontFacing) reflectedLight.indirectDiffuse *= 2.6 / vAo;
   reflectedLight.indirectDiffuse *= vAo * mix(vec3(1.12), vec3(1.62, 1.30, 1.10), skin);
   reflectedLight.indirectSpecular *= vAo * vAo * mix(0.45, 0.85, skin);
   reflectedLight.directDiffuse *= mix(1.0, vAo, 0.35);
   reflectedLight.directSpecular *= mix(1.0, vAo, 0.7);`;
 
-function bodyMaterial(body: Body, bones: THREE.Texture) {
+function bodyMaterial(body: Body, bones: THREE.Texture, bodiless: THREE.IUniform) {
   const material = new THREE.MeshStandardMaterial({
     map: body.pictures.colour, normalMap: body.pictures.bumps, roughnessMap: body.pictures.surface,
     side: THREE.DoubleSide, alphaTest: body.holes ? 0.45 : 0, alphaToCoverage: body.holes,
   });
   material.onBeforeCompile = (shader) => {
     skinned(shader, bones);
+    shader.uniforms.uBodiless = bodiless;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_TOP}\nvarying vec3 vDyeA, vDyeB;\nvarying float vWet, vAo;`)
+      .replace('#include <common>', `#include <common>\n${VERTEX_TOP}\nvarying vec3 vDyeA, vDyeB;\nvarying float vWet, vAo, vTrunk;`)
       .replace('#include <beginnormal_vertex>', 'findBones();\nvec3 objectNormal = bodyNormal(normal);')
-      .replace('#include <begin_vertex>', 'vec3 transformed = bodyPoint(position, normal);\nvDyeA = aDyeA.rgb;\nvDyeB = aDyeB.rgb;\nvWet = aDyeA.w;\nvAo = aSoft.x;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = bodyPoint(position, normal);\nvDyeA = aDyeA.rgb;\nvDyeB = aDyeB.rgb;\nvWet = aDyeA.w;\nvAo = aSoft.x;\n// From the spine up to the hair: bones 1 to 7, and the other shoulder, 16.\nvTrunk = dot(aWeights, step(0.5, aBones) * step(aBones, vec4(7.5)) + vec4(equal(aBones, vec4(16.0))));');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDyeA, vDyeB;\nvarying float vWet, vAo;')
+      .replace('#include <common>', '#include <common>\nuniform float uBodiless;\nvarying vec3 vDyeA, vDyeB;\nvarying float vWet, vAo, vTrunk;')
       .replace('#include <map_fragment>', FRAGMENT_COLOUR)
       .replace('#include <roughnessmap_fragment>', FRAGMENT_ROUGHNESS)
       .replace('#include <normal_fragment_maps>', FRAGMENT_NORMAL)

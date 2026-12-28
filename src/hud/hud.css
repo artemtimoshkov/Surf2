@@ -90,3 +90,7 @@
 .touching #hud [data-part='balance'] kbd { display: none; }
 /* A phone held upright has no room between the thumbs. */
 @media (max-aspect-ratio: 1/1) { .touching #hud [data-part='balance'] { bottom: calc(46px + clamp(76px, 20vmin, 100px) + env(safe-area-inset-bottom)); } .touching #hud [data-part='balance'] p { width: 64vw; } }
+/* At the chess board the mouse picks pieces instead of turning the camera. */
+body.chess canvas { cursor: pointer !important; }
+/* And nothing may cover his face. */
+@media (min-aspect-ratio: 1/1) { body.chess #hud .news { top: 5%; } }

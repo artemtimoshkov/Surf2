@@ -34,6 +34,7 @@ export function promptsFor(game: Game): Prompts {
       if (game.atShack) p.action = 'buy a shake';
       else if (game.ballParty) p.action = 'play ball';
       else if (game.atYoga) p.action = 'do yoga';
+      else if (game.atChess) p.action = 'play chess';
       else if (game.throwGame) p.action = nameOf(game, game.throwGame);
       break;
     case 'volley':
@@ -41,6 +42,10 @@ export function promptsFor(game: Game): Prompts {
       break;
     case 'throwing':
       p.back = 'stop playing';
+      break;
+    case 'chess':
+      p.back = 'stand up';
+      if (game.chess.yourTurn) p.action = game.chess.picked < 0 ? 'pick up' : 'put down';
       break;
     case 'yoga':
       p.back = 'stop';

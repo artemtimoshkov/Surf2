@@ -11,6 +11,7 @@ import './hud/magic.css';
 import { Menus } from './hud/menus';
 import { Input } from './input/input';
 import { Look } from './input/look';
+import { Pointing } from './input/pointing';
 import { Touch } from './input/touch';
 import { Stage } from './render/scene';
 import { Quality } from './render/quality';
@@ -72,6 +73,12 @@ const hud = new Hud(game, () => touch.active);
 const touch = new Touch(game);
 const input = new Input(touch);
 const mouse = new Look(stage.renderer.domElement);
+
+new Pointing(
+  game,
+  (x, y) => people.chess.squareUnder((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, chase.camera),
+  () => game.mode === 'playing' && !paused,
+);
 
 // --- The buttons around the game: menus, pause, mute.
 let paused = false;
@@ -208,8 +215,10 @@ stage.renderer.setAnimationLoop((now: number) => {
     let shot: Shot = 'ride';
     if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
     const drag = mouse.take();
+    if (state === 'chess') drag.yaw = drag.pitch = 0; // there you drag pieces
+    document.body.classList.toggle('chess', state === 'chess');
     if (playing) chase.look(drag, mouse.held, !(swimming || walking) || game.onStage || Math.abs(player.speed) > 1, dt);
-    chase.update(dt, shot, game.crowd.comingUp, state === 'throwing' ? game.throwGame : null);
+    chase.update(dt, shot, game.crowd.comingUp, game.look);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
     seaFloor.update(tuning.coast.shore - x, inScene.copy(chase.camera.position).setX(chase.camera.position.x * sea.wave.spec.dir), chase.submerged);
     stage.setLight(game.day, focus.set(player.u, player.y, player.z), chase.submerged, walking, dt);
@@ -217,6 +226,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     glowing.update(daylight);
     waterLook.setLight(daylight);
     spray.setLight(daylight);
+    people.chess.setLight(daylight);
     underwater.update(dt, time, chase.camera.position, chase.submerged, daylight);
     const eye = chase.camera.position;
     const shore = tuning.coast.shore - x;

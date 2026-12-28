@@ -41,6 +41,7 @@ export class Surfer {
     this.group.position.z = p.z;
     this.puppet.write(this.body.bones, 0);
     this.body.moved();
+    this.body.bodiless.value = p.chess && p.chess.on > 0.5 ? 1 : 0; // at the chess board you look through your own eyes
     this.person.place.copy(this.puppet.spot);
     this.person.wet = this.puppet.wet;
     this.body.update(camera, this.group.position);

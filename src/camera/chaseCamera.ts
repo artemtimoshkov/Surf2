@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp } from '../utils/math';
-import type { ThrowGame } from '../game/throwing';
+import type { Look } from '../game/game';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
 import { groundAt } from '../wave/ground';
@@ -102,8 +102,8 @@ export class ChaseCamera {
     return Math.max(this.sea.surface(u, z), groundAt(u + this.wave.x, z));
   }
 
-  /** `glance`: look a little more towards the beach, somebody is coming from there. `game`: you are throwing things. */
-  update(dt: number, shot: Shot, glance = false, game: ThrowGame | null = null) {
+  /** `glance`: look a little more towards the beach, somebody is coming from there. `look`: a game on the beach wants the camera. */
+  update(dt: number, shot: Shot, glance = false, look: Look | null = null) {
     const c = tuning.camera;
     const p = this.player;
     const ease = (rate: number) => (this.snap ? 1 : damp(rate, dt));
@@ -149,11 +149,11 @@ export class ChaseCamera {
     if (lipReach > 0 && p.u > 0) x = lerp(Math.max(x, lipReach + c.lipClearance), x, Math.max(tube, free));
 
     // Where we look: past the surfer, the way we face.
-    const look = lerp(lerp(c.lookAhead, c.barrelLook, tube), c.swimLook, free);
+    const ahead = lerp(lerp(c.lookAhead, c.barrelLook, tube), c.swimLook, free);
     this.target.set(
-      lerp(this.focusU, p.u, 0.5) + dirX * look,
+      lerp(this.focusU, p.u, 0.5) + dirX * ahead,
       lerp(lerp(this.focusY, surferY, 0.5), p.y + c.diveLookUp, p.under) + c.lookHeight,
-      p.z + dirZ * look,
+      p.z + dirZ * ahead,
     );
     let level = p.y + c.diveHeight; // camera height during a dive
 
@@ -203,7 +203,7 @@ export class ChaseCamera {
     // Under the lip there is a ceiling too. In a tight squeeze, stay above water.
     if (tube > 0.5) y = Math.max(floor, Math.min(y, this.wave.roof(x, z) - clearance));
     this.camera.position.set(x, y, z);
-    this.watch(dt, game);
+    this.watch(dt, look);
 
     this.camera.lookAt(this.target);
     this.camera.rotateZ(this.roll);
@@ -224,7 +224,8 @@ export class ChaseCamera {
     // `fov` is top to bottom. On a phone held upright that leaves the sides very
     // narrow, so open up until we see at least `minWideFov` across.
     const tall = (2 * Math.atan(Math.tan((c.minWideFov * DEG) / 2) / this.camera.aspect)) / DEG;
-    const fov = Math.min(c.maxFov, Math.max(c.fov, tall) + this.kick * c.fovSpeedKick);
+    let fov = Math.min(c.maxFov, Math.max(c.fov, tall) + this.kick * c.fovSpeedKick);
+    if (this.stageFov) fov = lerp(fov, this.stageFov / DEG, this.stage);
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -232,25 +233,35 @@ export class ChaseCamera {
     this.snap = false;
   }
 
-  /** Pétanque and rings: first behind you, then along to where it lands. */
-  private watch(dt: number, game: ThrowGame | null) {
+  /** Games on the beach: first behind you, then along to where something lands. Or over your shoulder at the chess board. */
+  private watch(dt: number, look: Look | null) {
     const rate = tuning.throwing.viewRate;
     const starts = this.snap || this.stage === 0;
-    this.stage = this.snap ? (game ? 1 : 0) : lerp(this.stage, game ? 1 : 0, damp(rate, dt));
+    this.stage = this.snap ? (look ? 1 : 0) : lerp(this.stage, look ? 1 : 0, damp(rate, dt));
     if (this.stage < 0.002) this.stage = 0;
-    if (game) {
-      const place = ({ a, c, up }: ThrowGame['view']['eye']) => {
-        const { x, z } = game.pitch.toBeach({ a, c });
-        return this.spot.set(tuning.coast.shore + x, game.pitch.ground(a, c) + up, z);
-      };
+    if (look) {
+      const at = this.lookAt.set(...look.at);
+      const spot = this.spot.set(...look.eye);
+      if (look.frame) this.aimAbove(at, spot, look.frame);
+      else this.stageFov = 0;
       const ease = starts ? 1 : damp(rate, dt);
-      const { eye, at } = game.view;
-      this.stageEye.lerp(place(eye), ease);
-      this.stageAt.lerp(place(at), ease);
+      this.stageEye.lerp(spot, ease);
+      this.stageAt.lerp(at, ease);
     }
     if (!this.stage) return;
     this.camera.position.lerp(this.spot.copy(this.stageEye).setX(this.stageEye.x - this.wave.x), this.stage);
     this.target.lerp(this.spot.copy(this.stageAt).setX(this.stageAt.x - this.wave.x), this.stage);
   }
+
+  /** From looking at the bottom edge of the picture to looking at its middle, which is half a picture further up. */
+  private aimAbove(at: THREE.Vector3, eye: THREE.Vector3, { fov, wide }: NonNullable<Look['frame']>) {
+    const away = at.sub(eye);
+    const flat = Math.hypot(away.x, away.z);
+    this.stageFov = Math.max(fov * DEG, 2 * Math.atan(wide / 2 / this.camera.aspect / away.length()));
+    const down = Math.atan2(-away.y, flat) - this.stageFov / 2;
+    at.set(away.x / flat, -Math.tan(down), away.z / flat).add(eye);
+  }
+  private stageFov = 0; // radians, 0 = the usual
   private spot = new THREE.Vector3();
+  private lookAt = new THREE.Vector3();
 }

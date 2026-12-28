@@ -13,6 +13,7 @@ import { KINDS, type PoseKind, POSES, strikePose } from './poses';
 import { slopeAt } from './shapes';
 import { Pose, Skeleton } from './skeleton';
 import { PLAYERS, TossView } from './tossView';
+import { CHAMPION, ChessView } from './chessView';
 import { CLASS, YogaView } from './yogaView';
 
 const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));
@@ -78,11 +79,12 @@ export class People {
   private spots: Spots[] = [];
   private live: Live[];
   private bodies: Bodies;
-  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS, CLASS, PLAYERS].flat()), 'moana'];
+  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS, CLASS, PLAYERS, CHAMPION].flat()), 'moana'];
   private vendors: Person[] = [];
   private life: BeachLife;
   private yoga: YogaView;
   private toss: TossView;
+  readonly chess: ChessView;
   private towels: THREE.InstancedMesh;
   private boards: THREE.InstancedMesh; // of the surfers who take a break
   private cups: THREE.InstancedMesh;
@@ -94,7 +96,7 @@ export class People {
   private ahead = new THREE.Vector3();
 
   /** `yourPalm`: the middle of your right hand in the scene, for what you throw. */
-  constructor({ beach: life, yoga, petanque, rings }: Game, yourPalm: (out: THREE.Vector3) => THREE.Vector3) {
+  constructor({ beach: life, yoga, petanque, rings, chess }: Game, yourPalm: (out: THREE.Vector3) => THREE.Vector3) {
     this.life = life;
     this.spots.push(this.spot(sunbathers, 38), this.spot(sitters, 18), this.spot(surfers, 26));
     for (let i = 0; i < 2; i++) this.vendors.push(this.join('moana', 'serving'));
@@ -109,13 +111,14 @@ export class People {
     };
     this.yoga = new YogaView(yoga, joinIn);
     this.toss = new TossView(petanque, rings, joinIn, yourPalm);
+    this.chess = new ChessView(chess, joinIn);
     this.bodies = new Bodies(this.people, this.cast.map((who) => bodies[who]), row);
     strike(this.cast, this.bodies);
     this.towels = makeTowels(this.spots[0].count + this.spots[1].count);
     this.boards = makeBoards(this.spots[SURFERS].people.map((_, i) => ({ design: i % 3, first: WHITE, second: WHITE })));
     this.cups = props(makeCup(), this.live.length);
     this.balls = props(makeBall(), life.parties.length);
-    this.group.add(this.bodies.group, this.yoga.mats, this.toss.group, this.towels, this.boards, this.cups, this.balls);
+    this.group.add(this.bodies.group, this.yoga.mats, this.toss.group, this.chess.group, this.towels, this.boards, this.cups, this.balls);
   }
 
   update(shore: number, dt: number, time: number, camera: THREE.Camera) {
@@ -132,6 +135,7 @@ export class People {
     this.live.forEach((one, i) => this.move(one, i, dt, camera));
     this.yoga.update(dt, shore, camera, this.bodies);
     this.toss.update(dt, shore, camera, this.bodies);
+    this.chess.update(dt, shore, camera, this.bodies);
     this.life.parties.forEach((party, i) => this.play(party.ball, i, time));
     for (const list of [this.cups, this.balls]) list.instanceMatrix.needsUpdate = true;
     this.bodies.moved();
