@@ -617,7 +617,7 @@ export const tuning = {
      *   stretch: how long flying pulls it | thick: 0..1 | soft: does it melt into the water, or fall back in?
      */
     kinds: {
-      drops: { max: 380, gravity: 13, drag: 1.1, life: 0.85, size: 0.85, grow: 1.8, stretch: 0.09, thick: 0.9, soft: false },
+      drops: { max: 460, gravity: 13, drag: 1.1, life: 0.85, size: 0.85, grow: 1.8, stretch: 0.09, thick: 0.9, soft: false },
       threads: { max: 150, gravity: 12, drag: 0.9, life: 0.6, size: 0.8, grow: 1.7, stretch: 0.1, thick: 0.75, soft: false },
       mist: { max: 130, gravity: 0.7, drag: 2.4, life: 1.7, size: 1.3, grow: 3, stretch: 0, thick: 0.32, soft: true },
       bursts: { max: 150, gravity: 7, drag: 1.5, life: 0.85, size: 1.4, grow: 2.2, stretch: 0.07, thick: 0.75, soft: true },
@@ -627,7 +627,7 @@ export const tuning = {
     gold: 0.9, // and the warm light on it in the pocket
 
     // From the board. `Rate` = puffs per second
-    carveRate: 90, // in a full-power carve
+    carveRate: 170, // in a full-power carve
     cruiseRate: 16, // just riding fast
     pocketBoost: 0.7, // extra in the sweet spot
     stallRate: 45,
@@ -635,10 +635,9 @@ export const tuning = {
     fan: 7, // sideways throw, m/s
     lift: 9, // upward throw
     inherit: 0.4, // fraction of the board's velocity the water keeps
-    boardMist: 0.4, // mist left behind by carves and splashes is thin...
+    boardMist: 0.4, // mist left behind by splashes is thin...
     boardMistLife: 0.5, // ...and soon gone, so no grey clouds stay on the face
-    curtainFrom: 0.3, // carve this hard and it is no longer drops but a whole curtain
-    curtainLife: 0.9, // seconds that hangs in the air
+    curtainLife: 0.9, // seconds the crown round a splash hangs in the air
     curtainGravity: 9.5,
 
     // Splashes
@@ -658,35 +657,17 @@ export const tuning = {
     bead: 80, // along the lip when you can jump
 
     // The wake
-    trailLife: 2.6, // seconds the wake lasts
+    trailLife: 2.1, // seconds the wake lasts
     trailDrift: 1.6, // it is drawn up the face at this speed
     trailWidth: 0.3, // half as wide as this at the board, metres
     trailSpread: 1.25, // and this much wider at the end
     trailFoam: 0.95, // 0..1 how much foam
-    trailGlow: 0.4, // 0..1 the band of turquoise bubbles between the lines
+    trailGlow: 0.4, // 0..1 how light the water with bubbles in it gets
     swimWake: 0.55, // how strong all that is while you swim
 
     // The beach
     swashFoam: 0.62, // 0..1 how much foam on the front of the water
     swashLinger: 5, // seconds the line it leaves behind stays on the sand
-  },
-
-  /** Signs that the sea makes by itself. See render/guides.ts, and `cues` for when. */
-  guides: {
-    laneAhead: 30, // the lane runs this far towards the beach, metres...
-    laneBehind: 13, // ...and starts this far out to sea from you
-    laneWidth: 5.2, // to each side
-    laneGap: 5.5, // from one line of foam to the next
-    laneSlow: 1.6, // they drift this fast at first, m/s...
-    laneFast: 6.5, // ...and like this when it is time to go
-    laneFoam: 0.72, // how much foam, 0..1
-    laneClear: 0.62, // how clear and green the water in it gets, 0..1
-    laneGlint: 1.1, // how brightly the sun catches it
-    poolRadius: 2.7, // the calm water round you
-    poolDark: 0.92, // 0..1
-    ringFrom: 13, // the ring of foam starts out here
-    ringWidth: 0.85,
-    ringBright: 1.5,
   },
 
   /** Surfer body language. Looks only: does not change the physics. */

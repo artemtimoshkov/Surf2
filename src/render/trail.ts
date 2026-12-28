@@ -21,9 +21,9 @@ interface TrailPoint {
 }
 
 /**
- * The wake: two lines of foam running apart, with a smooth band of turquoise bubbles
- * between them. All of it breaks up into lace and is gone. It is a strip draped over
- * the water, but you never see its shape: the shader decides where there is foam.
+ * The wake: one ragged trail of white water behind the tail, which soon breaks up into
+ * lace and is gone. It is a strip draped over the water, but you never see its shape:
+ * the shader decides where there is foam.
  */
 export class Trail {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -175,20 +175,22 @@ const LOOK = {
     void paint() {
       float old = vShape.w;
       float young = 1.0 - old;
-      vec2 at = vec2(vShape.x, vShape.z) ;
+      vec2 at = vShape.xz;
       vec3 cloud = texture2D(uFoam, at / 6.0).rgb;
-      // The two lines, a little wobbly, running apart from the tail.
-      float line = vShape.y - 0.3 - 0.12 * cloud.b;
-      float width = mix(0.09, 0.34, old);
-      float off = (abs(vShape.x) - line) / width;
-      float lines = exp(-off * off);
-      float inside = smoothstep(line + width, line - width, abs(vShape.x));
-      // Right behind the fins everything is churned up.
-      float churn = inside * smoothstep(0.32, 0.0, old) * (1.0 - vPower.y);
-      float cover = (lines * (0.92 - 0.5 * old) + churn * 0.55 + inside * 0.3 * young) * uFoamy * vPower.x * smoothstep(1.0, 0.55, old);
-      float foam = lace(at / vec2(2.4, 3.0), cover * 0.75) * 0.75 + lace(at.yx / 1.3 + 0.37, cover * 0.55) * 0.35;
+      vec3 small = texture2D(uFoam, at / 2.4 + 0.3).rgb;
+      // One trail of churned water. It wanders a little, and its edges are never straight.
+      float middle = (cloud.b - 0.5) * (0.25 + 0.9 * old) + (small.g - 0.5) * 0.35;
+      float width = vShape.y * mix(0.34, 0.55, old) * (0.7 + 0.6 * cloud.g);
+      float off = (vShape.x + middle) / width;
+      float body = exp(-off * off * 1.4);
+      // Solid behind the fins. Soon it falls apart into patches, and those into lace.
+      float patches = smoothstep(0.3, 0.75, cloud.g * 0.55 + small.b * 0.55);
+      float whole = mix(1.0, patches, smoothstep(0.04, 0.4, old));
+      float cover = body * whole * mix(1.0, 0.4, old) * uFoamy * vPower.x * smoothstep(1.0, 0.45, old);
+      float foam = lace(at / 2.2, cover) * 0.7 + lace(at.yx / 1.1 + 0.37, cover * 0.8) * 0.4;
       foam = min(foam, 1.0) * smoothstep(0.0, 0.03, old);
-      float bubbles = inside * uGlow * vPower.x * young * young * (0.55 + 0.45 * cloud.b) * smoothstep(0.0, 0.05, old);
+      // Air under the surface makes the water there a little lighter, without an edge.
+      float bubbles = exp(-off * off * 0.7) * uGlow * vPower.x * young * young * cloud.b * smoothstep(0.0, 0.08, old);
       vec3 green = (uKey * 0.9 + uSky) * vec3(0.03, 0.44, 0.4);
       float alpha = foam + bubbles * (1.0 - foam);
       gl_FragColor = vec4(mix(green, foamLight(0.45 + 0.55 * foam), foam / max(alpha, 0.001)), alpha);

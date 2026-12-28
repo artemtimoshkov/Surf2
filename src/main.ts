@@ -16,7 +16,6 @@ import { Glowing } from './render/daylight';
 import { allLoaded } from './render/assets';
 import { breathe } from './render/bodies';
 import { CrowdView } from './render/crowdView';
-import { Guides } from './render/guides';
 import { Mountains } from './render/mountains';
 import { People } from './render/people';
 import { SeaLifeView } from './render/sealifeView';
@@ -53,13 +52,12 @@ const surfer = new Surfer(sea, player);
 const spray = new Spray(sea, player, cues);
 const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
-const guides = new Guides(sea, player, cues);
 const shoreline = new Shoreline(sea);
 const animals = new SeaLifeView(game.life, sea);
 const underwater = new Underwater(player, sea);
 const chase = new ChaseCamera(player, sea);
 const things = new THREE.Group(); // everything but the sky
-things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.mesh, shoreline.mesh, trail.mesh, guides.group, surfer.group, surfer.shadow, spray.group, underwater.group);
+things.add(mountains.group, scenery.group, people.group, seaFloor.group, others.group, animals.group, waveMesh.mesh, whitewater.mesh, shoreline.mesh, trail.mesh, surfer.group, surfer.shadow, spray.group, underwater.group);
 for (const wet of [surfer.group, others.group, scenery.group]) litBySeaAll(wet); // the same light plays over them, and over the sand at the water's edge
 
 const glowing = new Glowing(things);
@@ -199,7 +197,6 @@ stage.renderer.setAnimationLoop((now: number) => {
     breathe(time);
     shoreline.update(dt, player.x, player.z);
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
-    guides.update(dt);
     spray.update(dt, riding, swimming);
     let shot: Shot = 'ride';
     if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';

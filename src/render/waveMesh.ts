@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { smoothstep } from '../utils/math';
+import { lerp, smoothstep } from '../utils/math';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
 import { depthAt } from '../wave/ground';
@@ -86,6 +86,7 @@ export class WaveMesh {
   private face = grid(4, Uint8Array); // height, hidden sky, under the lip, light
   private waves: (Wave | undefined)[] = []; // from REACH places further out to REACH places nearer the beach
   private slices = Array.from({ length: REACH * 2 + 1 }, makeSlice); // each of them, cut along the current row
+  private tapers = new Float32Array(REACH * 2 + 1); // 0..1 how far into its white water we are
   private swells = new Float32Array(REACH * 2 + 1); // height of the swells in between
   private depths = new Float32Array(COLUMNS.length);
 
@@ -128,7 +129,7 @@ export class WaveMesh {
   }
 
   private shape(base: number, player: Player) {
-    const { sea, slices, waves, swells, depths } = this;
+    const { sea, slices, waves, swells, depths, tapers } = this;
     const { wave } = sea;
     const { eye, cues } = this.look;
     const hitBy = player.u >= 0 ? 0 : -1; // the wave that will reach you next
@@ -146,6 +147,9 @@ export class WaveMesh {
       for (let k = 0; k < waves.length; k++) {
         const w = waves[k];
         if (w) w.slice(z - w.pocketZ, slices[k]);
+        // The breaking end of the white water comes to a point.
+        const past = w ? w.fold(z - w.pocketZ) : 0;
+        tapers[k] = Math.max(1 - smoothstep(-9, 0.5, past), smoothstep(8, 20, past));
         swells[k] = sea.betweenHeight((k - REACH + 0.5) * spacing, z);
       }
       const roof = wave.tube > 0 && s > -4 ? wave.tube * smoothstep(0.35, 0.95, wave.lipProgress(s)) : 0;
@@ -165,9 +169,9 @@ export class WaveMesh {
         let own = w ? w.heightInSlice(du, sl) : 0;
         if (w && sl.foam > 0.02 && du > 0) {
           const room = Math.min(Math.hypot(u - eye.x, z - eye.z), Math.hypot(u - player.u, z - player.z));
-          own = Math.max(own, wall((du / sl.width) * bulge, sl.crest) * sl.foam * smoothstep(3, 9, room));
+          own = Math.max(own, wall((du / sl.width) * (bulge + 0.55 * (1 - tapers[info.slice])), sl.crest) * sl.foam * smoothstep(3, 9, room));
           // Froth it has thrown out ahead of itself, onto water that is still flat.
-          thrown = sl.foam * bump((du - sl.width * 0.75) / 5.5) * (0.35 + bulge * 0.4);
+          thrown = sl.foam * tapers[info.slice] * bump((du - sl.width * 0.75) / 5.5) * (0.35 + bulge * 0.4);
         }
         const between = info.swell > 0 ? info.swell * (swells[info.m + REACH] || 0) : 0;
         const ripples = rippled && info.ripples > 0 ? info.ripples * sea.chop(u, z, own / (sl.crest + 0.01)) : 0;
@@ -181,7 +185,8 @@ export class WaveMesh {
         const crest = sl.crest / wave.height0;
         const high = own / wave.height0 + between * 0.06;
         // White on top and in front. Behind it the water is already clear again, but for the lace.
-        const broken = info.onWave ? sl.foam * smoothstep(0.01, 0.2, high) * smoothstep(-9, -3, du) : 0;
+        const foot = lerp(0.34, 0.01, info.onWave ? tapers[info.slice] : 1); // near that point only the upper part is white
+        const broken = info.onWave ? sl.foam * smoothstep(foot, foot + 0.19, high) * smoothstep(-9, -3, du) : 0;
         const lace = Math.max(sl.foam * info.lace, thrown) * Math.min(1, crest * 3);
         foam[j] = byte(Math.max(broken, splash));
         foam[j + 1] = byte(lace * 0.75);

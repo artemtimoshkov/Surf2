@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { clamp, smoothstep } from '../utils/math';
+import { clamp } from '../utils/math';
 import type { Cues } from '../game/cues';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
@@ -9,8 +9,6 @@ import type { Daylight } from './daylight';
 import { Particles } from './particles';
 import { lightWater } from './waterLight';
 import { WaveSpray } from './waveSpray';
-
-const COLUMN_EVERY = 0.018; // seconds between two columns of the curtain
 
 /** -1..1 */
 const any = () => Math.random() * 2 - 1;
@@ -24,7 +22,7 @@ export class Spray {
   private air: Particles;
   private curtains = new Curtains();
   private waves: WaveSpray;
-  private owed = { board: 0, lip: 0, column: 0 }; // fractions of a puff carried between frames
+  private owed = { board: 0, lip: 0 }; // fractions of a puff carried between frames
   private stroke = 0;
 
   constructor(
@@ -56,7 +54,6 @@ export class Spray {
   update(dt: number, riding: boolean, swimming: boolean) {
     this.curtains.update(dt, this.player.z);
     if (riding) this.fromBoard(dt);
-    else this.curtains.endCarve();
     if (swimming) this.fromHands(dt);
     for (const s of this.player.splashes) this.splash(s.u, s.z, s.size);
     this.player.splashes.length = 0;
@@ -83,28 +80,12 @@ export class Spray {
     const railX = p.u + outX * 0.28 - fwdX * 0.55;
     const railZ = p.z + outZ * 0.28 - fwdZ * 0.55;
     const y = this.sea.surface(railX, railZ);
-    const hard = smoothstep(sp.curtainFrom, 0.95, p.carve);
 
-    // 1. The curtain.
-    this.owed.column += dt;
-    if (hard > 0) {
-      if (this.owed.column >= COLUMN_EVERY) {
-        const step = Math.min(this.owed.column, 0.1) * p.speed;
-        this.owed.column = 0;
-        const out = sp.fan * (0.35 + 0.75 * hard);
-        this.curtains.carve(
-          railX, y + 0.02, railZ,
-          outX * out + fwdX * p.speed * sp.inherit * 0.7, sp.lift * (0.45 + 0.75 * hard), outZ * out + fwdZ * p.speed * sp.inherit * 0.7,
-          0.45 + 0.55 * hard, step,
-        );
-      }
-    } else this.curtains.endCarve();
-
-    // 2. Drops, threads and mist out of its edge.
+    // 1. A fan of fine drops, with a bit of white water at its foot.
     this.owed.board += ((sp.carveRate * p.carve * p.carve + sp.cruiseRate * fast) * boost + (p.stalling ? sp.stallRate * fast : 0)) * dt;
     for (; this.owed.board >= 1; this.owed.board--) {
       const dice = Math.random();
-      const kind = dice < 0.62 ? 'drops' : dice < 0.62 + 0.16 * p.carve ? 'threads' : dice < 0.93 ? 'drops' : 'mist';
+      const kind = dice < 0.8 ? 'drops' : 'bursts';
       const throwing = 0.3 + 0.8 * Math.random();
       const out = sp.fan * (0.15 + p.carve) * throwing;
       const back = -Math.random() * 0.9;
@@ -116,16 +97,17 @@ export class Spray {
       d.vy = sp.lift * (0.22 + p.carve * 0.95) * throwing;
       d.vz = fwdZ * p.speed * sp.inherit + outZ * out + any() * 0.7;
       d.size *= 0.45 + 0.55 * p.carve;
-      if (kind === 'mist') {
-        d.thick = (0.35 + 0.6 * p.carve) * sp.boardMist;
-        d.life *= sp.boardMistLife;
+      if (kind === 'bursts') {
+        d.size *= 0.45;
+        d.vy *= 0.5;
+        d.life *= 0.6;
       }
       d.light = light;
       d.wind = wind;
       d.gold = gold;
     }
 
-    // 3. Smacking the lip sends it up over the back of the wave.
+    // 2. Smacking the lip sends it up over the back of the wave.
     this.owed.lip += sp.lipHitRate * p.lipHit * dt;
     for (; this.owed.lip >= 1; this.owed.lip--) {
       const dice = Math.random();

@@ -204,8 +204,8 @@ function material() {
         if (alpha < 0.004) discard;
         vec2 side = puff.rg * 2.0 - 1.0; // which way it gets more light from, turned along with the picture
         side = vec2(vTurn.y, -vTurn.x) * side.x + vTurn * side.y;
-        float deep = 0.72 + 0.42 * puff.b; // light bounces about in there until it gets out again
-        vec3 light = uKey * vLook.y * clamp(deep + dot(side, vSun.xy) * 0.9, 0.2, 1.5);
+        float deep = 0.95 + 0.3 * puff.b; // light bounces about in there until it gets out again
+        vec3 light = uKey * vLook.y * clamp(deep + dot(side, vSun.xy) * 0.6, 0.6, 1.5);
         light += uSky * mix(0.35, 1.0, vLook.y) * (deep + side.y * 0.45);
         // Thin parts let the sun through, thick ones do not.
         vec3 through = uRim * vThrough * (1.0 - 0.6 * puff.a) * vLook.y;

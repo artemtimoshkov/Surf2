@@ -10,8 +10,8 @@ export const FOAM_REPEAT = 48;
 export const wrapFoam = (v: number) => v - Math.floor(v / FOAM_REPEAT) * FOAM_REPEAT;
 
 /**
- * A material for foam that lies on the water: the wake, the swash on the beach, and the
- * signs in guides.ts. They differ only in where they want foam, so each brings
+ * A material for foam that lies on the water: the wake, and the swash
+ * on the beach. They differ only in where they want foam, so each brings
  * two bits of shader: `vertex` passes things on, `fragment` fills in `gl_FragColor`.
  *
  * Both can use `uFrom` (what to add to a place to get metres that stay put on the sea,

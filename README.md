@@ -38,8 +38,8 @@ npm run build    # type-check and build the static site into dist/
 
 | You see | It means |
 | --- | --- |
-| Sunlight shining through the top of a coming wave, and a lane of foam arrows on the water | The wave starts there. Be in front of it and swim |
-| A dark pool under you, with a ring of foam closing in | Dive. When the ring touches the pool it is time. No ring: this wave will not hurt you |
+| Sunlight shining through the top of a coming wave | The wave starts there. Be in front of it and swim |
+| A wall of white water with its shadow racing towards you | Dive just before it hits. A wave without foam will not hurt you |
 | Bright streaks running up the face | The fast part. Stay here |
 | Grey, dull water ahead / a shadow behind you | Too far out in front / too close to the white water |
 | The lip gets a bright edge and light gathers in front of its mouth | A barrel is opening. Go in |
@@ -86,7 +86,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/input/` | Keyboard, touch and looking around with the mouse |
 | `src/render/waterShader.ts` | **What water looks like**: ripples, reflections, light through the wave, foam |
 | `src/render/waveMesh.ts`, `whitewater.ts` | The shape of the sea, and the lip that makes the barrel |
-| `src/render/spray.ts`, `trail.ts`, `guides.ts` | Spray and mist, the wake, and the signs on the water |
+| `src/render/spray.ts`, `trail.ts` | Spray and mist, and the wake |
 | `src/render/scenery.ts` | The beach: sand, jungle, palms, umbrellas, lifeguard towers, shacks |
 | `src/render/crowdView.ts` | Draws all the other surfers in one go |
 | `src/render/shoreline.ts` | The white line where the sea meets the sand |
