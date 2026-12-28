@@ -56,6 +56,11 @@ export class Score {
     if (grows && this.multiplier < tuning.score.maxMultiplier) this.multiplier++;
   }
 
+  /** Points that are safe at once, for something you did on the beach. */
+  win(points: number) {
+    this.total += points;
+  }
+
   say(text: string, points: number) {
     this.popups.push({ text, points: Math.round(points) });
   }

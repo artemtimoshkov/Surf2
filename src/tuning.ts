@@ -337,6 +337,7 @@ export const tuning = {
     sketchyFactor: 0.5, // fraction of a trick's points kept on a sketchy landing
     repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
     maxMultiplier: 10,
+    ballWin: 50000, // winning the beach ball game. A good wave is worth about 12,000
   },
 
   /** Paddling in. */

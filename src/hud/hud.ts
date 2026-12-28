@@ -54,7 +54,7 @@ export class Hud {
     this.set(parts.keys, this.keys());
     const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : '';
     this.set(parts.offer, offer && !this.isTouch() ? `Press <kbd>E</kbd> ${offer}` : '');
-    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? game.ball.verdict : '');
+    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? this.verdict() : '');
     this.ball();
 
     const onWave = state === 'riding' || state === 'airborne';
@@ -98,6 +98,12 @@ export class Hud {
     // On the beach you may want to stay, so there it goes away like the others.
     if (does.back && (state !== 'walking' || practice < LEARNING)) hints.push(hint(does.back, 'R'));
     return hints.join('');
+  }
+
+  /** How the ball game ended. */
+  private verdict() {
+    const { won, verdict } = this.game.ball;
+    return won ? `${verdict} <b>+${number(tuning.score.ballWin)}</b>` : verdict;
   }
 
   /** The key to press, and a ring that closes round it. When they meet, that is the moment. */

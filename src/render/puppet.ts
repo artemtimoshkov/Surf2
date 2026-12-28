@@ -393,7 +393,9 @@ export class Puppet {
       hand.lerp(this.at(tmp, 0.02, 0.62 + 0.05 * Math.sin(this.time * 13), s * 0.3, j.chest), cheer);
       point.lerp(this.at(tmp, 0, 1, s * 0.3), cheer);
     }
-    this.spot.y += cheer * 0.35 * Math.abs(Math.sin(this.time * 7));
+    // Only the body jumps: moving `spot` would take the board on the sand along.
+    const jump = cheer * 0.25 * Math.abs(Math.sin(this.time * 7));
+    for (const part of [j.hip, j.chest, j.handL, j.handR, j.footL, j.footR]) part.addScaledVector(WORLD_UP, jump);
     j.gaze.lerp(this.at(tmp, Math.max(0.35, v.look.front), v.look.up, v.look.right), free * (1 - cheer * 0.7));
     j.breast.addScaledVector(this.right, 0.3 * v.look.right * free);
   }

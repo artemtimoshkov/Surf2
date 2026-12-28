@@ -356,7 +356,10 @@ export class Game {
         ball.update(dt, c.tap ?? null);
         player.standAt(tuning.coast.shore + ball.place.x, ball.place.z, ball.place.heading, dt);
         player.u += sea.follow(player.u);
-        for (const news of ball.takeNews()) this.sounds.push(BALL_SOUNDS[news]);
+        for (const news of ball.takeNews()) {
+          this.sounds.push(BALL_SOUNDS[news]);
+          if (news === 'won') this.score.win(tuning.score.ballWin);
+        }
         if (!ball.playing) this.go('walking');
       },
     },
