@@ -57,6 +57,40 @@ def leg_opening(look, points, rise=0.115, cheeky=0.0):
     return y - (front_line * (1 - back) + back_line * back)
 
 
+def inside_shape(x, y, corners):
+    """How far inside a flat shape without dents a point is. `corners` go round it anti-clockwise."""
+    out = np.full(len(x), BIG)
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+        long = np.hypot(bx - ax, by - ay)
+        out = np.minimum(out, ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / long)
+    return out
+
+
+def bikini_top(look, points, halter=False):
+    """Two cups, a band round the back, and straps: over the shoulders, or tied behind the neck."""
+    x, y, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
+    base, top = look.chest[1] - 0.074, look.chest[1] + 0.082
+    front = z > look.neck[2] + 0.035
+    cups = np.where(front, inside_shape(x, y, [(0.010, base), (0.170, base), (0.163, base + 0.055), (0.094, top), (0.076, top), (0.014, base + 0.05)]), -1)
+    band = 0.0085 - np.abs(y - base - 0.0085)
+    # A strap is a line that wanders sideways on its way up.
+    end = look.neck[1] + (0.030 if halter else 0.0)
+    up = np.clip((y - top) / (end - top), 0, 1)
+    strap = np.minimum(0.0062 - np.abs(x - 0.085 - ((0.052 - 0.085) * up ** 1.4 if halter else 0.004 * up)), y - top + 0.012)
+    if halter:
+        behind = np.where(z < look.neck[2] + 0.03, 0.0062 - np.abs(y - end + 0.004), -1)
+        strap = np.maximum(np.where(front | (y > look.neck[1] - 0.02), np.minimum(strap, end + 0.004 - y), -1), np.where(x < 0.075, behind, -1))
+    else:
+        strap = np.where(front, strap, np.minimum(0.0062 - np.abs(x - 0.089 + 0.03 * np.clip((end - y) / (end - base), 0, 1)), y - base))
+    return np.maximum(np.maximum(cups, band), strap)
+
+
+def bikini_bottom(look, points, rise=0.088):
+    """On the hips, a little lower in the middle and higher at the back."""
+    waist = look.hip[1] + 0.018 + 0.022 * np.clip(np.abs(points[:, 0]) / 0.17, 0, 1) ** 2 + 0.036 * step(0, -0.05, points[:, 2] - look.hip[2])
+    return np.minimum(leg_opening(look, points, rise), waist - points[:, 1])
+
+
 class Tight:
     """A garment painted on the body."""
     def __init__(self, cover, fabric, thickness=0.0025, iron=0, hem=0.012):
@@ -84,7 +118,9 @@ class Tight:
         out = dict(under)
         out['rgb'] = mix(under['rgb'] * shadow[:, None], rgb, on)
         for name, plain in (('rough', 0.8), ('skin', 0), ('dye_a', 0), ('dye_b', 0), ('height', 0)):
-            out[name] = under.get(name, 0) * (1 - on) + cloth_.get(name, plain) * on
+            # Dye runs a hair further than the cloth, or a white line would show along the edge.
+            here = step(-0.0035, -0.0015, inside) if name.startswith('dye') else on
+            out[name] = under.get(name, 0) * (1 - here) + cloth_.get(name, plain) * here
         out['height'] = out['height'] + 0.0014 * step(-0.0015, 0.0015, inside)
         return out
 
@@ -151,6 +187,68 @@ def straw_hat(mh, look, points, fabric, brim=1.45):
     p[:, 1] -= 0.018 * out  # it hangs down a little
     piece.points = p
     return piece
+
+
+def sarong(mh, look, points, fabric, length=1.45):
+    """A thin cloth tied round the hips: the skirt of a dress. `length`: 1 = to the knee, 2 = to the ankle."""
+    piece = garment(mh, look, points, 'outfit_toigo_halter_dress_with_fluted_skirt', lambda p: True, fabric, None, density=360)
+    x, y = piece.points[:, 0], piece.points[:, 1]
+    mesh.cut(piece, look.hip[1] + 0.045 + 0.10 * x - y)  # tied on one side
+    knee, ankle = look.leg[1][1], look.leg[2][1]
+    x, y = piece.points[:, 0], piece.points[:, 1]
+    mesh.cut(piece, y - (knee + (ankle - knee) * (length - 1) + 0.55 * np.maximum(0, x + 0.02)))  # and open there
+    piece.rim = mesh.rim(piece.points, piece.tris)
+    # A skirt is one cloth round two legs: whatever one leg does, the cloth beside it does half of it.
+    spots = np.unique(piece.points.round(5), axis=0, return_inverse=True)[1].reshape(-1)
+    full = np.zeros((spots.max() + 1, len(look.names)))
+    for k in range(4):
+        np.add.at(full, (spots, piece.bones[:, k]), piece.weights[:, k])
+    for s in 'LR':  # and it hangs from the hips, not from the shins
+        thigh, shin = look.names.index(f'thigh{s}'), look.names.index(f'shin{s}')
+        full[:, thigh] += 0.6 * full[:, shin]
+        full[:, shin] *= 0.4
+    full = mesh.smooth(full, spots[piece.tris], np.ones(len(full)), 60)
+    piece.bones, piece.weights = strongest(full[spots])
+    return piece
+
+
+def strongest(full):
+    """The four bones that count most."""
+    bones = np.argsort(-full, axis=1)[:, :4]
+    weights = np.take_along_axis(full, bones, axis=1)
+    return bones, weights / np.maximum(weights.sum(axis=1, keepdims=True), 1e-9)
+
+
+def ring(middle, across, up, wide, thick, n=20, m=6):
+    """A thin round hoop: corners and triangles."""
+    a, b = np.meshgrid(np.arange(n) / n * 2 * np.pi, np.arange(m) / m * 2 * np.pi, indexing='ij')
+    out = np.cos(a)[..., None] * across + np.sin(a)[..., None] * up
+    corners = middle + out * (wide + thick * np.cos(b))[..., None] + np.cross(across, up) * (thick * np.sin(b))[..., None]
+    at = lambda i, k: (i % n) * m + k % m
+    tris = [t for i in range(n) for k in range(m) for t in ([at(i, k), at(i + 1, k), at(i, k + 1)], [at(i, k + 1), at(i + 1, k), at(i + 1, k + 1)])]
+    return corners.reshape(-1, 3), np.array(tris)
+
+
+def earrings(look, wide=0.017):
+    """Two gold hoops."""
+    points, tris = [], []
+    for side in (1, -1):
+        corners, faces = ring(np.array([side * (look.ear[0] + 0.001), look.ear[1] - 0.030 - wide, look.ear[2] - 0.004]), np.array([0, 0, 1.0]), np.array([0, 1.0, 0]), wide, 0.0016)
+        tris.append(faces + sum(len(p) for p in points))
+        points.append(corners)
+    points, tris = np.concatenate(points), np.concatenate(tris)
+    uv = points[:, [2, 1]] + (points[:, :1] > 0) * [0.1, 0]
+    n = len(points)
+    gold = lambda t: dict(rgb=np.broadcast_to(hexed('#e9b84e'), (len(t.pos), 3)), rough=np.full(len(t.pos), 0.28))
+    return Piece('earrings', points, tris, uv, tris.copy(), np.tile([look.names.index('head'), 0, 0, 0], (n, 1)), np.tile([1.0, 0, 0, 0], (n, 1)), paint=gold, density=260, care=2.0)
+
+
+def necklace(look, points):
+    """A thin chain on the skin: how far inside it is a point?"""
+    x, y, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
+    line = np.where(z > look.neck[2], look.neck[1] - 0.028 + 5.5 * x * x, look.neck[1] + 0.012)
+    drop = 0.0052 - np.hypot(x, y - look.neck[1] + 0.033)  # and a small round pendant
+    return np.where(x < 0.085, np.maximum(0.0023 - np.abs(y - line), np.where(z > look.neck[2], drop, -1)), -1)
 
 
 def sunglasses(look, colour='#101014'):

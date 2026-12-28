@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HairSpring } from './hair';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Rider } from '../player/rider';
@@ -48,9 +49,7 @@ export class Puppet {
   private strokes = 0; // paddling cycle, radians
   private stride = 0; // walking cycle, radians
   private nextBlink = 1;
-  private hairLag = new THREE.Vector3(); // how far the hair is behind the head, in head metres
-  private hairRate = new THREE.Vector3();
-  private headWas = new THREE.Vector3();
+  private hair = new HairSpring();
 
   // Reused: the board's own axes, and the poses.
   private fwd = new THREE.Vector3();
@@ -113,7 +112,8 @@ export class Puppet {
     if (p.tumbling) this.tumbling();
     else this.surfing();
     this.skeleton.blink = this.blinking(dt);
-    this.swingHair(dt);
+    const { headPlace } = this.skeleton;
+    this.hair.update(this.skeleton, this.tmp.copy(headPlace).add(this.tmp2.set(this.spot.x, this.spot.y, this.rider.z).divideScalar(tuning.people.size)), dt);
     this.skeleton.solve(this.pose);
     this.toWorld(p.tumbling ? 0 : clamp(this.squash, -1, 1) * ps.squash);
   }
@@ -446,24 +446,5 @@ export class Puppet {
     this.nextBlink -= dt;
     if (this.nextBlink < 0) this.nextBlink = blinkEvery * (0.4 + 1.2 * Math.abs(Math.sin(this.time * 91.7)));
     return this.nextBlink < blinkTime ? Math.sin((this.nextBlink / blinkTime) * Math.PI) : 0;
-  }
-
-  /** Loose hair is on a soft spring behind the head. */
-  private swingHair(dt: number) {
-    const { hairSwing, hairSpring, hairDamping } = tuning.people;
-    const step = Math.min(dt, 1 / 30);
-    if (step <= 0) return;
-    const { headPlace, headTurn, hairTurn } = this.skeleton;
-    const now = this.tmp.copy(headPlace).add(this.tmp2.set(this.spot.x, this.spot.y, this.rider.z).divideScalar(tuning.people.size));
-    const moved = this.tmp2.copy(this.headWas).sub(now);
-    this.headWas.copy(now);
-    if (moved.lengthSq() < 4) this.hairLag.add(moved); // unless we were put somewhere else
-    this.hairRate.addScaledVector(this.hairLag, -hairSpring * step).multiplyScalar(1 - Math.min(1, hairDamping * step));
-    this.hairLag.addScaledVector(this.hairRate, step);
-    const local = this.tmp.copy(this.hairLag).applyQuaternion(this.turn.copy(headTurn).invert());
-    const reach = 0.25;
-    const tiltX = clamp(-local.z / reach, -1, 1) * hairSwing;
-    const tiltZ = clamp(local.x / reach, -1, 1) * hairSwing;
-    hairTurn.set(tiltX / 2, 0, tiltZ / 2, 1).normalize();
   }
 }

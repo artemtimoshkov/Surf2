@@ -15,8 +15,8 @@ export const AT_EASE: Required<Places> = {
 
 const LYING: Places = {
   hip: [0, 0.15, 0], chest: [0, 0.19, -0.47], belly: [0, 1, 0], breast: [0, 1, 0.1], gaze: [0.05, 1, 0.45], crown: [0, 0.35, -1],
-  footL: [0.14, 0.09, 0.86], footR: [-0.16, 0.035, 0.44], toeL: [0.35, 0.9, 0.35], toeR: [-0.1, 0, 1], soleL: [0, 0.3, -1], soleR: [0, 1, 0],
-  kneeL: [0.3, 1, 0], kneeR: [-0.15, 1, 0.2],
+  footL: [0.08, 0.09, 0.86], footR: [-0.07, 0.035, 0.44], toeL: [0.25, 0.9, 0.35], toeR: [0, 0, 1], soleL: [0, 0.3, -1], soleR: [0, 1, 0],
+  kneeL: [0.1, 1, 0], kneeR: [0.12, 1, 0.2],
 };
 
 export const POSES = {
@@ -27,13 +27,19 @@ export const POSES = {
   /** On your back, arms wide. */
   dozing: {
     ...LYING, handL: [0.42, 0.07, -0.08], handR: [-0.38, 0.09, 0.0], elbowL: [1, 0.3, 0], elbowR: [-1, 0.3, 0], gaze: [-0.35, 1, 0.3],
-    footR: [-0.17, 0.09, 0.86], toeR: [-0.4, 0.9, 0.35], soleR: [0, 0.3, -1], loose: [0.25, 0.25, 0],
+    footR: [-0.09, 0.09, 0.86], toeR: [-0.3, 0.9, 0.35], soleR: [0, 0.3, -1], loose: [0.25, 0.25, 0],
   },
   /** Leaning back on both hands, looking at the waves. */
   leaning: {
     hip: [0, 0.12, 0], chest: [0.01, 0.55, -0.17], belly: [0, 0.2, 1], breast: [0.05, 0.3, 1], gaze: [0.1, -0.02, 1], crown: [0, 1, -0.05],
     handL: [0.30, 0.045, -0.40], handR: [-0.29, 0.045, -0.42], elbowL: [0.4, 0, -1], elbowR: [-0.4, 0, -1], pointL: [0.5, -0.25, -0.8], pointR: [-0.5, -0.25, -0.8],
-    footL: [0.17, 0, 0.66], footR: [-0.16, 0, 0.52], kneeL: [0.15, 1, 0.2], kneeR: [-0.1, 1, 0.2], toeL: [0.2, 0.15, 1], toeR: [-0.15, 0, 1], soleL: [0, 1, -0.15], loose: [0, 0, 0.12],
+    footL: [0.09, 0, 0.66], footR: [-0.08, 0, 0.52], kneeL: [0, 1, 0.2], kneeR: [0.05, 1, 0.2], toeL: [0.2, 0.15, 1], toeR: [-0.15, 0, 1], soleL: [0, 1, -0.15], loose: [0, 0, 0.12],
+  },
+  /** Legs stretched out, ankles crossed, face to the sun. */
+  basking: {
+    hip: [0, 0.12, 0], chest: [0.01, 0.53, -0.22], belly: [0, 0.3, 1], breast: [0.04, 0.45, 1], gaze: [0.12, 0.5, 1], crown: [-0.05, 1, -0.45],
+    handL: [0.29, 0.045, -0.47], handR: [-0.30, 0.045, -0.45], elbowL: [0.4, 0, -1], elbowR: [-0.4, 0, -1], pointL: [0.5, -0.25, -0.8], pointR: [-0.5, -0.25, -0.8],
+    footL: [0.0, 0.14, 0.84], footR: [0.02, 0.05, 0.83], kneeL: [0.1, 1, 0], kneeR: [-0.1, 1, 0], toeL: [0.12, 0.95, 0.3], toeR: [-0.12, 0.95, 0.3], soleL: [0, 0.25, -1], soleR: [0, 0.25, -1], loose: [0, 0, 0.02],
   },
   /** Arms round the knees. */
   watching: {

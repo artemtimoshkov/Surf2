@@ -729,6 +729,9 @@ export const tuning = {
     noticeFrom: 9, // this close they look up when you walk by
     shyTime: [18, 40], // until they do it again
     stepAside: 1.8,
+    flipTime: 1.9, // to toss your hair...
+    flipEvery: [7, 20], // ...and from one time to the next
+    modelWalk: 0.05, // how far their feet are from one straight line. Ordinary people: 0.085
   },
 
   /** Under water: what it looks like down there. Looks only. See render/underwaterLight.ts, seaFloor.ts and sealifeView.ts. */

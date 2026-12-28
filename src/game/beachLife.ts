@@ -16,7 +16,7 @@ import { groundAt } from '../wave/ground';
  *      |  met others on the way -----> chatting: stand in a ring, take turns to talk
  *      |  arrived, and then one of:
  *      +------------------------------> ordering: to the shack, and away with a shake
- *      +------------------------------> resting:  sit down and look at the waves
+ *      +------------------------------> resting:  sit down (or stand, in a long skirt) and look at the waves
  *
  * Every one of those ends after a while, and then they stroll on. A few parties are different:
  * they came to play ball, and are `playing` for ever.
@@ -37,7 +37,7 @@ const chance = (p: number) => Math.random() < p;
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Gestures that start and end by themselves. The number is how many seconds are left. */
-export interface Gestures { laugh: number; point: number; five: number; sip: number }
+export interface Gestures { laugh: number; point: number; five: number; sip: number; flip: number }
 
 export class Beachgoer {
   x = 0;
@@ -50,7 +50,7 @@ export class Beachgoer {
   face = 0;
   private walking = false;
 
-  readonly now: Gestures = { laugh: 0, point: 0, five: 0, sip: 0 };
+  readonly now: Gestures = { laugh: 0, point: 0, five: 0, sip: 0, flip: 0 };
   talking = false;
   sitting = false;
   /** Hands up, the ball is coming: 0..1, and seconds since the last touch. */
@@ -59,6 +59,11 @@ export class Beachgoer {
   /** Seconds the drink still lasts. */
   cup = 0;
   private nextSip = 3;
+  /** Likes to be seen: every now and then she tosses her hair. */
+  glamorous = false;
+  private nextFlip = within(tuning.beachLife.flipEvery);
+  /** Nobody sits down on the sand in a long skirt. */
+  stands = false;
   /** What the eyes are on: x, height above the sand, z. */
   readonly look = { x: 0, y: 1.6, z: 0 };
   /** Said hello to you already? Seconds until they would again. */
@@ -119,6 +124,12 @@ export class Beachgoer {
         this.nextSip = any(5, 11);
       }
     }
+    if (!this.glamorous) return;
+    this.nextFlip -= dt;
+    const { now } = this;
+    if (this.nextFlip > 0 || this.reach > 0 || this.sinceHit < 1 || now.sip + now.five + now.point > 0) return;
+    now.flip = tuning.beachLife.flipTime;
+    this.nextFlip = within(tuning.beachLife.flipEvery);
   }
 }
 
@@ -365,7 +376,7 @@ export class Party {
     for (const p of this.people) {
       if (p.sitting) p.speed = 0;
       else p.walk(dt);
-      if (p.there()) p.sitting = true;
+      if (p.there() && !p.stands) p.sitting = true;
       if (this.clock < 1.6) p.sitting = false; // getting up takes a moment
       p.lookAt(p.x - 40, p.z + 12 * Math.sin(this.clock * 0.13 + p.index), 1.5);
     }

@@ -2,7 +2,7 @@
 
 Arcade, third-person surfing in the browser, with a look like a modern console game. Vite + TypeScript + Three.js, no physics engine.
 
-One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past people who stroll, chat, play ball and buy shakes. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
+One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past people who stroll, chat, sunbathe, toss their hair, play ball and buy shakes. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -80,6 +80,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/shacks.ts` | The Magic Shake shack |
 | `src/game/beachLife.ts` | What the people on the beach do all day: a small state machine per group |
 | `src/render/people.ts` | Draws everybody on the beach |
+| `src/render/hair.ts` | Long hair that swings behind the head |
 | `src/render/beachgoers.ts`, `poses.ts` | How they walk, wave, laugh and sit |
 | `src/game/crowd.ts` | The other surfers: who gets which wave, and what happens when you meet |
 | `src/game/buddy.ts` | What one of them does: wait, paddle, ride, fall, swim, walk |

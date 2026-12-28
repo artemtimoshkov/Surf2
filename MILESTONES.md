@@ -25,9 +25,10 @@ One at a time. After each one: play it, say what to change, then start the next.
 
     Then: R takes you back to the waves
 
+16. Beach style: glamorous women in bikinis, hair flips, sunbathing
+
 ## Next
 
-16. **Beach style.** Glamorous women in bikinis, with confident, playful moves: hair flips, laughing, sunbathing.
 17. **Yoga class.** A group of women doing yoga on the sand, led by a teacher.
 18. **Beach ball, for real.** Walk up to the people with the ball and join in. The ball comes to you, and you
     press the right key at the right moment to bounce it back. It gets faster, the keys change, and whoever

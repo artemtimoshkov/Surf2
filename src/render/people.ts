@@ -12,9 +12,21 @@ import { KINDS, type PoseKind, POSES, strikePose } from './poses';
 import { Pose, Skeleton } from './skeleton';
 
 const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));
-const GUESTS: Who[] = ['zoe', 'sam', 'ines', 'ravi', 'kai', 'rosa'];
-/** Those who walk about. Neighbours in this list go together. */
-const WALKERS: Who[] = ['zoe', 'kai', 'rosa', 'ines', 'sam', 'lani', 'ravi', 'maya', 'finn', 'zoe', 'ines', 'otto', 'rosa', 'kai', 'lani'];
+/** Those on a towel, lying and sitting, in the order in which they lie along the coast. Nobody lies down in a hat. */
+const LYING: Who[] = ['sofia', 'sam', 'mei', 'ines', 'rosa', 'sofia', 'ravi', 'ines', 'kai', 'mei'];
+const SITTING: Who[] = ['freya', 'kai', 'ines', 'sofia', 'rosa', 'mei', 'sam', 'freya'];
+const GUESTS = [LYING, SITTING];
+/** Those who walk about, party by party: see SIZES and SPORTY in game/beachLife.ts. */
+const WALKERS: Who[][] = [
+  ['sofia', 'kai'], ['rosa'], ['freya'], ['mei', 'finn', 'ines'], ['sam'], ['amara', 'zoe'], ['sofia'], ['freya', 'maya'],
+  ['mei', 'ravi'], ['ines'], ['otto'], ['sofia', 'kai', 'freya'], ['amara'], ['ines', 'mei'], ['zoe'], ['lani', 'finn'],
+  ['freya', 'sofia'], ['mei'], ['amara'], ['ines', 'sam', 'sofia'],
+];
+/** They love a bit of attention: see `glamorous` in game/beachLife.ts. */
+const GLAMOROUS = new Set<Who>(['sofia', 'amara', 'freya', 'mei', 'ines', 'zoe']);
+const LONG_SKIRTS = new Set<Who>(['amara', 'zoe']);
+/** Poses for which you close your eyes. */
+const DREAMING = new Set<PoseKind>(['sunning', 'dozing', 'basking']);
 const CLOTHES = list('#e8502e', '#1f8fb0', '#e9b13a', '#2f9e6b', '#8a63c9', '#e2608f', '#f4ead6', '#126782');
 const TOWELS = list('#e4573d', '#2a86a8', '#f1c550', '#fff3dc', '#5fb59a', '#d96a94', '#33507a');
 const TOWARDS_SEA = -Math.PI / 2;
@@ -30,6 +42,7 @@ function strike(who: Who[], out: Bodies) {
   who.forEach((name, i) => {
     const skeleton = new Skeleton(bodies[name].joints);
     KINDS.forEach((kind, k) => {
+      skeleton.blink = DREAMING.has(kind) ? 1 : 0;
       skeleton.solve(strikePose(pose, POSES[kind]));
       skeleton.write(out.bones, out.offset(i * KINDS.length + k), upright);
     });
@@ -56,7 +69,7 @@ export class People {
   private spots: Spots[] = [];
   private live: Live[];
   private bodies: Bodies;
-  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS]), 'moana'];
+  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS].flat()), 'moana'];
   private vendors: Person[] = [];
   private towels: THREE.InstancedMesh;
   private cups: THREE.InstancedMesh;
@@ -101,7 +114,10 @@ export class People {
 
   /** Somebody who walks about, dressed for the beach. */
   private wake(who: Beachgoer, row: number): Live {
-    const name = WALKERS[who.index % WALKERS.length];
+    const all = WALKERS.flat();
+    const name = all[who.index % all.length];
+    who.glamorous = GLAMOROUS.has(name);
+    who.stands = LONG_SKIRTS.has(name);
     const person = this.join(name, 'leaning');
     person.row = row;
     person.sway = 0; // they move by themselves
@@ -152,8 +168,9 @@ export class People {
     person.visible = prop.scale > 0;
     if (person.visible) {
       const chance = hash(id * 3.3 + kind * 17);
-      const poses: PoseKind[] = kind === 0 ? ['sunning', 'dozing'] : ['leaning', 'watching'];
-      this.dress(person, pickBy(GUESTS, id * 9.1 + kind * 5), poses[Math.floor(chance * 2)], id);
+      const poses: PoseKind[] = kind === 0 ? ['sunning', 'dozing'] : ['leaning', 'watching', 'basking'];
+      const guests = GUESTS[kind];
+      this.dress(person, guests[((id % guests.length) + guests.length) % guests.length], poses[Math.floor(chance * poses.length)], id);
       person.place.set(prop.inland, groundAt(tuning.coast.shore + prop.inland, prop.z) + 0.08, prop.z);
       person.yaw = TOWARDS_SEA + Math.sin(id * 7.7) * 0.45;
       slopeAt(person.slope, tuning.coast.shore + prop.inland, prop.z);

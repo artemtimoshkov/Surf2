@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Beachgoer } from '../game/beachLife';
+import { HairSpring } from './hair';
 import { AT_EASE, POSES, strikePose } from './poses';
 import { type Joints, Pose, Skeleton } from './skeleton';
 
 const wave = (t: number, speed: number, seed = 0) => Math.sin(t * speed + seed);
 
 /** Everything somebody can be doing with their body, 0..1. They blend, so nothing ever snaps. */
-const PARTS = ['walk', 'sit', 'talk', 'laugh', 'point', 'five', 'sip', 'cup', 'reach'] as const;
+const PARTS = ['walk', 'sit', 'talk', 'laugh', 'point', 'five', 'sip', 'cup', 'reach', 'flip', 'hip'] as const;
 type Part = (typeof PARTS)[number];
-const QUICK: Partial<Record<Part, number>> = { sit: 2.6, five: 9, reach: 9, cup: 3 };
+const QUICK: Partial<Record<Part, number>> = { sit: 2.6, five: 9, reach: 9, cup: 3, flip: 7, hip: 3 };
 
 /**
  * Moves the body of one `Beachgoer`. Like in puppet.ts there are no animation files: we say where hands, feet and
@@ -26,6 +27,7 @@ export class Walker {
   private time: number;
   private gaze = new THREE.Vector3(0, 0, 1);
   private tmp = new THREE.Vector3();
+  private hair = new HairSpring();
   private seed: number;
 
   constructor(
@@ -48,7 +50,9 @@ export class Walker {
     const { now } = who;
     const want: Record<Part, number> = {
       walk: smoothstep(0.05, 0.7, pace), sit: who.sitting ? 1 : 0, talk: who.talking ? 1 : 0, laugh: +(now.laugh > 0),
-      point: +(now.point > 0), five: +(now.five > 0 && now.five < 0.95), sip: +(now.sip > 0), cup: +(who.cup > 0), reach: who.reach,
+      point: +(now.point > 0), five: +(now.five > 0 && now.five < 0.95), sip: +(now.sip > 0), cup: +(who.cup > 0), reach: who.reach, flip: +(now.flip > 0),
+      // A hand on the hip, most of the time while standing.
+      hip: +(who.glamorous && !who.sitting && who.cup <= 0 && who.sinceHit > 2 && pace < 0.3 && wave(t, 0.21, seed) > -0.4),
     };
     for (const part of PARTS) on[part] = lerp(on[part], want[part], damp(QUICK[part] ?? 6, dt));
 
@@ -60,6 +64,9 @@ export class Walker {
     const beat = (t + seed) % tuning.people.blinkEvery;
     this.skeleton.blink = Math.max(on.laugh * 0.55, beat < tuning.people.blinkTime ? 1 : 0);
     this.skeleton.solve(pose);
+    // The ends of the hair hang behind and below the head, so they swing when the head turns.
+    const { headPlace, headTurn } = this.skeleton;
+    this.hair.update(this.skeleton, this.tmp.set(0, -0.12, -0.16).applyQuaternion(headTurn).add(headPlace), dt);
   }
 
   /** On one leg, then on the other. */
@@ -74,6 +81,12 @@ export class Walker {
     j.belly.x = shift * 0.12;
     j.breast.x = -shift * 0.08;
     j.kneeR.z += shift > 0 ? 0.1 : 0;
+    if (this.who.glamorous) { // tall, and one foot in front of the other
+      j.chest.y += 0.01;
+      j.chest.z -= 0.01;
+      j.footL.set(0.09, 0, shift > 0 ? 0 : 0.14);
+      j.footR.set(-0.09, 0, shift > 0 ? 0.14 : 0);
+    }
     // Playing ball: knees bent, and up on the toes for the ball.
     const hit = Math.exp(-this.who.sinceHit * 5);
     const ready = Math.max(on.reach, hit);
@@ -94,12 +107,14 @@ export class Walker {
     strikePose(walkPose, AT_EASE);
     const turn = this.phase * Math.PI * 2;
     const reach = 0.3 * stride;
-    this.foot(j.footL, j.toeL, j.soleL, this.phase, reach, 0.085);
-    this.foot(j.footR, j.toeR, j.soleR, (this.phase + 0.5) % 1, reach, -0.085);
+    const { glamorous } = this.who; // walks along a line, like a model
+    const wide = glamorous ? tuning.beachLife.modelWalk : 0.085;
+    this.foot(j.footL, j.toeL, j.soleL, this.phase, reach, wide);
+    this.foot(j.footR, j.toeR, j.soleR, (this.phase + 0.5) % 1, reach, -wide);
     const swing = Math.cos(turn - 0.2); // + = left foot in front
     const onLeft = Math.sin(turn); // + = standing on the left leg
     j.hip.set(onLeft * 0.028, 0.915 - 0.018 * Math.cos(turn * 2), 0);
-    j.chest.set(onLeft * 0.008, 1.395 - 0.012 * Math.cos(turn * 2), 0.012);
+    j.chest.set(onLeft * 0.008, 1.395 - 0.012 * Math.cos(turn * 2), glamorous ? -0.004 : 0.012);
     j.belly.set(-swing * 0.16, 0, 1);
     j.breast.set(swing * 0.13, 0, 1);
     j.crown.set(-onLeft * 0.02, 1, 0.02);
@@ -148,6 +163,7 @@ export class Walker {
     this.hand('R', talk, -0.24 + 0.07 * wave(t, 3.1, seed), chest.y - 0.27 + 0.09 * wave(t, 4.3, seed) * beat, 0.31 + 0.05 * wave(t, 2.3, seed), [-0.7, -1, -0.4], [0.1 + 0.4 * wave(t, 3.1), 0.45, 0.8]);
     if (this.who.index % 3 === 0) this.hand('L', talk * (1 - on.walk), 0.2, 0.985, 0.0, [1, 0.1, -0.6], [-0.5, -0.5, 0.7]);
     else this.hand('L', talk, 0.24 + 0.06 * wave(t, 2.7, seed), chest.y - 0.3 + 0.08 * wave(t, 3.7, seed + 1) * beat, 0.3, [0.7, -1, -0.4], [-0.1 + 0.4 * wave(t, 2.9), 0.4, 0.8]);
+    this.hand('L', on.hip * (1 - on.walk), 0.215, 0.985, 0.01, [1, 0.1, -0.5], [-0.5, -0.5, 0.7]);
     // The drink is always in the left hand.
     this.hand('L', on.cup, 0.2, chest.y - 0.25, 0.28 + 0.02 * wave(t, 1.7), [0.8, -1, -0.5], [-0.5, 0.15, 0.6]);
     this.hand('L', on.sip * on.cup, 0.045, chest.y - 0.005, 0.235, [1, -0.7, 0.1], [-0.6, 0.35, 0.3]);
@@ -163,12 +179,27 @@ export class Walker {
     const free = high * (1 - on.cup);
     this.hand('L', free, 0.13, chest.y + 0.33 + 0.13 * hit, 0.17 + 0.05 * hit, [1, -0.3, 0.4], [-0.25, 1, 0.1]);
     this.hand('R', high, -0.13, chest.y + 0.33 + 0.13 * hit, 0.17 + 0.05 * hit, [-1, -0.3, 0.4], [0.25, 1, 0.1]);
+    if (on.flip > 0.005) this.flip();
     // Laughing: back, and the shoulders shake.
     const shake = on.laugh * wave(t, 17) * 0.007;
     chest.z -= 0.045 * on.laugh;
     chest.y += shake;
     j.crown.z -= 0.16 * on.laugh;
     j.loose.z += 0.05 * on.talk * wave(t, 1.3, seed) + shake;
+  }
+
+  /** A toss of the hair: the head goes down to one side, the hand combs back, and up with the chin. */
+  private flip() {
+    const { on, pose, who } = this;
+    const j = pose.at;
+    const p = 1 - who.now.flip / tuning.beachLife.flipTime;
+    const comb = smoothstep(0.25, 0.65, p); // the hand on its way from the temple to the back
+    const dip = smoothstep(0, 0.28, p) * (1 - smoothstep(0.38, 0.55, p));
+    const toss = smoothstep(0.42, 0.6, p) * (1 - smoothstep(0.75, 1, p));
+    this.hand('R', on.flip, lerp(-0.11, -0.2, comb), j.chest.y + lerp(0.21, 0.17, comb), lerp(0.1, -0.07, comb), [-1, 0.25, 0.1], [0.45, 0.7, -0.5]);
+    j.crown.x -= on.flip * (0.3 * dip - 0.22 * toss);
+    j.crown.z += on.flip * (0.22 * dip - 0.3 * toss);
+    j.breast.x += on.flip * 0.12 * toss;
   }
 
   /** Blend one arm towards a place. */
@@ -210,6 +241,12 @@ export class Walker {
     eyes.copy(gaze);
     eyes.y += 0.06 * on.talk * wave(this.time, 3.3) + 0.22 * on.laugh - 0.1 * on.sip;
     breast.x += gaze.x * 0.3;
+    if (on.flip > 0.005) {
+      const p = 1 - who.now.flip / tuning.beachLife.flipTime;
+      const down = smoothstep(0, 0.28, p) * (1 - smoothstep(0.38, 0.55, p));
+      eyes.y -= on.flip * 0.3 * down;
+      eyes.x -= on.flip * 0.45 * down;
+    }
     crown.x += 0.06 * wave(this.time, 0.7, this.seed);
   }
 

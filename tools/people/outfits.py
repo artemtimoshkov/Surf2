@@ -6,7 +6,7 @@ from PIL import Image
 
 import wardrobe as w
 from mesh import cut, islands
-from paint import Picture, cloth, flowers, hair, hexed, mix, print_palms, print_sun_wave, step
+from paint import Picture, cloth, flowers, hair, hexed, mix, print_palms, print_sun_wave, spots, step
 from wardrobe import Tight
 
 
@@ -192,9 +192,60 @@ def sam(mh, look, points, person):
 
 def ines(mh, look, points, person):
     fabric = w.lycra('#f6f6f6', printed(look, '#fff1dc', '#ffb42e', 0.07, 5))
-    top = Tight(both(straps(scoop_front=0.115, scoop_back=0.13), above(lambda k: k.chest[1] - 0.105)), fabric, iron=6)
-    bottoms = Tight(both(legs_free(0.085), below(lambda k: k.waist + 0.035)), fabric)
-    return wears(tight=[top, bottoms], hair=style_hair(mh, look, points, person, swing=0.2), more=[w.sunglasses(look)])
+    return wears(tight=bikini(fabric), hair=style_hair(mh, look, points, person, swing=0.2), more=[w.sunglasses(look)])
+
+
+def bikini(top, bottoms=None, halter=False, jewels=True):
+    """Two pieces, and a thin gold chain."""
+    where = lambda cover, off: lambda look, p, on_arm, on_leg: np.where(on_arm > off, -1, cover(look, p))
+    chain = lambda t: dict(rgb=np.broadcast_to(hexed('#efbf55'), (len(t.pos), 3)), rough=np.full(len(t.pos), 0.3), height=np.zeros(len(t.pos)))
+    return [
+        Tight(where(lambda look, p: w.bikini_top(look, p, halter), 0.6), top, iron=6, hem=0.006),
+        Tight(where(w.bikini_bottom, 0.3), bottoms or top, hem=0.007),
+    ] + ([Tight(where(w.necklace, 0.4), chain, thickness=0, hem=1)] if jewels else [])
+
+
+def striped(colour, wide=0.024):
+    """Stripes from side to side."""
+    def pattern(t, rgb, out):
+        line = step(-0.06, 0.06, np.sin(t.pos[:, 1] * 6.283 / wide))
+        undyed(out, line)
+        return mix(rgb, hexed(colour), line)
+    return pattern
+
+
+def dotted(colour, size=0.026):
+    def pattern(t, rgb, out):
+        dots = spots(t.pos, size, 33, 0.3)
+        undyed(out, dots)
+        return mix(rgb, hexed(colour), dots)
+    return pattern
+
+
+def sofia(mh, look, points, person):
+    """Long dark waves, big sunglasses, one bold colour."""
+    return wears(tight=bikini(w.lycra('#f6f6f6', rough=0.42)), hair=style_hair(mh, look, points, person, density=520, swing=0.24), more=[w.sunglasses(look, '#3a1d12'), w.earrings(look, 0.02)])
+
+
+def amara(mh, look, points, person):
+    """Natural curls, gold hoops, and a long sarong."""
+    wrap = w.sarong(mh, look, points, cloth('#f5f5f5', printed(look, '#ffe2a0', '#ffffff', 0.12, 21), dye='b', rough=0.8, seed=21))
+    return wears(tight=bikini(w.lycra('#f6f6f6', rough=0.42), halter=True), loose=[hem_swing(wrap, look.hip[1], look.leg[1][1], 0.7)],
+                 hair=style_hair(mh, look, points, person, swing=0.2), more=[w.earrings(look, 0.024)])
+
+
+def freya(mh, look, points, person):
+    """Long and blonde under a wide straw hat."""
+    hat = w.straw_hat(mh, look, points, w.straw(band='#f4f0e6'), brim=1.7)
+    band = hat.extra['band'] = hat.points[:, 1].min() + 0.032
+    hat.care = 2.0
+    return wears(tight=bikini(w.lycra('#f6f6f6', striped('#fff8ea'))), hair=style_hair(mh, look, points, person, density=520, swing=0.24, under=band + 0.004), more=[hat])
+
+
+def mei(mh, look, points, person):
+    """A sleek bob and polka dots."""
+    return wears(tight=bikini(w.lycra('#f6f6f6', dotted('#fff8ea')), halter=True),
+                 hair=style_hair(mh, look, points, person, swing=0.2), more=[w.earrings(look, 0.012)])
 
 
 def ravi(mh, look, points, person):
@@ -211,4 +262,5 @@ def moana(mh, look, points, person):
     return wears(loose=[shirt, hem_swing(shorts, look.crotch, look.leg[1][1], 0.1)], hair=style_hair(mh, look, points, person, swing=0.2))
 
 
-OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, sam=sam, ines=ines, ravi=ravi, moana=moana)
+OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, sam=sam, ines=ines, ravi=ravi, moana=moana,
+               sofia=sofia, amara=amara, freya=freya, mei=mei)

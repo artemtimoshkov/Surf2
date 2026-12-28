@@ -74,8 +74,8 @@ CAST = {
         skin={'young_caucasian_female2': 0.8, 'young_african_female': 0.2}, tan='#ffe2c6',
         face={'head/head-invertedtriangular': 0.35, 'nose/nose-scale-vert': 0.1, 'nose/nose-width2': -0.3, 'mouth/mouth-lowerlip-volume': 0.4, 'mouth/mouth-upperlip-volume': 0.35, 'cheek/cheek-bones': 0.45,
               'eyes/eye-corner2': 0.4, 'chin/chin-prominent': 0.2, 'mouth/mouth-angles': 0.21, 'eyebrows/eyebrows-angle': 0.3},
-        eyes='grey', brows='eyebrow010', brow_color='#5f4228', smile=0.20,
-        tall=1.70, hair=('toigo_blunt_bob', '#3c2413', '#b98350'), dyes=['#126782', '#ffffff'], liner=0.22),
+        eyes='grey', brows='eyebrow010', brow_color='#5f4228', smile=0.36,
+        tall=1.70, hair=('toigo_blunt_bob', '#3c2413', '#b98350'), dyes=['#126782', '#ffffff'], liner=0.22, straps=True, texture=1024),
     'ravi': dict(
         male=1, age=44, muscle=0.5, weight=0.6, height=0.45, proportions=0.6, origin={'caucasian': 0.6, 'african': 0.2, 'asian': 0.2},
         skin={'middleage_caucasian_male': 0.35, 'young_african_male': 0.45, 'young_asian_male': 0.2}, tan='#ffe6cc', stubble='#1a1310',
@@ -90,4 +90,32 @@ CAST = {
               'mouth/mouth-angles': 0.45, 'eyebrows/eyebrows-angle': 0.7},
         eyes='brown', brows='eyebrow004', brow_color='#1d1310', smile=0.41,
         tall=1.65, hair=('toigo_curled_under_bob_with_bangs', '#35106b', '#a45cf0'), dyes=['#ffffff', '#ffffff'], liner=0.22),
+    'sofia': dict(
+        male=0, age=31, muscle=0.6, weight=0.43, height=0.58, proportions=0.95, origin={'caucasian': 0.8, 'african': 0.1, 'asian': 0.1},
+        skin={'young_caucasian_female': 0.55, 'young_african_female': 0.3, 'young_caucasian_female2': 0.15}, tan='#ffe0c0',
+        face={'head/head-oval': 0.4, 'cheek/cheek-bones': 0.5, 'nose/nose-hump': 0.15, 'nose/nose-width2': -0.25, 'mouth/mouth-lowerlip-volume': 0.35, 'mouth/mouth-upperlip-volume': 0.3, 'mouth/mouth-scale-horiz': 0.3,
+              'eyes/eye-scale': 0.2, 'chin/chin-width': -0.15, 'mouth/mouth-angles': 0.45, 'eyebrows/eyebrows-angle': 0.7},
+        eyes='brown', brows='eyebrow010', brow_color='#1c110b', smile=0.46, lips=[1.06, 0.62, 0.62],
+        tall=1.74, hair=('long01', '#1a0f0a', '#6a4028'), dyes=['#d7263d', '#ffffff'], liner=0.16, straps=True, texture=1024),
+    'amara': dict(
+        male=0, age=29, muscle=0.62, weight=0.42, height=0.62, proportions=0.95, origin={'african': 1},
+        skin={'young_african_female': 1}, tan='#fff0e0',
+        face={'head/head-diamond': 0.35, 'cheek/cheek-bones': 0.55, 'nose/nose-scale-horiz': -0.1, 'mouth/mouth-lowerlip-volume': 0.3, 'mouth/mouth-upperlip-volume': 0.3, 'mouth/mouth-scale-horiz': 0.35,
+              'eyes/eye-scale': 0.25, 'eyes/eye-corner2': 0.25, 'chin/chin-width': -0.2, 'mouth/mouth-angles': 0.45, 'eyebrows/eyebrows-angle': 0.7},
+        eyes='darkbrown', brows='eyebrow006', brow_color='#0e0907', smile=0.46, lips=[1.06, 0.78, 0.8],
+        tall=1.76, hair=('afro01', '#0e0907', '#4a2f20'), dyes=['#ffd166', '#ef6f3c'], liner=0.16, straps=True, texture=1024),
+    'freya': dict(
+        male=0, age=33, muscle=0.58, weight=0.41, height=0.6, proportions=0.9, origin={'caucasian': 1},
+        skin={'young_caucasian_female2': 0.7, 'young_caucasian_female': 0.3}, tan='#f9d8bc', freckles=0.35,
+        face={'head/head-oval': 0.3, 'head/head-scale-vert': 0.1, 'nose/nose-point': 0.2, 'nose/nose-scale-vert': -0.15, 'nose/nose-width2': -0.2, 'mouth/mouth-scale-horiz': 0.35, 'mouth/mouth-lowerlip-volume': 0.25,
+              'eyes/eye-scale': 0.2, 'cheek/cheek-bones': 0.35, 'mouth/mouth-angles': 0.45, 'eyebrows/eyebrows-angle': 0.7},
+        eyes='blue', brows='eyebrow005', brow_color='#8f6a3e', smile=0.46, lips=[1.04, 0.76, 0.76],
+        tall=1.77, hair=('long01', '#a8743a', '#f6dc9c'), streaks=0.5, roots=0.5, dyes=['#1f7fb8', '#ffffff'], liner=0.2, straps=True, texture=1024),
+    'mei': dict(
+        male=0, age=32, muscle=0.55, weight=0.42, height=0.48, proportions=0.9, origin={'asian': 1},
+        skin={'young_asian_female': 1}, tan='#fff0e0',
+        face={'head/head-invertedtriangular': 0.25, 'cheek/cheek-bones': 0.35, 'nose/nose-scale-vert': -0.1, 'nose/nose-width2': -0.35, 'nose/nose-scale-horiz': -0.25, 'mouth/mouth-scale-horiz': -0.1, 'mouth/mouth-lowerlip-volume': 0.3, 'mouth/mouth-upperlip-volume': 0.25,
+              'eyes/eye-scale': 0.2, 'chin/chin-width': -0.2, 'mouth/mouth-angles': 0.45, 'eyebrows/eyebrows-angle': 0.7},
+        eyes='darkbrown', brows='eyebrow010', brow_color='#17100d', smile=0.36, lips=[1.05, 0.7, 0.72],
+        tall=1.66, hair=('toigo_inverted_bob', '#0b0909', '#3d3030'), dyes=['#e2408a', '#ffffff'], liner=0.16, straps=True, texture=1024),
 }
