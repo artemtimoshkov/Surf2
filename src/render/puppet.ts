@@ -3,11 +3,12 @@ import { HairSpring } from './hair';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import { REACH } from '../game/beachBall';
-import type { Rider, Volley, Yoga } from '../player/rider';
+import type { Rider, Toss, Volley, Yoga } from '../player/rider';
 import type { Sea } from '../wave/sea';
 import { DECK } from './boards';
 import type { Body } from './bodies';
 import { Pose, type PoseName, Skeleton } from './skeleton';
+import { ThrowMotion } from './throwMotion';
 import { Yogi } from './yogi';
 
 const DEG = Math.PI / 180;
@@ -72,6 +73,7 @@ export class Puppet {
   private sittingPose = new Pose();
   private walkingPose = new Pose();
   private yogi = new Yogi();
+  private arm = new ThrowMotion();
 
   constructor(
     private sea: Sea,
@@ -118,6 +120,7 @@ export class Puppet {
     if (p.tumbling) this.tumbling();
     else this.surfing();
     if (p.yoga) this.yogi.update(dt, p.yoga.pose, p.yoga.lean);
+    if (p.toss) this.arm.update(dt, p.toss.swing);
     this.skeleton.blink = Math.max(this.blinking(dt), p.yoga ? p.yoga.on * this.yogi.dreaming : 0);
     const { headPlace } = this.skeleton;
     this.hair.update(this.skeleton, this.tmp.copy(headPlace).add(this.tmp2.set(this.spot.x, this.spot.y, this.rider.z).divideScalar(tuning.people.size)), dt);
@@ -336,6 +339,7 @@ export class Puppet {
     j.loose.set(0.25, 0.45, 0.04 + 0.06 * effort);
     if (p.drinking) this.drink(j, p.drinking);
     if (p.volley && p.volley.free > 0.01) this.volley(j, p.volley);
+    if (p.toss && p.toss.on > 0.01) this.throwing(j, p.toss);
     if (p.yoga && p.yoga.on > 0.01) this.yoga(j, p.yoga);
     return out;
   }
@@ -386,12 +390,16 @@ export class Puppet {
     this.boardTurn.slerp(this.turn, t);
     this.boardAt.lerp(this.at(this.tmp, 0.08, 0.02, 0.19, this.walkingPose.at.hip), t);
     const yoga = this.rider.yoga?.on ?? 0;
-    const down = smoothstep(0, 1, Math.max(yoga, this.rider.volley?.free ?? 0));
+    const down = smoothstep(0, 1, Math.max(yoga, this.rider.volley?.free ?? 0, this.rider.toss?.on ?? 0));
     if (down === 0) return;
-    // Playing ball: it lies on the sand beside us. Yoga: next to the mats.
+    // Playing ball: it lies on the sand beside us. Yoga: next to the mats. Throwing: outside the pitch.
     this.left.crossVectors(WORLD_UP, fwd);
     this.boardTurn.slerp(this.turn.setFromRotationMatrix(this.basis.makeBasis(this.left, WORLD_UP, fwd)), down);
-    this.boardAt.lerp(yoga > 0 ? this.at(this.tmp, 0.2, 0.07, 3.1) : this.at(this.tmp, -0.5, 0.07, 1.35), down);
+    const { toss } = this.rider;
+    if (toss && toss.on > 0) this.at(this.tmp, -0.75, 0.07 + toss.rise / tuning.people.size, 1.85);
+    else if (yoga > 0) this.at(this.tmp, 0.2, 0.07, 3.1);
+    else this.at(this.tmp, -0.5, 0.07, 1.35);
+    this.boardAt.lerp(this.tmp, down);
   }
 
   /** Hands to where the ball is going to be, knees and hips along with them, and a push when it is there. */
@@ -425,11 +433,44 @@ export class Puppet {
       hand.lerp(this.at(tmp, 0.02, 0.62 + 0.05 * Math.sin(this.time * 13), s * 0.3, j.chest), cheer);
       point.lerp(this.at(tmp, 0, 1, s * 0.3), cheer);
     }
-    // Only the body jumps: moving `spot` would take the board on the sand along.
-    const jump = cheer * 0.25 * Math.abs(Math.sin(this.time * 7));
-    for (const part of [j.hip, j.chest, j.handL, j.handR, j.footL, j.footR]) part.addScaledVector(WORLD_UP, jump);
+    this.jump(j, cheer);
     j.gaze.lerp(this.at(tmp, Math.max(0.35, v.look.front), v.look.up, v.look.right), free * (1 - cheer * 0.7));
     j.breast.addScaledVector(this.right, 0.3 * v.look.right * free);
+  }
+
+  /** Hooray. Only the body jumps: moving `spot` would take the board on the sand along. */
+  private jump(j: Pose['at'], cheer: number) {
+    const high = cheer * 0.25 * Math.abs(Math.sin(this.time * 7));
+    for (const part of [j.hip, j.chest, j.handL, j.handR, j.footL, j.footR]) part.addScaledVector(WORLD_UP, high);
+  }
+
+  /** Pétanque and rings: hands free, and when it is your turn one foot in front and the right arm like a pendulum. */
+  private throwing(j: Pose['at'], { on, ready, cheer }: Toss) {
+    const { tmp } = this;
+    const { hand, low, dip } = this.arm;
+    // Waiting: arms hanging down.
+    for (const s of [-1, 1]) {
+      const [arm, elbow, point, foot] = s < 0 ? [j.handL, j.elbowL, j.pointL, j.footL] : [j.handR, j.elbowR, j.pointR, j.footR];
+      arm.lerp(this.at(tmp, 0.05, GROUND + 0.88, s * 0.29), on);
+      elbow.lerp(this.at(tmp, -1, 0, s * 0.35), on);
+      point.lerp(this.at(tmp, 0.12, -1, 0), on);
+      foot.lerp(this.at(tmp, lerp(0, s * -0.18, ready), GROUND, s * 0.11), on);
+    }
+    const much = on * ready * (1 - cheer);
+    const deep = (0.03 + 0.08 * low) * much;
+    j.hip.addScaledVector(WORLD_UP, -deep);
+    j.chest.addScaledVector(WORLD_UP, -deep - 0.05 * low * much).addScaledVector(this.fwd, (0.05 + 0.15 * low) * much);
+    j.handR.lerp(this.at(tmp, hand.ahead, GROUND + hand.up - dip - deep, hand.right), much);
+    j.elbowR.lerp(this.at(tmp, -1, 0, 0.4), much);
+    j.pointR.lerp(this.at(tmp, 0.5, -0.5 + 0.8 * hand.ahead, 0), much);
+    j.handL.lerp(this.at(tmp, 0.1 + 0.2 * low, GROUND + 0.98, -0.36), much * (0.4 + 0.6 * low));
+    j.gaze.lerp(this.at(tmp, 1, -0.22, 0), on * (1 - cheer));
+    j.loose.y = lerp(j.loose.y, 0.6, much);
+    for (const s of [-1, 1]) {
+      (s < 0 ? j.handL : j.handR).lerp(this.at(tmp, 0.02, 0.62 + 0.05 * Math.sin(this.time * 13), s * 0.3, j.chest), cheer);
+      (s < 0 ? j.pointL : j.pointR).lerp(this.at(tmp, 0, 1, s * 0.3), cheer);
+    }
+    this.jump(j, cheer);
   }
 
   /** Flat on the board, chest up, arms reaching over in turn like front crawl. */

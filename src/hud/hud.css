@@ -81,5 +81,10 @@
 #hud [data-part='balance'] i { position: absolute; top: 0; bottom: 0; }
 #hud [data-part='balance'] b { position: absolute; top: 50%; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; font-size: 1.8em; font-weight: inherit; text-shadow: none; }
 #hud [data-part='balance'] kbd { margin: 0; }
+/* The same bar for the strength of a throw: the key rides above it, with a needle, so that you see the green underneath. */
+#hud [data-part='balance'].strength b { margin-top: -74px; transform-origin: 50% 74px; } /* it sways round the tip of the needle */
+#hud [data-part='balance'].strength b::after { content: ''; position: absolute; left: 50%; top: 100%; width: 6px; height: 34px; margin-left: -3px; border-radius: 3px; }
 .touching #hud [data-part='balance'] { bottom: calc(26px + env(safe-area-inset-bottom)); }
 .touching #hud [data-part='balance'] kbd { display: none; }
+/* A phone held upright has no room between the thumbs. */
+@media (max-aspect-ratio: 1/1) { .touching #hud [data-part='balance'] { bottom: calc(46px + clamp(76px, 20vmin, 100px) + env(safe-area-inset-bottom)); } .touching #hud [data-part='balance'] p { width: 64vw; } }

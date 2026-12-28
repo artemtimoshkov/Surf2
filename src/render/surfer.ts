@@ -52,6 +52,13 @@ export class Surfer {
     if (this.cup.visible) this.holdCup();
   }
 
+  /** The middle of your right hand, in the scene. */
+  rightPalm(out: THREE.Vector3) {
+    this.puppet.skeleton.palm(out, 1).applyMatrix4(this.puppet.world);
+    out.z += this.player.z;
+    return out;
+  }
+
   /** In your hand, and once it is up, with the tip of the straw between your lips. */
   private holdCup() {
     const { skeleton, world } = this.puppet;

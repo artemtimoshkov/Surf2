@@ -5,13 +5,14 @@ import type { Beachgoer } from '../game/beachLife';
 import { HairSpring } from './hair';
 import { AT_EASE, POSES, strikePose } from './poses';
 import { type Joints, Pose, Skeleton } from './skeleton';
+import { ThrowMotion } from './throwMotion';
 
 const wave = (t: number, speed: number, seed = 0) => Math.sin(t * speed + seed);
 
 /** Everything somebody can be doing with their body, 0..1. They blend, so nothing ever snaps. */
-const PARTS = ['walk', 'sit', 'talk', 'laugh', 'point', 'five', 'sip', 'cup', 'reach', 'flip', 'hip'] as const;
+const PARTS = ['walk', 'sit', 'talk', 'laugh', 'point', 'five', 'sip', 'cup', 'reach', 'flip', 'hip', 'throw', 'bend'] as const;
 type Part = (typeof PARTS)[number];
-const QUICK: Partial<Record<Part, number>> = { sit: 2.6, five: 9, reach: 9, cup: 3, flip: 7, hip: 3 };
+const QUICK: Partial<Record<Part, number>> = { sit: 2.6, five: 9, reach: 9, cup: 3, flip: 7, hip: 3, bend: 9 };
 
 /**
  * Moves the body of one `Beachgoer`. Like in puppet.ts there are no animation files: we say where hands, feet and
@@ -28,6 +29,7 @@ export class Walker {
   private gaze = new THREE.Vector3(0, 0, 1);
   private tmp = new THREE.Vector3();
   private hair = new HairSpring();
+  private arm = new ThrowMotion();
   private seed: number;
 
   constructor(
@@ -50,7 +52,7 @@ export class Walker {
     const { now } = who;
     const want: Record<Part, number> = {
       walk: smoothstep(0.05, 0.7, pace), sit: who.sitting ? 1 : 0, talk: who.talking ? 1 : 0, laugh: +(now.laugh > 0),
-      point: +(now.point > 0), five: +(now.five > 0 && now.five < 0.95), sip: +(now.sip > 0), cup: +(who.cup > 0), reach: who.reach, flip: +(now.flip > 0),
+      point: +(now.point > 0), five: +(now.five > 0 && now.five < 0.95), sip: +(now.sip > 0), cup: +(who.cup > 0), reach: who.reach, flip: +(now.flip > 0), throw: +(!!who.swing && pace < 0.3), bend: who.bend,
       // A hand on the hip, most of the time while standing.
       hip: +(who.glamorous && !who.sitting && who.cup <= 0 && who.sinceHit > 2 && pace < 0.3 && wave(t, 0.21, seed) > -0.4),
     };
@@ -59,6 +61,9 @@ export class Walker {
     this.standing(t);
     if (on.walk > 0.01) pose.blend(pose, this.walking(dt, pace), on.walk);
     this.arms(t);
+    if (who.swing) this.arm.update(dt, who.swing);
+    if (on.throw > 0.005) this.throwing(on.throw);
+    if (on.bend > 0.005) this.bending(on.bend);
     if (on.sit > 0.005) this.sit();
     this.head(dt);
     const beat = (t + seed) % tuning.people.blinkEvery;
@@ -186,6 +191,36 @@ export class Walker {
     chest.y += shake;
     j.crown.z -= 0.16 * on.laugh;
     j.loose.z += 0.05 * on.talk * wave(t, 1.3, seed) + shake;
+  }
+
+  /** One foot in front, in the knees, and the right arm like a pendulum. */
+  private throwing(much: number) {
+    const j = this.pose.at;
+    const { hand, low, dip } = this.arm;
+    const { tmp } = this;
+    j.footL.lerp(tmp.set(0.1, 0, 0.2), much);
+    j.footR.lerp(tmp.set(-0.12, 0, -0.16), much);
+    const deep = (0.03 + 0.08 * low) * much;
+    j.hip.y -= deep;
+    j.chest.y -= deep + 0.05 * low * much;
+    j.chest.z += (0.06 + 0.16 * low) * much;
+    this.hand('R', much, -hand.right, hand.up - dip - deep, hand.ahead, [-0.4, 0, -1], [0, -0.5 + 0.8 * hand.ahead, 0.5]);
+    this.hand('L', much * (0.4 + 0.6 * low), 0.36, 0.98, 0.1 + 0.2 * low, [1, 0, -0.6], [0.3, -0.4, 0.6]);
+    j.loose.y = lerp(j.loose.y, 0.6, much);
+  }
+
+  /** Down with both hands to whatever lies in front of the feet. */
+  private bending(much: number) {
+    const j = this.pose.at;
+    const { tmp } = this;
+    j.hip.lerp(tmp.set(0, 0.66, -0.2), much);
+    j.chest.lerp(tmp.set(0, 0.86, 0.22), much);
+    j.belly.lerp(tmp.set(0, -0.6, 1), much);
+    j.breast.lerp(tmp.set(0, -0.8, 0.7), much);
+    j.kneeL.lerp(tmp.set(0.3, 0.2, 1), much);
+    j.kneeR.lerp(tmp.set(-0.3, 0.2, 1), much);
+    this.hand('L', much, 0.13, 0.2, 0.46, [1, 0.2, -0.3], [-0.1, -1, 0.3]);
+    this.hand('R', much, -0.13, 0.2, 0.46, [-1, 0.2, -0.3], [0.1, -1, 0.3]);
   }
 
   /** A toss of the hair: the head goes down to one side, the hand combs back, and up with the chin. */

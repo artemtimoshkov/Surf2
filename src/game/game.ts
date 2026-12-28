@@ -7,11 +7,14 @@ import { load, save } from '../utils/storage';
 import { type BallKey, BeachBall, type BallNews } from './beachBall';
 import { BeachLife } from './beachLife';
 import { Crowd, type You } from './crowd';
+import { Petanque } from './petanque';
+import { RingToss } from './ringToss';
 import { describeTrick, Score } from './score';
 import { counterNear } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import { Day } from './day';
 import { SeaLife } from './sealife';
+import type { ThrowGame, ThrowKeys, ThrowNews } from './throwing';
 import { Trip } from './trip';
 import { YogaClass, type YogaKeys } from './yoga';
 
@@ -24,6 +27,7 @@ import { YogaClass, type YogaKeys } from './yoga';
  *      |  |     press E at the Magic Shake shack: drinking, then walking again
  *      |  |     press E at people with a ball: volley, until you drop it or win (see beachBall.ts)
  *      |  |     press E at the yoga class: yoga, until it is over (see yoga.ts)
+ *      |  |     press E at the boules or the rings: throwing, until somebody has won (see petanque.ts, ringToss.ts)
  *      v  |
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
  *      |        swim for the beach as a wave arrives behind you, and it takes you along
@@ -50,7 +54,7 @@ import { YogaClass, type YogaKeys } from './yoga';
  * only way to change state is `go`. So to understand any behaviour, find the
  * state it happens in and read that one block.
  */
-export type StateName = 'walking' | 'drinking' | 'volley' | 'yoga' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
+export type StateName = 'walking' | 'drinking' | 'volley' | 'yoga' | 'throwing' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
 /** `finished`: all the way to the beach. `early` / `late`: pop-up outside the green. */
 export type EndReason = 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
@@ -59,7 +63,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'bowl' | 'calm' | 'plop' | 'namaste' | 'ball' | 'smash' | 'thud' | 'ballOut' | 'ballWon'
+  | 'bowl' | 'calm' | 'plop' | 'namaste' | 'ball' | 'smash' | 'thud' | 'ballOut' | 'ballWon' | 'throw' | 'clack' | 'ringOn'
   | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'dolphins';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
@@ -78,6 +82,7 @@ export interface Controls {
 }
 
 const BALL_SOUNDS: Record<BallNews, Sound> = { hit: 'ball', smash: 'smash', thud: 'thud', out: 'ballOut', won: 'ballWon' };
+const THROW_SOUNDS: Record<ThrowNews, Sound> = { throw: 'throw', land: 'thud', clack: 'clack', on: 'ringOn', point: 'calm', lost: 'missed', won: 'ballWon', out: 'ballOut' };
 
 interface State {
   enter?: () => void;
@@ -93,6 +98,8 @@ export class Game {
   /** The game you can play with some of them. */
   readonly ball = new BeachBall();
   readonly yoga = new YogaClass();
+  readonly petanque = new Petanque();
+  readonly rings = new RingToss();
   /** The wave being ridden, or the nearest one. */
   get wave() {
     return this.sea.wave;
@@ -146,8 +153,7 @@ export class Game {
   /** On your board where the waves are caught, facing the sea, with the next wave this many metres away. */
   private toLineup(z: number, nextWave: number, again = false) {
     const x = tuning.coast.startAt;
-    this.ball.leave();
-    this.yoga.leave();
+    this.stopPlaying();
     this.waiting = null;
     this.sea.reset(x - nextWave, x, z, false);
     this.player.place(x, z, Math.PI / 2);
@@ -168,13 +174,16 @@ export class Game {
   /** R: straight back to the waves of this surf spot. Not a new game: score, time of day and Magic Shake go on. */
   back() {
     if (this.onStage) { // one thing at a time: first out of the ball game or the class
-      this.ball.leave();
-      this.yoga.leave();
+      this.stopPlaying();
       return this.go('walking');
     }
     if (!this.canGoBack) return;
     this.toLineup(spotNear(this.player.z), tuning.swim.backWave, true);
     this.sounds.push('surface');
+  }
+
+  private stopPlaying() {
+    for (const game of [this.ball, this.yoga, this.petanque, this.rings]) game.leave();
   }
 
   /** An endless easy ride to look at behind the menus. */
@@ -195,6 +204,7 @@ export class Game {
     this.states[this.state].update(controls, dt);
     this.stretch(controls, dt);
     this.moveArms(dt);
+    this.throwThings(controls, dt);
     if (this.mode !== 'playing') return;
     this.meetOthers(dt);
     if (this.life.update(dt, this.state === 'swimming', this.state === 'riding' || this.state === 'airborne', this.roomForDolphins)) this.sounds.push('dolphins');
@@ -244,7 +254,7 @@ export class Game {
 
   /** Taking part in something, with the board on the sand. */
   get onStage() {
-    return this.state === 'volley' || this.state === 'yoga';
+    return this.state === 'volley' || this.state === 'yoga' || this.state === 'throwing';
   }
 
   /** Yoga counts more after a Magic Shake. */
@@ -252,13 +262,16 @@ export class Game {
     return this.trip.active ? tuning.score.yogaMagic : 1;
   }
 
-  /** Press E or Space on the beach: a shake, a ball, or a mat. */
+  /** Press E or Space on the beach: a shake, a ball, a mat, or something to throw. */
   private useBeach() {
     if (this.atShack) this.go('drinking');
     else if (this.ballParty) this.startBall();
     else if (this.atYoga) {
       this.yoga.join(this.player.z);
       this.go('yoga');
+    } else if (this.throwGame) {
+      this.throwGame.join(this.player.z);
+      this.go('throwing');
     }
   }
 
@@ -288,6 +301,51 @@ export class Game {
     body.slope.x = (groundAt(x + reach, z) - groundAt(x - reach, z)) / (2 * reach);
     body.slope.z = (groundAt(x, z + reach) - groundAt(x, z - reach)) / (2 * reach);
   }
+
+  // ----------------------------------------------------------- pétanque and rings
+
+  /** The game that you are in, or could join right here. */
+  get throwGame(): ThrowGame | null {
+    const { player, state } = this;
+    const games = [this.petanque, this.rings];
+    if (state === 'throwing') return games.find((g) => g.joined) ?? null;
+    return state === 'walking' && !this.atShack ? (games.find((g) => g.near(player.x, player.z)) ?? null) : null;
+  }
+
+  /** They play on whether you take part or not. This also moves your own body along with it. */
+  private throwThings(keys: ThrowKeys, dt: number) {
+    const { player } = this;
+    const sway = lerp(1, tuning.throwing.magic, this.trip.level);
+    for (const game of [this.petanque, this.rings]) {
+      game.update(dt, player.z, keys, sway);
+      for (const news of game.takeNews()) {
+        if (!game.joined) continue; // what the others do makes no sound
+        this.sounds.push(THROW_SOUNDS[news]);
+        if (news === 'won') this.winThrowing(game);
+      }
+    }
+    const body = player.toss;
+    const mine = this.state === 'throwing' ? this.throwGame : null;
+    body.on = lerp(body.on, mine && this.time > 0.3 ? 1 : 0, damp(5, dt));
+    if (body.on < 0.001) body.on = 0;
+    body.cheer = lerp(body.cheer, mine?.won ? 1 : 0, damp(6, dt));
+    if (!mine) return;
+    body.ready = lerp(body.ready, mine.aiming || mine.swing.since < 1 ? 1 : 0, damp(6, dt));
+    Object.assign(body.swing, mine.swing);
+    // Your board lies this far behind you and to the right, see `carryBoard` in render/puppet.ts.
+    const board = mine.pitch.toBeach({ a: mine.place.a - 0.75, c: mine.place.c + 1.85 });
+    body.rise = groundAt(tuning.coast.shore + board.x, board.z) - player.y;
+  }
+
+  private winThrowing(game: ThrowGame) {
+    const s = tuning.score;
+    this.magicWin = this.trip.active;
+    if (game === this.petanque) this.throwPrize = this.magicWin ? s.petanqueWinMagic : s.petanqueWin;
+    else this.throwPrize = this.magicWin ? s.ringsWinMagic : s.ringsWin;
+    this.score.win(this.throwPrize);
+  }
+  /** What the last win was worth. */
+  throwPrize = 0;
 
   // ----------------------------------------------------------- the beach ball
 
@@ -448,6 +506,17 @@ export class Game {
           }
         }
         if (!yoga.joined) this.go('walking');
+      },
+    },
+
+    /** Pétanque or ring toss, see `throwThings`. You stand in your place and only throw. */
+    throwing: {
+      update: (_, dt) => {
+        const { player, sea, throwGame: game } = this;
+        if (!game) return this.go('walking'); // it is over
+        const { x, z } = game.pitch.toBeach(game.place);
+        player.standAt(tuning.coast.shore + x, z, game.pitch.yaw, dt);
+        player.u += sea.follow(player.u);
       },
     },
 

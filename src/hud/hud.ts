@@ -2,7 +2,7 @@ import type { Game, StateName } from '../game/game';
 import type { Popup } from '../game/score';
 import { tuning } from '../tuning';
 import { mirrored } from '../game/beachBall';
-import { ARROWS, LETTERS, promptsFor } from './prompts';
+import { ARROWS, LETTERS, nameOf, promptsFor } from './prompts';
 import './hud.css';
 
 const LEARNING = 9; // seconds each state shows all its keys. After that only the ones that matter
@@ -53,15 +53,16 @@ export class Hud {
       return;
     }
     this.set(parts.keys, this.keys());
-    const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : game.atYoga ? 'to join the yoga class' : '';
+    const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : game.atYoga ? 'to join the yoga class' : state === 'walking' && game.throwGame ? `to ${nameOf(game, game.throwGame)}` : '';
     this.set(parts.offer, offer && !this.isTouch() ? `Press <kbd>E</kbd> ${offer}` : '');
-    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? this.verdict() : state === 'yoga' ? this.namaste() : '');
+    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? this.verdict() : state === 'yoga' ? this.namaste() : state === 'throwing' ? this.result() : '');
     this.ball();
     this.balance();
 
     const onWave = state === 'riding' || state === 'airborne';
     const stake = onWave && score.pot >= 1 ? ` <i>+${number(score.pot)}${score.multiplier > 1 ? ` ×${score.multiplier}` : ''}</i>` : '';
-    this.set(parts.score, (score.total ? number(score.total) : '') + stake);
+    const standing = state === 'throwing' && game.throwGame ? ` <i>${game.throwGame.standing}</i>` : '';
+    this.set(parts.score, (score.total ? number(score.total) : '') + stake + standing);
     // Even the words sway after a Magic Shake.
     const { level, time } = game.trip;
     this.root.classList.toggle('magic', level > 0.15);
@@ -94,6 +95,7 @@ export class Hud {
       if (state === 'swimming') hints.push(hint('swim', 'W'), hint('turn', 'A D'));
       if (state === 'riding') hints.push(hint(does.left, 'A'), hint(does.right, 'D'));
       if (state === 'yoga') hints.push(hint('hold the pose', 'W S'), hint('balance', 'A D'));
+      if (state === 'throwing') hints.push(hint('aim', 'A D'), hint('hold, and let go to throw', 'W'));
       if (state === 'airborne') hints.push(hint('spin', 'A D'), hint('flip', 'W S'));
     }
     if (state === 'riding' && does.down) hints.push(hint(does.down, 'S'));
@@ -109,6 +111,13 @@ export class Hud {
     const { ball, ballPrize, magicWin } = this.game;
     if (!ball.won) return ball.verdict;
     return `${magicWin ? 'You win on magic!' : ball.verdict} <b>+${number(ballPrize)}</b>`;
+  }
+
+  /** Pétanque and rings: who got the points, or who won. */
+  private result() {
+    const { throwGame, throwPrize, magicWin } = this.game;
+    if (!throwGame) return '';
+    return throwGame.won ? `${magicWin ? 'You win on magic!' : throwGame.verdict} <b>+${number(throwPrize)}</b>` : throwGame.verdict;
   }
 
   /** The key to press, and a ring that closes round it. When they meet, that is the moment. */
@@ -136,6 +145,8 @@ export class Hud {
   private balance() {
     const { state, yoga, wave } = this.game;
     const el = this.parts.balance;
+    el.classList.toggle('strength', state === 'throwing');
+    if (state === 'throwing') return this.strength(el);
     const { step } = yoga;
     const on = state === 'yoga' && !!step && !yoga.sitting;
     el.classList.toggle('on', on);
@@ -150,6 +161,23 @@ export class Hud {
     key.className = yoga.holding ? 'held' : 'press';
     key.style.left = `${50 + 50 * Math.max(-1, Math.min(1, lean))}%`;
     this.dizzy(el, key, 0.4); // it is long, and must not go under the thumbs
+  }
+
+  /** Throwing: hold W and it rolls along the bar, the further the stronger. Let go in the green. */
+  private strength(el: HTMLElement) {
+    const game = this.game.throwGame;
+    const on = !!game?.aiming;
+    el.classList.toggle('on', on);
+    if (!on) return;
+    const [left, bar, right] = el.children as unknown as HTMLElement[];
+    const [green, key] = bar.children as unknown as HTMLElement[];
+    left.className = right.className = '';
+    const { arm, sweet } = game;
+    span(green, ...(sweet ?? [0, 0]));
+    this.set(key, (this.isTouch() ? ARROWS : LETTERS).up);
+    key.className = arm.swinging ? 'held' : 'press';
+    key.style.left = `${100 * (arm.swinging ? arm.power : 0)}%`;
+    this.dizzy(el, key, 0.4);
   }
 
   /** What the teacher says at the end, or when you fall over. */

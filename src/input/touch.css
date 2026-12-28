@@ -36,4 +36,5 @@
 #touch .pads .right { left: calc(26px + clamp(76px, 20vmin, 100px) + env(safe-area-inset-left)); right: auto; }
 #touch .pads .down { left: auto; right: calc(26px + clamp(76px, 20vmin, 100px) + env(safe-area-inset-right)); }
 #touch .pads .up { right: calc(14px + env(safe-area-inset-right)); }
+#touch .pads.three .down { display: none; }
 #touch .pads .left::before, #touch .pads .right::after { content: none; }

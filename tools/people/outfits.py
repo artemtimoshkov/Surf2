@@ -164,6 +164,17 @@ def otto(mh, look, points, person):
     return wears(loose=[hem_swing(shirt, look.armpit, look.hip[1], 0.14), hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)], hair=style_hair(mh, look, points, person))
 
 
+def henri(mh, look, points, person):
+    """A sailor's shirt, sand-coloured shorts and a straw hat."""
+    shirt = w.tee(mh, look, points, cloth('#f8f5ec', striped('#22355c', 0.042), rough=0.85, seed=31))
+    shorts = w.boardshorts(mh, look, points, cloth('#f4f4f4', w.shorts_print(look, '#8f7b58'), dye='b', rough=0.9, seed=32), length=0.95, waist=-0.008)
+    hat = w.straw_hat(mh, look, points, w.straw(band='#22355c'))
+    band = hat.extra['band'] = hat.points[:, 1].min() + 0.032
+    hat.care = 2.0
+    return wears(loose=[hem_swing(shirt, look.armpit, look.hip[1], 0.14), hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)],
+                 hair=style_hair(mh, look, points, person, under=band + 0.004), more=[hat])
+
+
 def lace(mh, fabric):
     """The dress keeps the holes of its lace."""
     holes = Picture(Image.open(f'{mh.folder}/textures/outfit_toigo_bodice_dress_with_lace_ruffle_skirt.png').convert('RGBA'), 2)
@@ -286,5 +297,5 @@ def moana(mh, look, points, person):
     return wears(loose=[shirt, hem_swing(shorts, look.crotch, look.leg[1][1], 0.1)], hair=style_hair(mh, look, points, person, swing=0.2))
 
 
-OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, sam=sam, ines=ines, ravi=ravi, moana=moana,
+OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, henri=henri, sam=sam, ines=ines, ravi=ravi, moana=moana,
                sofia=sofia, amara=amara, freya=freya, mei=mei, asha=asha, nora=nora, luna=luna, iris=iris)

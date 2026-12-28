@@ -118,6 +118,14 @@ CAST = {
               'eyes/eye-scale': 0.2, 'chin/chin-width': -0.2, 'mouth/mouth-angles': 0.45, 'eyebrows/eyebrows-angle': 0.7},
         eyes='darkbrown', brows='eyebrow010', brow_color='#17100d', smile=0.36, lips=[1.05, 0.7, 0.72],
         tall=1.66, hair=('toigo_inverted_bob', '#0b0909', '#3d3030'), dyes=['#e2408a', '#ffffff'], liner=0.16, straps=True, texture=1024),
+    # He plays petanque all day, and hardly ever loses.
+    'henri': dict(
+        male=1, age=74, muscle=0.5, weight=0.55, height=0.46, proportions=0.6, origin={'caucasian': 1},
+        skin={'old_caucasian_male': 0.8, 'middleage_caucasian_male': 0.2}, tan='#eab690', stubble='#ece7de',
+        face={'head/head-rectangular': 0.3, 'nose/nose-volume': 0.35, 'nose/nose-hump': 0.4, 'nose/nose-scale-vert': 0.2, 'ears/ear-scale': 0.55, 'chin/chin-prominent': 0.2, 'mouth/mouth-scale-horiz': 0.3,
+              'eyes/eye-bag': 0.3, 'eyebrows/eyebrows-trans': -0.2, 'mouth/mouth-angles': 0.35, 'eyebrows/eyebrows-angle': 0.45, 'cheek/cheek-bones': 0.3},
+        eyes='brownlight', brows='eyebrow003', brow_color='#dcd6cb', smile=0.32,
+        tall=1.72, hair=('short04', '#c9c4bb', '#fbf8f1'), roots=0.3, dyes=['#ffffff', '#b9a27c'], beard=0.7),
     # The yoga class. Sports tops are not pointed.
     'asha': dict(
         male=0, age=36, muscle=0.62, weight=0.41, height=0.52, proportions=0.92, origin={'caucasian': 0.5, 'african': 0.25, 'asian': 0.25},

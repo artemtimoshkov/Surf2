@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp } from '../utils/math';
+import type { ThrowGame } from '../game/throwing';
 import type { Player } from '../player/player';
 import type { Sea } from '../wave/sea';
 import { groundAt } from '../wave/ground';
@@ -36,6 +37,9 @@ export class ChaseCamera {
   private air = 0; // 1 = airborne
   private show = 0; // 1 = turned to look at a barrel from outside
   private glance = 0; // 1 = keeping an eye on somebody paddling out
+  private stage = 0; // 1 = where a game on the beach wants the camera: here, looking there. In the world, not in the scene
+  private stageEye = new THREE.Vector3();
+  private stageAt = new THREE.Vector3();
   /** 0 = outside, 1 = under the lip with the surfer. */
   tube = 0;
 
@@ -98,8 +102,8 @@ export class ChaseCamera {
     return Math.max(this.sea.surface(u, z), groundAt(u + this.wave.x, z));
   }
 
-  /** `glance`: look a little more towards the beach, somebody is coming from there. */
-  update(dt: number, shot: Shot, glance = false) {
+  /** `glance`: look a little more towards the beach, somebody is coming from there. `game`: you are throwing things. */
+  update(dt: number, shot: Shot, glance = false, game: ThrowGame | null = null) {
     const c = tuning.camera;
     const p = this.player;
     const ease = (rate: number) => (this.snap ? 1 : damp(rate, dt));
@@ -199,6 +203,7 @@ export class ChaseCamera {
     // Under the lip there is a ceiling too. In a tight squeeze, stay above water.
     if (tube > 0.5) y = Math.max(floor, Math.min(y, this.wave.roof(x, z) - clearance));
     this.camera.position.set(x, y, z);
+    this.watch(dt, game);
 
     this.camera.lookAt(this.target);
     this.camera.rotateZ(this.roll);
@@ -226,4 +231,25 @@ export class ChaseCamera {
     }
     this.snap = false;
   }
+
+  /** Pétanque and rings: first behind you, then along to where it lands. */
+  private watch(dt: number, game: ThrowGame | null) {
+    const rate = tuning.throwing.viewRate;
+    this.stage = lerp(this.stage, game ? 1 : 0, damp(rate, dt));
+    if (this.stage < 0.002) this.stage = 0;
+    if (game) {
+      const place = ({ a, c, up }: ThrowGame['view']['eye']) => {
+        const { x, z } = game.pitch.toBeach({ a, c });
+        return this.spot.set(tuning.coast.shore + x, game.pitch.ground(a, c) + up, z);
+      };
+      const ease = this.stage < 0.05 ? 1 : damp(rate, dt);
+      const { eye, at } = game.view;
+      this.stageEye.lerp(place(eye), ease);
+      this.stageAt.lerp(place(at), ease);
+    }
+    if (!this.stage) return;
+    this.camera.position.lerp(this.spot.copy(this.stageEye).setX(this.stageEye.x - this.wave.x), this.stage);
+    this.target.lerp(this.spot.copy(this.stageAt).setX(this.stageAt.x - this.wave.x), this.stage);
+  }
+  private spot = new THREE.Vector3();
 }

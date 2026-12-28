@@ -78,7 +78,7 @@ export class Touch {
     const { tap } = (e.target as HTMLElement).dataset;
     if (tap) {
       this.tap = tap as BallKey;
-      if (state === 'yoga') job = this.tap; // there you hold them
+      if (state !== 'volley') job = this.tap; // in yoga and for throwing you hold them
     } else if (this.game.onStage) job = 'none';
     else if (e.target === this.downButton) {
       const { down, back } = promptsFor(this.game);
@@ -118,6 +118,7 @@ export class Touch {
     if (!show) return this.fingers.clear();
     const { onStage } = this.game;
     this.pads.classList.toggle('on', onStage);
+    this.pads.classList.toggle('three', this.game.state === 'throwing');
     const p = promptsFor(this.game);
     if (this.label(this.downButton, onStage ? '' : p.down || p.back)) this.downAge = 0;
     if (this.label(this.actionButton, p.up || p.action)) this.labelAge = 0;

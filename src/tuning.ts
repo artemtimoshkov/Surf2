@@ -341,6 +341,10 @@ export const tuning = {
     maxMultiplier: 10,
     ballWin: 20000, // winning the beach ball game. A good wave is worth about 12,000
     ballWinMagic: 50000, // winning it after a Magic Shake
+    petanqueWin: 20000, // beating Henri at pétanque...
+    petanqueWinMagic: 50000, // ...and after a Magic Shake
+    ringsWin: 10000, // rings on enough pegs...
+    ringsWinMagic: 25000,
     yogaPose: 1500, // for one yoga pose, held calmly from beginning to end
     yogaPerfect: 8000, // on top, for a whole class without falling over
     yogaMagic: 3, // yoga is worth this many times as much after a Magic Shake
@@ -713,6 +717,71 @@ export const tuning = {
     landingShadow: 0.42, // how dark the spot is where you will land
   },
 
+  /** Throwing things, see game/throwing.ts. Metres, seconds, radians. */
+  throwing: {
+    turnRate: 0.16, // how quickly A and D turn your aim...
+    turnMax: 0.6, // ...and how far
+    fill: 1.55, // seconds of holding W for a throw with all your strength
+    shortest: 0.12, // shorter than this was no throw
+    tremble: 0.011, // how much your aim wanders by itself
+    magic: 3, // times that after a Magic Shake
+    gravity: 9.8,
+    slope: 0.55, // how much a rolling boule feels the slopes of the beach. 1 = all of it
+    handAhead: 0.55, // where it leaves your hand
+    handRight: 0.32,
+    handHigh: 1.25,
+    // The camera: behind you...
+    viewBack: 4.6,
+    viewSide: 1.9,
+    viewUp: 3.5,
+    // ...and where it lands
+    watchBack: 4.2,
+    watchUp: 3.4,
+    viewRate: 3.2, // how quickly it goes from one to the other
+    line: [1.4, 4.2], // the line on the sand that shows your aim, from and to
+  },
+  petanque: {
+    reach: 5.5, // metres from the middle line: close enough to join in
+    each: 3, // boules for each player
+    points: 3, // so many win
+    size: 0.2, // a boule, across
+    jackSize: 0.11,
+    jackWeight: 0.2, // a boule weighs 1
+    bounce: 0.55, // of boules against each other
+    boule: { speed: [4.6, 9.4], up: 0.66, keep: 0.42, drag: 2.3 }, // m/s at no strength and at all of it, how steep, what is left of it after landing, and what the sand takes away
+    jack: { speed: [4, 9], up: 0.6, keep: 0.3, drag: 1.6 },
+    sweet: 0.03, // half of the green part on the bar
+    apart: 1.7, // between the two of you
+    length: 13, // of the pitch
+    width: 4.2,
+    jackFrom: 6.4, // the jack is between here...
+    jackTo: 9.2, // ...and here
+    jackSide: 0.9, // and this far to the left or right
+    // How good the others are: how far off they aim (radians) and how far off their strength is. Smaller = better
+    henri: [0.006, 0.008],
+    idle: [0.03, 0.045], // while you are not playing
+    shootAt: 0.17, // closer than this to the jack, and Henri may try to knock your boule away...
+    shootChance: 0.6, // ...this often
+    countTime: 2.6, // seconds to look at the result
+    pickTime: 2.2,
+    overTime: 3.4,
+  },
+  rings: {
+    reach: 5.5,
+    each: 5, // rings
+    need: 4, // pegs with a ring, to win
+    pegs: [[4.2, 0], [5, -0.62], [5, 0.62], [5.8, 0], [6.6, 0]], // ahead and across
+    middle: 3.4, // from where you throw to the middle of the place
+    pegHigh: 0.52,
+    inner: 0.165, // the hole of a ring: how far off you can be
+    outer: 0.235,
+    thick: 0.05,
+    ring: { speed: [4, 8.6], up: 0.8, keep: 0.12, drag: 4 },
+    kai: [0.02, 0.022], // like `henri`
+    pickTime: 2,
+    overTime: 3,
+  },
+
   /** People walking about on the beach, see game/beachLife.ts. Looks only. Metres and seconds; [from, to] = something in between. */
   // The beach ball game. [first, last] = at the first hits, and when it is as hard as it gets
   ball: {
@@ -767,6 +836,7 @@ export const tuning = {
     parties: 20, // groups of one to three people...
     apart: 15, // ...with about this much coast each. More parties or less room = busier
     roam: 22, // how far they go from the middle of their piece of coast
+    elsewhere: 6, // beach ball is played this far from the yoga class, the boules and the rings
     low: 7.5, // from the waterline up the beach: this is where they are...
     high: 24, // ...up to here
     pace: 1.75, // m/s, a stroll

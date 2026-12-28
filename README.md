@@ -2,7 +2,7 @@
 
 Arcade, third-person surfing in the browser, with a look like a modern console game. Vite + TypeScript + Three.js, no physics engine.
 
-One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past people who stroll, chat, sunbathe, toss their hair, play ball, do yoga and buy shakes. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your points and your best wave ever are kept in this browser.
+One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past people who stroll, chat, sunbathe, toss their hair, play ball, throw boules and rings, do yoga and buy shakes. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your points and your best wave ever are kept in this browser.
 
 ```bash
 npm install
@@ -18,9 +18,10 @@ npm run build    # type-check and build the static site into dist/
 | S or down arrow | Walking and swimming: go backwards. Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
 | A / D or left / right arrows | Walking and swimming: turn. Riding: drop / climb. In the air: spin |
 | Space | Swimming: dive, and press again to come up (after 3 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
-| E | At the Magic Shake shack: buy one and drink it. At people with a beach ball or at the yoga class: join in |
+| E | At the Magic Shake shack: buy one and drink it. At people with a beach ball, at the yoga class, the boules or the rings: join in |
 | W A S D | Playing ball: hit it, when the ring closes round the key |
 | W S + A D | Yoga: hold the pose with W or S, keep your balance with A and D |
+| A D + W | Pétanque and rings: aim with A and D, hold W to swing back, let go to throw |
 | R | After a fall or on the beach: straight back to where the waves start. You keep your score, and the day goes on |
 | Click and drag | Look around. The camera swings back behind you once you move. Wrong way round for you? Pause, Controls, Reverse X axis or Reverse Y axis |
 | P or Escape | Pause: your records, sound, full screen and the controls |
@@ -30,6 +31,10 @@ npm run build    # type-check and build the static site into dist/
 **Beach ball:** walk up to people with a ball and press E. The ball comes to you high (W), low (S), left (A) or right (D). Press that key when the white ring closes round it. Every hit makes it faster. Hit it just right and it flies off as a smash, which the others often miss. One mistake and you are out. The last one standing wins 20,000 points, or 50,000 after a Magic Shake.
 
 **Yoga:** there is a class on the beach at every surf spot, not far from the shack. Walk up, press E, and follow the teacher through eight poses. Two things at once: hold the key on the bar (W for poses up high, S for those down low), and keep it in the middle with A and D, because it rolls to the side you are leaning to. Every pose is worth up to 1,500 points, the calmer the more. A whole class without falling over gives 8,000 on top. After a Magic Shake you sway a lot more, and everything counts three times.
+
+**Pétanque:** the pitch is near the shack. You and Henri have three boules each, and whoever gets closest to the little red jack scores: one point for every boule that is closer than the best of the other. Three points win 20,000 points, or 50,000 after a Magic Shake. It is not one throw each: whoever is further away throws, until they are closer. The dots on the sand show where you aim, and the green on the bar is the strength that reaches the jack. You can knock boules out of the way, and so can Henri.
+
+**Ring toss:** five rings, five pegs, a little beyond the yoga class. Get rings on four different pegs to win 10,000 points, or 25,000 after a Magic Shake. The green on the bar belongs to the free peg you are pointing at.
 
 **The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 
@@ -85,6 +90,9 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/tripView.ts` | Melts the picture: purple, trails, the kaleidoscope sky |
 | `src/render/shacks.ts` | The Magic Shake shack |
 | `src/game/beachBall.ts` | The beach ball game: rallies, timing, and how it gets harder |
+| `src/game/throwing.ts` | How to throw something: your arm, how things fly and roll, and the sums for a perfect throw |
+| `src/game/petanque.ts`, `ringToss.ts` | The rules of both games, and how good Henri is |
+| `src/render/tossView.ts`, `throwMotion.ts` | The pitch, boules, pegs and rings, and the arm that throws them |
 | `src/game/yoga.ts` | The yoga class: its clock, your balance, and what it is worth |
 | `src/render/yogaPoses.ts`, `yogi.ts`, `yogaView.ts` | What every pose looks like, how a body gets from one to the next, and the class on its mats |
 | `src/render/turning.ts` | How knees, elbows, heads, hands and feet turn from one yoga pose to the next without flipping over |

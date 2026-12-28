@@ -1,7 +1,8 @@
 import { tuning } from '../tuning';
 import { clamp, damp, hash, lerp } from '../utils/math';
-import { bump, counterNear } from '../wave/beach';
+import { bump, counterNear, isSwept, toFun } from '../wave/beach';
 import { groundAt } from '../wave/ground';
+import type { Swing } from './throwing';
 
 /**
  * LIFE ON THE BEACH
@@ -56,6 +57,10 @@ export class Beachgoer {
   /** Hands up, the ball is coming: 0..1, and seconds since the last touch. */
   reach = 0;
   sinceHit = 9;
+  /** Throwing something, see throwing.ts. */
+  swing: Swing | null = null;
+  /** Down to pick something up: 0..1. */
+  bend = 0;
   /** Seconds the drink still lasts. */
   cup = 0;
   private nextSip = 3;
@@ -314,6 +319,8 @@ export class Party {
       z = this.home + any(-b.roam, b.roam);
       const shack = counterNear(z);
       if (Math.hypot(shore + x - shack.x, z - shack.z) < 5 + room) continue; // that is where you order
+      if (isSwept(x, z)) continue; // yoga, boules or rings
+      if (this.sporty && toFun(z) < b.elsewhere) continue; // you could not tell which game you are asked to join
       const test = { x: shore + x, z };
       bump(test, room);
       if (test.z === z && test.x === shore + x) break;
@@ -524,7 +531,7 @@ export class BeachLife {
     const { parties } = this;
     // One party a frame is plenty: they walk slowly.
     const a = parties[this.frame % parties.length];
-    if (!a.strolls) return;
+    if (!a.strolls || isSwept(a.people[0].x, a.people[0].z)) return; // not in the middle of a game
     for (const other of parties) {
       if (other === a || !other.strolls) continue;
       const far = Math.hypot(a.people[0].x - other.people[0].x, a.people[0].z - other.people[0].z);

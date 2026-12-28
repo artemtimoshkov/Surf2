@@ -1,6 +1,7 @@
 import { tuning } from '../tuning';
 import { damp, lerp } from '../utils/math';
 import type { BallKey } from '../game/beachBall';
+import type { Swing } from '../game/throwing';
 import type { YogaPose } from '../game/yoga';
 import { groundAt } from '../wave/ground';
 import type { Wave } from '../wave/wave';
@@ -49,6 +50,8 @@ export interface Rider {
   readonly yoga?: Yoga;
   /** Your part in the beach ball game. */
   readonly volley?: Volley;
+  /** You with something to throw. */
+  readonly toss?: Toss;
 }
 
 /** What your body does in the yoga class. */
@@ -57,6 +60,15 @@ export interface Yoga {
   pose: YogaPose;
   lean: number; // out of balance, -1..1
   slope: { x: number; z: number }; // of the mat: up per metre along x and along z
+}
+
+/** What your body does in pétanque and ring toss. */
+export interface Toss {
+  on: number; // 0..1: the board is on the sand, and your hands are free
+  ready: number; // 0..1: your turn
+  swing: Swing;
+  cheer: number;
+  rise: number; // how much higher the sand is where your board lies
 }
 
 /** What your body does while you play ball. All of it 0..1, except where you look. */

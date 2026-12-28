@@ -5,7 +5,7 @@ import marksUrl from '../assets/beach/marks.jpg';
 import type { Player } from '../player/player';
 import { tuning } from '../tuning';
 import { hash, lerp, smoothstep } from '../utils/math';
-import { classNear, palms, sitters, shacks, sunbathers, towers, umbrellas, type PropRow } from '../wave/beach';
+import { isSwept, palms, sitters, shacks, sunbathers, towers, umbrellas, type PropRow } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import { texture } from './assets';
 import { PACKED_NORMAL, PACKED_ROUGHNESS } from './beachMaterial';
@@ -52,8 +52,7 @@ export function makeFlotsam() {
     // Weed lies in mats, stretched along the line. Everything else lies any way it likes.
     lie(d, inland, along, weed(id) ? Math.PI / 2 + Math.cos(along * 0.11) * 0.14 + (hash(id * 6.1) - 0.5) * 0.7 : hash(id * 6.1) * 6.3);
     const size = weed(id) ? lerp(0.35, 0.85, hash(id * 4.3)) : lerp(0.16, 0.34, hash(id * 4.3) ** 2);
-    const swept = inland > classNear(along).inland - 7.5 && Math.abs(along - classNear(along).z) < 6; // clean sand for the yoga class
-    d.scale.set(size * (weed(id) ? lerp(1.3, 2.4, hash(id * 5.9)) : 1), 1, size).multiplyScalar(swept ? 0 : 1);
+    d.scale.set(size * (weed(id) ? lerp(1.3, 2.4, hash(id * 5.9)) : 1), 1, size).multiplyScalar(isSwept(inland, along) ? 0 : 1);
   }, (id) => {
     const which = weed(id) ? 8 + Math.floor(hash(id * 9.7) * 4) : [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 15, 15][Math.floor(hash(id * 9.7) * 14)];
     return cell.setRGB((which % 4) / 4, (3 - Math.floor(which / 4)) / 4, lerp(0.9, 1.4, hash(id * 7.3)));

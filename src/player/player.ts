@@ -2,7 +2,7 @@ import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
 import { makeSlice } from '../wave/wave';
-import { drift, makeFloater, type Rider, toss, type Volley, type Yoga } from './rider';
+import { drift, makeFloater, type Rider, toss, type Toss, type Volley, type Yoga } from './rider';
 import { bump } from '../wave/beach';
 import { depthAt, groundAt } from '../wave/ground';
 
@@ -290,7 +290,12 @@ export class Player implements Rider {
       x: this.x + (-Math.sin(this.heading) * this.speed + (washed ? w.shove * wave.foam : 0)) * dt,
       z: this.z + Math.cos(this.heading) * this.speed * dt,
     };
+    // Out of anything solid. A little quicker than you can run into it, but no jump if you start in the middle of it, like after a game.
+    const { x, z } = place;
     bump(place, 0.5);
+    const out = Math.min(1, (w.speed * 1.2 * dt) / Math.max(1e-6, Math.hypot(place.x - x, place.z - z)));
+    place.x = lerp(x, place.x, out);
+    place.z = lerp(z, place.z, out);
     // Our frame moves with the wave, see `swim`.
     this.u = place.x - this.wave.x - tuning.wave.travelSpeed * dt;
     this.z = place.z;
@@ -304,8 +309,8 @@ export class Player implements Rider {
   }
 
   /**
-   * PLAYING BALL, OR YOGA. You do not steer: a few steps to your place in the ring or on the mat, and then you stay there. Your
-   * board waits on the sand.
+   * PLAYING SOMETHING, OR YOGA. You do not steer: a few steps to your place in the game or on the mat, and then you stay
+   * there. Your board waits on the sand.
    */
   standAt(x: number, z: number, heading: number, dt: number) {
     const ease = damp(4, dt);
@@ -329,6 +334,7 @@ export class Player implements Rider {
   drinking = 0;
   readonly yoga: Yoga = { on: 0, pose: 'mountain', lean: 0, slope: { x: 0, z: 0 } };
   readonly volley: Volley = { free: 0, reach: 0, key: 'up', hit: 0, cheer: 0, look: { right: 0, up: 0, front: 1 } };
+  readonly toss: Toss = { on: 0, ready: 0, swing: { back: 0, since: 9 }, cheer: 0, rise: 0 };
 
   /** True once for every step, for a sound. In the water each one splashes. */
   steps(dt: number): boolean {

@@ -28,6 +28,7 @@
 #hud [data-part='balance'] p { border-radius: 9px; background: #3b0a75; box-shadow: 0 0 0 3px #fff; }
 #hud [data-part='balance'] i { border-radius: 9px; background: #3dffb0; }
 #hud [data-part='balance'] b { color: #3b0a75; background: #3dffb0; box-shadow: 0 0 0 4px #3b0a75, 0 0 0 7px #fff; }
+#hud [data-part='balance'] b::after { background: #fff; box-shadow: 0 0 0 3px #3b0a75; }
 #hud [data-part='balance'] .press { background: #f9f871; animation: hop 0.45s ease-in-out infinite; }
 #hud [data-part='balance'] kbd { background: #fff; animation: none; opacity: 0.75; }
 #hud [data-part='balance'] .help { background: #f9f871; opacity: 1; scale: 1.35; }

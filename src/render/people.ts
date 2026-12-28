@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { hash } from '../utils/math';
-import type { YogaClass } from '../game/yoga';
 import { type Ball, type Beachgoer, BeachLife } from '../game/beachLife';
+import type { Game } from '../game/game';
 import { type PropRow, shacks, sitters, sunbathers } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import { bodies, Bodies, type Body, Person, type Who } from './bodies';
@@ -12,6 +12,7 @@ import { Walker } from './beachgoers';
 import { KINDS, type PoseKind, POSES, strikePose } from './poses';
 import { slopeAt } from './shapes';
 import { Pose, Skeleton } from './skeleton';
+import { PLAYERS, TossView } from './tossView';
 import { CLASS, YogaView } from './yogaView';
 
 const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));
@@ -72,9 +73,11 @@ export class People {
   private spots: Spots[] = [];
   private live: Live[];
   private bodies: Bodies;
-  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS, CLASS].flat()), 'moana'];
+  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS, CLASS, PLAYERS].flat()), 'moana'];
   private vendors: Person[] = [];
+  private life: BeachLife;
   private yoga: YogaView;
+  private toss: TossView;
   private towels: THREE.InstancedMesh;
   private cups: THREE.InstancedMesh;
   private balls: THREE.InstancedMesh;
@@ -84,24 +87,28 @@ export class People {
   private side = new THREE.Vector3();
   private ahead = new THREE.Vector3();
 
-  constructor(private life: BeachLife, yoga: YogaClass) {
+  /** `yourPalm`: the middle of your right hand in the scene, for what you throw. */
+  constructor({ beach: life, yoga, petanque, rings }: Game, yourPalm: (out: THREE.Vector3) => THREE.Vector3) {
+    this.life = life;
     this.spots.push(this.spot(sunbathers, 38), this.spot(sitters, 18));
     for (let i = 0; i < 2; i++) this.vendors.push(this.join('moana', 'serving'));
     const fixed = this.cast.length * KINDS.length; // so many rows of bones never change
     this.live = life.people.map((who, i) => this.wake(who, fixed + i));
     let row = fixed + this.live.length;
-    this.yoga = new YogaView(yoga, (who) => {
+    const joinIn = (who: Who) => {
       const person = this.join(who, 'leaning');
       Object.assign(person, { row: row++, sway: 0 }); // they move by themselves
       bodies[who].dyes.forEach((dye, i) => person.dyes[i].copy(dye));
       return person;
-    });
+    };
+    this.yoga = new YogaView(yoga, joinIn);
+    this.toss = new TossView(petanque, rings, joinIn, yourPalm);
     this.bodies = new Bodies(this.people, this.cast.map((who) => bodies[who]), row);
     strike(this.cast, this.bodies);
     this.towels = makeTowels(this.spots[0].count + this.spots[1].count);
     this.cups = props(makeCup(), this.live.length);
     this.balls = props(makeBall(), life.parties.length);
-    this.group.add(this.bodies.group, this.yoga.mats, this.towels, this.cups, this.balls);
+    this.group.add(this.bodies.group, this.yoga.mats, this.toss.group, this.towels, this.cups, this.balls);
   }
 
   update(shore: number, dt: number, time: number, camera: THREE.Camera) {
@@ -117,7 +124,8 @@ export class People {
     this.serve(z, time);
     this.live.forEach((one, i) => this.move(one, i, dt, camera));
     this.yoga.update(dt, shore, camera, this.bodies);
-    this.life.parties.forEach((party, i) => this.toss(party.ball, i, time));
+    this.toss.update(dt, shore, camera, this.bodies);
+    this.life.parties.forEach((party, i) => this.play(party.ball, i, time));
     for (const list of [this.cups, this.balls]) list.instanceMatrix.needsUpdate = true;
     this.bodies.moved();
     // Camera far up the coast? Then so are they: positions are measured from the shore's own z = 0.
@@ -162,7 +170,7 @@ export class People {
     this.cups.setMatrixAt(i, d.matrix);
   }
 
-  private toss(ball: Ball | null, i: number, time: number) {
+  private play(ball: Ball | null, i: number, time: number) {
     const d = this.dummy;
     d.scale.setScalar(ball ? tuning.beachLife.ballSize : 0);
     if (ball) {

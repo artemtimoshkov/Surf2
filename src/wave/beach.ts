@@ -46,23 +46,49 @@ export const STUDENTS: [number, number][] = [[-0.4, -3.75], [-0.4, -1.25], [-0.4
 /** One yoga class at every surf spot. */
 export const classes: PropRow = {
   gap: tuning.coast.spotGap,
-  at: (id) => {
-    const z = id * tuning.coast.spotGap + CLASS_AT;
-    // Not under a lifeguard.
-    return { inland: 17, z: nearest(towers, z) < 13 ? z - 24 : z, scale: 1 };
-  },
+  at: (id) => ({ inland: 17, z: noTower(id * tuning.coast.spotGap + CLASS_AT, 14), scale: 1 }),
   solid: [TEACHER, ...STUDENTS].map(([x, z]) => [x, z, 0.75]),
 };
 /** The yoga class nearest to `z`. */
 export const classNear = (z: number) => classes.at(Math.round((z - CLASS_AT) / classes.gap));
-const toClass = (z: number) => Math.abs(z - classNear(z).z);
+
+const PITCH_AT = 48; // metres along the coast from the middle of the surf spot
+/** One pétanque pitch at every surf spot, on the other side of the shack. It lies along the coast. */
+export const pitches: PropRow = {
+  gap: tuning.coast.spotGap,
+  at: (id) => ({ inland: 16, z: noTower(id * tuning.coast.spotGap + PITCH_AT, 20), scale: 1 }),
+  // Walk round it, please. The end where they throw is open.
+  solid: [...[-4.2, -2.1, 0, 2.1].map((z): [number, number, number] => [0, z, 2]), [-0.85, 5.5, 0.4], [0.85, 5.5, 0.4]], // and the two players
+};
+export const pitchNear = (z: number) => pitches.at(Math.round((z - PITCH_AT) / pitches.gap));
+
+const RINGS_AT = -58;
+/** And one place to throw rings, beyond the yoga class. */
+export const ringPlaces: PropRow = {
+  gap: tuning.coast.spotGap,
+  at: (id) => ({ inland: 16, z: noTower(id * tuning.coast.spotGap + RINGS_AT, 12), scale: 1 }),
+  solid: [[0, 0.5, 1.2], [0, 2, 1.4], [0, 3.4, 1.1], [0, -1.2, 1], [0, -3.4, 0.6]], // the pegs, and nobody walks in front of who throws
+};
+export const ringsNear = (z: number) => ringPlaces.at(Math.round((z - RINGS_AT) / ringPlaces.gap));
+
+/** `z`, or the nearest place that has `room` between its middle and a lifeguard, and is not in front of the shack. The camera has to fit in as well. */
+const noTower = (z: number, room: number) => {
+  const tower = towers.at(Math.round((z - 60) / towers.gap)).z;
+  if (Math.abs(z - tower) >= room) return z;
+  const [one, two] = [tower - room, tower + room].sort((a, b) => Math.abs(a - z) - Math.abs(b - z));
+  return toShack(one) > 14 ? one : two;
+};
+/** Metres along the coast to the edge of the nearest place where people do something together. */
+export const toFun = (z: number) => Math.min(Math.abs(z - classNear(z).z) - 6, Math.abs(z - pitchNear(z).z) - 7.5, Math.abs(z - ringsNear(z).z) - 5);
+/** Sand that somebody keeps clean. */
+export const isSwept = (inland: number, z: number) => inland > classNear(z).inland - 7.5 && toFun(z) < 0;
 
 export const palms: PropRow = {
   gap: 11,
   at: (id) => {
     const z = id * 11 + hash(id * 1.3) * 8;
     // Most grow along the edge of the jungle, a few out on the sand.
-    const onSand = hash(id * 2.7) < 0.22 && toShack(z) > 9 && toClass(z) > 8;
+    const onSand = hash(id * 2.7) < 0.22 && toShack(z) > 9 && toFun(z) > 2;
     return { inland: onSand ? lerp(28, 42, hash(id * 7.1)) : lerp(48, 80, hash(id * 7.1)), z, scale: lerp(0.8, 1.35, hash(id * 3.7)) };
   },
   solid: [[0, 0, 0.6]],
@@ -73,7 +99,7 @@ export const umbrellas: PropRow = {
   at: (id) => {
     const z = id * 9 + hash(id * 2.9) * 7;
     const inland = lerp(15, 34, hash(id * 4.3));
-    return { inland: toShack(z) < 9 || toClass(z) < 9 ? 37 + inland * 0.1 : inland, z, scale: 1 }; // behind the shack or the yoga class, not in it
+    return { inland: toShack(z) < 9 || toFun(z) < 3 ? 37 + inland * 0.1 : inland, z, scale: 1 }; // behind the shack or the yoga class, not in it
   },
   solid: [[0, 0, 0.2]],
 };
@@ -86,8 +112,8 @@ export const towers: PropRow = {
 
 /** Metres along the coast to the nearest of these. */
 const nearest = (row: PropRow, z: number) => Math.min(...[-1, 0, 1].map((k) => Math.abs(z - row.at(Math.round(z / row.gap) + k).z)));
-/** Nobody chills in the middle of the shack, of the yoga class, or under a tower. */
-const free = (z: number) => toShack(z) > 8 && toClass(z) > 9 && nearest(towers, z) > 7;
+/** Nobody chills in the middle of the shack, of a game, or under a tower. */
+const free = (z: number) => toShack(z) > 8 && toFun(z) > 3 && nearest(towers, z) > 7;
 const NOBODY = 0; // their `scale`
 
 /** People taking it easy. Some lie next to an umbrella... */
@@ -111,7 +137,7 @@ export const sitters: PropRow = {
   solid: [[0, 0, 0.5]],
 };
 
-const ROWS = [palms, umbrellas, towers, shacks, classes, sunbathers, sitters];
+const ROWS = [palms, umbrellas, towers, shacks, classes, pitches, ringPlaces, sunbathers, sitters];
 
 /** Push somebody of size `body` out of anything solid, so you slide round things instead of getting stuck. */
 export function bump(place: { x: number; z: number }, body: number) {

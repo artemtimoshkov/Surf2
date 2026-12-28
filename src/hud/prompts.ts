@@ -1,5 +1,6 @@
 import type { BallKey } from '../game/beachBall';
 import type { Game } from '../game/game';
+import type { ThrowGame } from '../game/throwing';
 import { tuning } from '../tuning';
 
 /** The four keys of the beach ball game, as letters and for thumbs. */
@@ -33,8 +34,12 @@ export function promptsFor(game: Game): Prompts {
       if (game.atShack) p.action = 'buy a shake';
       else if (game.ballParty) p.action = 'play ball';
       else if (game.atYoga) p.action = 'do yoga';
+      else if (game.throwGame) p.action = nameOf(game, game.throwGame);
       break;
     case 'volley':
+      p.back = 'stop playing';
+      break;
+    case 'throwing':
       p.back = 'stop playing';
       break;
     case 'yoga':
@@ -64,3 +69,5 @@ export function promptsFor(game: Game): Prompts {
   }
   return p;
 }
+
+export const nameOf = (game: Game, which: ThrowGame) => (which === game.petanque ? 'play pétanque' : 'throw rings');
