@@ -142,6 +142,8 @@ export const tuning = {
 
   /** The Magic Shake, and what comes after it. */
   trip: {
+    keyBlur: 3, // the beach ball key after a shake: pixels of blur...
+    keyDrift: 48, // ...and how many pixels it wanders about
     duration: 120, // seconds from the first sip until you are yourself again
     kickIn: 20, // of which this long to come up...
     fadeOut: 30, // ...and this long to come down
@@ -338,6 +340,7 @@ export const tuning = {
     repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
     maxMultiplier: 10,
     ballWin: 50000, // winning the beach ball game. A good wave is worth about 12,000
+    magicWin: 3, // times this much if you win it after a Magic Shake
   },
 
   /** Paddling in. */

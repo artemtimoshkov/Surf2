@@ -62,6 +62,7 @@ export class Hud {
     this.set(parts.score, (score.total ? number(score.total) : '') + stake);
     // Even the words sway after a Magic Shake.
     const { level, time } = game.trip;
+    this.root.classList.toggle('magic', level > 0.15);
     this.root.style.transform = level > 0 ? `rotate(${Math.sin(time * 0.7) * 1.6 * level}deg) scale(${1 + Math.sin(time * 0.9) * 0.02 * level})` : '';
     parts.vignette.style.opacity = player.inBarrel ? '1' : '0'; // CSS does the fading
     for (const p of score.popups) this.pop(p);
@@ -102,13 +103,14 @@ export class Hud {
 
   /** How the ball game ended. */
   private verdict() {
-    const { won, verdict } = this.game.ball;
-    return won ? `${verdict} <b>+${number(tuning.score.ballWin)}</b>` : verdict;
+    const { ball, ballPrize, magicWin } = this.game;
+    if (!ball.won) return ball.verdict;
+    return `${magicWin ? 'You win on magic!' : ball.verdict} <b>+${number(ballPrize)}</b>`;
   }
 
   /** The key to press, and a ring that closes round it. When they meet, that is the moment. */
   private ball() {
-    const { ball, wave } = this.game;
+    const { ball, wave, trip } = this.game;
     const el = this.parts.ball;
     const [key, ring] = el.children as unknown as HTMLElement[];
     const { asking, touch } = ball;
@@ -120,6 +122,13 @@ export class Hud {
       const shown = mirrored(asking ? ball.key : touch.key, wave.spec.dir);
       this.set(key, (this.isTouch() ? ARROWS : LETTERS)[shown]);
     }
+    // After a Magic Shake it wanders about, leans, swells and blurs. The ring goes along, so the timing stays honest.
+    const { level, time: t } = trip;
+    const { keyBlur, keyDrift } = tuning.trip;
+    el.style.translate = `${(Math.sin(t * 2.3) + 0.5 * Math.sin(t * 5.1)) * keyDrift * level}px ${(Math.cos(t * 1.9) - 0.6) * 0.6 * keyDrift * level}px`;
+    key.style.rotate = `${Math.sin(t * 3.7) * 28 * level}deg`;
+    key.style.scale = `${1 + 0.16 * Math.sin(t * 4.3) * level} ${1 - 0.16 * Math.sin(t * 4.3) * level}`;
+    el.style.filter = level > 0 ? `blur(${(keyBlur * level * (0.8 + 0.2 * Math.sin(t * 2.9))).toFixed(1)}px)` : '';
     if (asking) ring.style.transform = `scale(${1 + Math.max(-0.25, ball.left) * tuning.ball.ringSize})`;
   }
 

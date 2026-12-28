@@ -240,6 +240,10 @@ export class Game {
     return this.state === 'walking' && !this.atShack ? this.beach.ballNear(this.player.x, this.player.z) : null;
   }
 
+  /** What the last win was worth, and was it under the influence of a Magic Shake? */
+  ballPrize = 0;
+  magicWin = false;
+
   private startBall() {
     const party = this.ballParty;
     if (!party) return;
@@ -358,7 +362,10 @@ export class Game {
         player.u += sea.follow(player.u);
         for (const news of ball.takeNews()) {
           this.sounds.push(BALL_SOUNDS[news]);
-          if (news === 'won') this.score.win(tuning.score.ballWin);
+          if (news !== 'won') continue;
+          this.magicWin = this.trip.active;
+          this.ballPrize = tuning.score.ballWin * (this.magicWin ? tuning.score.magicWin : 1);
+          this.score.win(this.ballPrize);
         }
         if (!ball.playing) this.go('walking');
       },

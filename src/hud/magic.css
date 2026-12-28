@@ -25,6 +25,11 @@
 #hud .good b { background: #3dffb0; animation: pop 0.35s ease-out forwards; }
 #hud .perfect b { background: var(--goo) 0 0 / 300% 100%; animation: pop 0.35s ease-out forwards; }
 #hud .bad b { background: #ff5a4a; animation: shake 0.12s linear infinite; }
+/* After a Magic Shake everything about it is purple, and you see the letter three times. */
+#hud.magic [data-part='ball'] b { color: #f3c4ff; background: #7a1fe0; text-shadow: 9px -5px 0 rgba(255, 80, 230, 0.55), -9px 6px 0 rgba(90, 200, 255, 0.5); }
+#hud.magic [data-part='ball'] i { border-color: #c77bff; }
+#hud.magic .hit b { background: #d42bff; }
+#hud.magic .hit i { border-color: #ff8af5; }
 kbd { padding: 0.1em 0.5em; border-radius: 50% 46% 54% 48%; color: #3b0a75; background: #f9f871; animation: hop 0.9s ease-in-out infinite; }
 #hud [data-part='keys'] span:nth-child(2n) kbd { background: #3dffb0; animation-delay: -0.4s; }
 #hud [data-part='keys'] span:nth-child(3n) kbd { background: #ff7bd0; animation-delay: -0.6s; }
@@ -60,3 +65,4 @@ kbd { padding: 0.1em 0.5em; border-radius: 50% 46% 54% 48%; color: #3b0a75; back
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; } }
 /* The font has no arrows, so these come from whatever the phone has. Make them as fat as the letters. */
 .touching #hud [data-part='ball'] b, #touch .pads button { font-family: sans-serif; -webkit-text-stroke: 3px currentColor; }
+.touching #hud [data-part='ball'] b { font-size: 3.4em; }
