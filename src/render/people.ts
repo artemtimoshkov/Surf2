@@ -18,8 +18,8 @@ const SITTING: Who[] = ['freya', 'kai', 'ines', 'sofia', 'rosa', 'mei', 'sam', '
 const GUESTS = [LYING, SITTING];
 /** Those who walk about, party by party: see SIZES and SPORTY in game/beachLife.ts. */
 const WALKERS: Who[][] = [
-  ['sofia', 'kai'], ['rosa'], ['freya'], ['mei', 'finn', 'ines'], ['sam'], ['amara', 'zoe'], ['sofia'], ['freya', 'maya'],
-  ['mei', 'ravi'], ['ines'], ['otto'], ['sofia', 'kai', 'freya'], ['amara'], ['ines', 'mei'], ['zoe'], ['lani', 'finn'],
+  ['sofia', 'kai'], ['rosa'], ['freya'], ['mei', 'finn', 'ines'], ['sam'], ['amara', 'zoe'], ['sofia'], ['freya', 'maya', 'sam'],
+  ['mei', 'ravi'], ['ines'], ['otto'], ['sofia', 'kai', 'freya'], ['amara'], ['ines', 'mei'], ['zoe'], ['lani', 'finn', 'sofia'],
   ['freya', 'sofia'], ['mei'], ['amara'], ['ines', 'sam', 'sofia'],
 ];
 /** They love a bit of attention: see `glamorous` in game/beachLife.ts. */

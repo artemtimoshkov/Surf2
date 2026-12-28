@@ -1,5 +1,6 @@
 import { tuning } from '../tuning';
 import { damp, lerp } from '../utils/math';
+import type { BallKey } from '../game/beachBall';
 import { groundAt } from '../wave/ground';
 import type { Wave } from '../wave/wave';
 
@@ -43,6 +44,18 @@ export interface Rider {
   readonly isWet: boolean;
   /** 0..1, a Magic Shake at the lips. Only you do that. */
   readonly drinking?: number;
+  /** Your part in the beach ball game. */
+  readonly volley?: Volley;
+}
+
+/** What your body does while you play ball. All of it 0..1, except where you look. */
+export interface Volley {
+  free: number; // the board is on the sand, and your hands are free
+  reach: number; // hands out for the ball...
+  key: BallKey; // ...on this side
+  hit: number; // the push at the end
+  cheer: number;
+  look: { right: number; up: number; front: number };
 }
 
 /** A fall begins: throw body and board into the air, each its own way. `vz` is the speed down the line. */

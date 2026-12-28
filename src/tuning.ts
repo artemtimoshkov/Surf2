@@ -707,6 +707,30 @@ export const tuning = {
   },
 
   /** People walking about on the beach, see game/beachLife.ts. Looks only. Metres and seconds; [from, to] = something in between. */
+  // The beach ball game. [first, last] = at the first hits, and when it is as hard as it gets
+  ball: {
+    reach: 6.5, // metres from the middle of their ring: close enough to join in
+    ring: 3.3, // from the middle to each player
+    flight: [1.55, 0.62], // seconds from one to the next
+    window: [0.18, 0.07], // seconds too early or too late that still count
+    readTime: [1.3, 0.58], // seconds before it arrives that you see the key
+    heatHits: 14, // after this many hits it is about two thirds of the way to `last`
+    coolDown: 0.65, // how much of that stays after somebody dropped it
+    perfect: 0.38, // the middle part of the window: a smash...
+    smash: 0.85, // ...which flies in this much of the time...
+    smashMistakes: 2.6, // ...and makes them miss this much more often
+    mistakes: [0.005, 0.1], // how often the others miss
+    toYou: 0.5, // how often the ball comes to you...
+    waitTurns: 2, // ...and at the latest after this many flights to others
+    gravity: 5, // m/s2. It is a light ball
+    serveAfter: 1.3, // seconds before a new ball
+    pause: 1.6, // seconds after somebody dropped it
+    viewDeg: 13, // the camera stands a little to one side, so that you do not hide who is across from you...
+    viewUp: 1.6, // ...and this many metres higher than usual
+    ringSize: 2.4, // the closing ring: how much bigger than the key one second before
+    lostPause: 1.5,
+    wonPause: 3.2,
+  },
   beachLife: {
     parties: 20, // groups of one to three people...
     apart: 15, // ...with about this much coast each. More parties or less room = busier

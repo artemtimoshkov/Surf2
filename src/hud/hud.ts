@@ -1,12 +1,13 @@
 import type { Game, StateName } from '../game/game';
 import type { Popup } from '../game/score';
 import { tuning } from '../tuning';
-import { promptsFor } from './prompts';
+import { mirrored } from '../game/beachBall';
+import { ARROWS, LETTERS, promptsFor } from './prompts';
 import './hud.css';
 
 const LEARNING = 9; // seconds each state shows all its keys. After that only the ones that matter
 
-type Part = 'timing' | 'sweet' | 'marker' | 'note' | 'offer' | 'keys' | 'fade' | 'score' | 'popups' | 'vignette';
+type Part = 'timing' | 'sweet' | 'marker' | 'note' | 'offer' | 'ball' | 'keys' | 'fade' | 'score' | 'popups' | 'vignette';
 export const number = (n: number) => Math.round(n).toLocaleString('en-GB');
 
 /**
@@ -32,6 +33,7 @@ export class Hud {
       <div data-part="popups"></div>
       <div data-part="timing"><i data-part="sweet"></i><b data-part="marker"></b></div>
       <div data-part="note"></div>
+      <div data-part="ball"><b></b><i></i></div>
       <div data-part="offer"></div>
       <div data-part="keys"></div>
       <div data-part="fade"></div>`;
@@ -50,8 +52,10 @@ export class Hud {
       return;
     }
     this.set(parts.keys, this.keys());
-    this.set(parts.offer, game.atShack && !this.isTouch() ? 'Press <kbd>E</kbd> to buy a shake' : '');
-    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : '');
+    const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : '';
+    this.set(parts.offer, offer && !this.isTouch() ? `Press <kbd>E</kbd> ${offer}` : '');
+    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? game.ball.verdict : '');
+    this.ball();
 
     const onWave = state === 'riding' || state === 'airborne';
     const stake = onWave && score.pot >= 1 ? ` <i>+${number(score.pot)}${score.multiplier > 1 ? ` ×${score.multiplier}` : ''}</i>` : '';
@@ -94,6 +98,23 @@ export class Hud {
     // On the beach you may want to stay, so there it goes away like the others.
     if (does.back && (state !== 'walking' || practice < LEARNING)) hints.push(hint(does.back, 'R'));
     return hints.join('');
+  }
+
+  /** The key to press, and a ring that closes round it. When they meet, that is the moment. */
+  private ball() {
+    const { ball, wave } = this.game;
+    const el = this.parts.ball;
+    const [key, ring] = el.children as unknown as HTMLElement[];
+    const { asking, touch } = ball;
+    // After your touch the key pops, or shakes if it was no good.
+    const after = ball.playing && !asking && touch.age < 0.35;
+    const good = after && !ball.verdict;
+    el.className = asking ? (Math.abs(ball.left) < ball.window ? 'hit' : 'wait') : after ? (good ? (touch.perfect ? 'perfect' : 'good') : 'bad') : '';
+    if (asking || after) {
+      const shown = mirrored(asking ? ball.key : touch.key, wave.spec.dir);
+      this.set(key, (this.isTouch() ? ARROWS : LETTERS)[shown]);
+    }
+    if (asking) ring.style.transform = `scale(${1 + Math.max(-0.25, ball.left) * tuning.ball.ringSize})`;
   }
 
   /** A few words that float up and remove themselves. */

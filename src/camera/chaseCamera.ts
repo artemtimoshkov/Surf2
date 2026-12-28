@@ -120,7 +120,7 @@ export class ChaseCamera {
     this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, close)), lerp(ease(c.followRate), 1, free * free));
     this.focusY = lerp(this.focusY, surferY * lerp(c.heightFollow, 1, Math.max(tube, free)), ease(c.followRate));
     const bias = (c.faceBiasDeg * (1 - tube) + c.showBiasDeg * show + c.glanceDeg * this.glance) * DEG;
-    const wantYaw = shot === 'free' ? (p.drinking > 0 ? c.drinkDeg * DEG : p.heading) : p.heading * c.yawFollow + bias;
+    const wantYaw = shot === 'free' ? (p.drinking > 0 ? c.drinkDeg * DEG : p.heading + tuning.ball.viewDeg * DEG * p.volley.free) : p.heading * c.yawFollow + bias;
     // Turn the short way round.
     const turn = Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw));
     this.yaw += turn * ease(shot === 'free' ? c.swimYawRate : c.yawRate);
@@ -137,7 +137,7 @@ export class ChaseCamera {
     let x = this.focusU - dirX * back + lerp(c.side + show * c.showSide, c.barrelSide, tube) * (1 - free);
     let z = p.z - dirZ * back + show * c.showAhead;
     const above = lerp(c.height, c.barrelHeight, tube);
-    let y = this.focusY + lerp(above, c.swimHeight, free);
+    let y = this.focusY + lerp(above, c.swimHeight + tuning.ball.viewUp * p.volley.free, free);
 
     // 3. Stay in front of the falling lip, never behind that curtain of water...
     // unless we are in the barrel, where behind the curtain is the whole point.

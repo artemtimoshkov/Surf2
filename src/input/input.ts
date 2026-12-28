@@ -1,4 +1,7 @@
+import type { BallKey } from '../game/beachBall';
 import type { Touch } from './touch';
+
+const DIRECTIONS: Record<string, BallKey> = { KeyW: 'up', ArrowUp: 'up', KeyA: 'left', ArrowLeft: 'left', KeyS: 'down', ArrowDown: 'down', KeyD: 'right', ArrowRight: 'right' };
 
 /** True while the user is typing a number into the tuning panel. */
 export const isTyping = (e: Event) => e.target instanceof HTMLInputElement;
@@ -8,6 +11,7 @@ export class Input {
   private held = new Set<string>();
   private spaceQueued = false;
   private useQueued = false;
+  private tapQueued: BallKey | null = null;
   private shortcuts = new Map<string, () => void>();
 
   constructor(private touch: Touch) {
@@ -23,6 +27,7 @@ export class Input {
           if (!e.repeat) this.spaceQueued = true;
         }
         if (e.code === 'KeyE' && !e.repeat) this.useQueued = true;
+        if (e.code in DIRECTIONS && !e.repeat) this.tapQueued = DIRECTIONS[e.code];
         if (!e.repeat) this.shortcuts.get(e.code)?.();
         this.held.add(e.code);
       },
@@ -49,6 +54,7 @@ export class Input {
   flush() {
     this.takeAction();
     this.takeUse();
+    this.takeTap();
   }
 
   get up(): boolean {
@@ -71,6 +77,13 @@ export class Input {
     const pressed = this.useQueued;
     this.useQueued = false;
     return pressed;
+  }
+
+  /** The direction that was pressed last, once per press. Left is left on the screen. */
+  takeTap(): BallKey | null {
+    const tap = this.tapQueued ?? this.touch.tap;
+    this.tapQueued = this.touch.tap = null;
+    return tap;
   }
 
   /** -1 = carve left, +1 = carve right, 0 = neither or both. */

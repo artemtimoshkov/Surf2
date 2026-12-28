@@ -1,5 +1,6 @@
 import type { Game } from '../game/game';
-import { promptsFor } from '../hud/prompts';
+import type { BallKey } from '../game/beachBall';
+import { ARROWS, promptsFor } from '../hud/prompts';
 import { tuning } from '../tuning';
 import { clamp } from '../utils/math';
 import './touch.css';
@@ -16,12 +17,15 @@ export class Touch {
   /** Switches on by itself the first time a finger is used. */
   active = window.matchMedia('(pointer: coarse)').matches;
   action = false;
+  /** One of the four buttons of the beach ball game. */
+  tap: BallKey | null = null;
 
   private layer = document.createElement('div');
   private downButton: HTMLButtonElement;
   private actionButton: HTMLButtonElement;
   private leftHint: HTMLElement;
   private rightHint: HTMLElement;
+  private pads: HTMLElement;
   private fingers = new Map<number, { job: Job; startX: number; x: number; y: number; time: number }>();
   private labelAge = 0; // seconds the big button has had its current label
   private downAge = 0; // and the left one
@@ -31,12 +35,14 @@ export class Touch {
     this.layer.id = 'touch';
     this.layer.innerHTML = `
       <span class="steer left"></span><span class="steer right"></span>
-      <button class="down" type="button"></button><button class="action" type="button"></button>`;
+      <button class="down" type="button"></button><button class="action" type="button"></button>
+      <div class="pads">${Object.entries(ARROWS).map(([key, arrow]) => `<button class="${key}" type="button" data-tap="${key}" aria-label="${key}">${arrow}</button>`).join('')}</div>`;
     document.body.appendChild(this.layer);
     this.downButton = this.layer.querySelector('.down')!;
     this.actionButton = this.layer.querySelector('.action')!;
-    this.leftHint = this.layer.querySelector('.left')!;
-    this.rightHint = this.layer.querySelector('.right')!;
+    this.leftHint = this.layer.querySelector('.steer.left')!;
+    this.rightHint = this.layer.querySelector('.steer.right')!;
+    this.pads = this.layer.querySelector('.pads')!;
 
     window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.active = true; }, { capture: true });
     this.layer.addEventListener('pointerdown', (e) => this.press(e));
@@ -69,7 +75,10 @@ export class Touch {
     this.layer.setPointerCapture(e.pointerId);
     const { state } = this.game;
     let job: Job = 'none';
-    if (e.target === this.downButton) {
+    const { tap } = (e.target as HTMLElement).dataset;
+    if (tap) this.tap = tap as BallKey;
+    else if (state === 'volley') job = 'none';
+    else if (e.target === this.downButton) {
       const { down, back } = promptsFor(this.game);
       if (down) job = 'down';
       else if (back && this.downAge > tuning.touch.newButtonDelay) this.game.back();
@@ -105,11 +114,13 @@ export class Touch {
     this.layer.style.display = show ? 'block' : 'none';
     document.body.classList.toggle('touching', this.active);
     if (!show) return this.fingers.clear();
+    const volley = this.game.state === 'volley';
+    this.pads.classList.toggle('on', volley);
     const p = promptsFor(this.game);
-    if (this.label(this.downButton, p.down || p.back)) this.downAge = 0;
+    if (this.label(this.downButton, volley ? '' : p.down || p.back)) this.downAge = 0;
     if (this.label(this.actionButton, p.up || p.action)) this.labelAge = 0;
     this.actionButton.classList.toggle('dim', !p.actionReady);
-    this.actionButton.classList.toggle('now', p.now || this.game.atShack);
+    this.actionButton.classList.toggle('now', p.now || (this.game.state === 'walking' && !!p.action));
     this.label(this.leftHint, p.left);
     this.label(this.rightHint, p.right);
   }

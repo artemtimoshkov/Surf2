@@ -133,12 +133,17 @@ export class Beachgoer {
   }
 }
 
+/** Just over their heads: where they touch the ball. */
+const HIGH = () => tuning.people.size * 1.95;
+
 /** A beach ball on its way from one to the next. */
-export interface Ball { x: number; y: number; z: number; fromX: number; fromZ: number; toX: number; toZ: number; fly: number; time: number; to: number }
+export interface Ball { x: number; y: number; z: number; fromX: number; fromY: number; fromZ: number; toX: number; toZ: number; fly: number; time: number; to: number }
 
 export class Party {
   doing: Doing = 'strolling';
   ball: Ball | null = null;
+  /** You play with them. Then beachBall.ts says where to stand and what the ball does. */
+  match = false;
   /** Who stands in the ring while we chat or play: us, and maybe those we met. */
   ring: Beachgoer[];
   /** The party we met. One of the two is the host and runs things for both. */
@@ -240,6 +245,19 @@ export class Party {
     this.begin('playing', Infinity);
     [this.x, this.z] = this.freePlace(3.4);
     this.makeRing(tuning.beachLife.throwing / 2);
+  }
+
+  /** The middle of the ring. */
+  get middle() {
+    return { x: this.x, z: this.z };
+  }
+
+  /** You left. Everybody back in, and go on. */
+  playOn() {
+    this.match = false;
+    for (const p of this.people) p.reach = 0;
+    this.makeRing(tuning.beachLife.throwing / 2);
+    this.serve(0);
   }
 
   private order(shack: { x: number; z: number }) {
@@ -413,7 +431,7 @@ export class Party {
     const { ring } = this;
     const b = tuning.beachLife;
     for (const p of ring) p.walk(dt, b.pace * 1.6);
-    if (!this.ball) return;
+    if (!this.ball || this.match) return;
     const ball = this.ball;
     ball.fly += dt / ball.time;
     if (ball.fly >= 1) {
@@ -423,10 +441,9 @@ export class Party {
       this.serve(ball.to);
     }
     const { fly } = this.ball;
-    const high = tuning.people.size * 1.95; // just over their heads
     this.ball.x = lerp(this.ball.fromX, this.ball.toX, fly);
     this.ball.z = lerp(this.ball.fromZ, this.ball.toZ, fly);
-    this.ball.y = high + 4 * b.throwHeight * fly * (1 - fly);
+    this.ball.y = lerp(this.ball.fromY, HIGH(), fly) + 4 * b.throwHeight * fly * (1 - fly);
     ring.forEach((p, i) => {
       p.reach = i === this.ball!.to ? clamp((fly - 0.35) / 0.4, 0, 1) : 0;
       p.lookAt(this.ball!.x, this.ball!.z, this.ball!.y);
@@ -441,7 +458,7 @@ export class Party {
     const from = ring[by];
     const to = (by + 1 + Math.floor(Math.random() * (ring.length - 1))) % ring.length;
     const goal = ring[to];
-    const start = this.ball ?? { x: from.x, z: from.z };
+    const start = this.ball ?? { x: from.x, y: HIGH(), z: from.z };
     from.sinceHit = 0;
     // They run a step for it, but the game stays where it is.
     const x = lerp(goal.x, goal.goX, 0.6) + any(-0.7, 0.7);
@@ -450,14 +467,14 @@ export class Party {
     const out = tuning.beachLife.throwing / 2;
     goal.goX = lerp(x, this.x + Math.sin(angle) * out, 0.3);
     goal.goZ = lerp(z, this.z + Math.cos(angle) * out, 0.3);
-    this.ball = { x: start.x, y: 2, z: start.z, fromX: start.x, fromZ: start.z, toX: goal.goX + Math.sin(angle + Math.PI) * 0.3, toZ: goal.goZ + Math.cos(angle + Math.PI) * 0.3, fly: 0, time: any(1.15, 1.5), to };
+    this.ball = { x: start.x, y: 2, z: start.z, fromX: start.x, fromY: start.y, fromZ: start.z, toX: goal.goX + Math.sin(angle + Math.PI) * 0.3, toZ: goal.goZ + Math.cos(angle + Math.PI) * 0.3, fly: 0, time: any(1.15, 1.5), to };
   }
 }
 
 /** What they can see of you. */
 interface You { x: number; z: number; afoot: boolean }
 
-const SIZES = [2, 1, 1, 3, 1, 2, 1, 2]; // how many are in a party...
+const SIZES = [2, 1, 1, 3, 1, 2, 1, 3]; // how many are in a party...
 const SPORTY = [3, 7]; // ...and which of these play ball
 
 export class BeachLife {
@@ -486,13 +503,19 @@ export class BeachLife {
     parties.forEach((party, i) => {
       // The coast is endless, they are not: whoever is left behind turns up again far ahead of you.
       const home = i * apart + Math.round((you.z - i * apart) / span) * span;
-      if (home !== party.home) party.settle(home);
+      if (home !== party.home && !party.match) party.settle(home);
       party.update(dt);
     });
     for (const p of this.people) p.tick(dt);
     this.meet();
     this.keepApart();
     this.notice(you);
+  }
+
+  /** People playing ball so close to you that you can join in. */
+  ballNear(x: number, z: number) {
+    const from = x - tuning.coast.shore;
+    return this.parties.find(({ doing, match, middle }) => doing === 'playing' && !match && Math.hypot(middle.x - from, middle.z - z) < tuning.ball.reach) ?? null;
   }
 
   /** Strollers walk over to others nearby, and stop for a chat when they get there. */
@@ -549,11 +572,12 @@ export class BeachLife {
     if (!you.afoot) return;
     const b = tuning.beachLife;
     const x = you.x - tuning.coast.shore;
+    const playing = this.parties.find((party) => party.match)?.people ?? []; // those only look at the ball
     for (const p of this.people) {
       const dx = p.x - x;
       const dz = p.z - you.z;
       const d = Math.hypot(dx, dz);
-      if (d > b.noticeFrom) continue;
+      if (d > b.noticeFrom || playing.includes(p)) continue;
       if (p.shy === 0) {
         p.shy = within(b.shyTime);
         p.noticing = any(2, 3.5);

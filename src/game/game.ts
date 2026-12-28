@@ -4,6 +4,7 @@ import { Player, type Landing } from '../player/player';
 import { Sea, spotNear } from '../wave/sea';
 import type { Wave } from '../wave/wave';
 import { load, save } from '../utils/storage';
+import { type BallKey, BeachBall, type BallNews } from './beachBall';
 import { BeachLife } from './beachLife';
 import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
@@ -19,6 +20,7 @@ import { Trip } from './trip';
  *   walking     on the beach, board under your arm. You start here
  *      |  ^     wade in past your waist: swimming. Swim in to knee deep: walking
  *      |  |     press E at the Magic Shake shack: drinking, then walking again
+ *      |  |     press E at people with a ball: volley, until you drop it or win (see beachBall.ts)
  *      v  |
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
  *      |        swim for the beach as a wave arrives behind you, and it takes you along
@@ -45,7 +47,7 @@ import { Trip } from './trip';
  * only way to change state is `go`. So to understand any behaviour, find the
  * state it happens in and read that one block.
  */
-export type StateName = 'walking' | 'drinking' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
+export type StateName = 'walking' | 'drinking' | 'volley' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
 /** `finished`: all the way to the beach. `early` / `late`: pop-up outside the green. */
 export type EndReason = 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
@@ -54,6 +56,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
+  | 'ball' | 'smash' | 'thud' | 'ballOut' | 'ballWon'
   | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'dolphins';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
@@ -65,9 +68,13 @@ export interface Controls {
   down: boolean;
   /** True only on the step Space went down. */
   action: boolean;
-  /** The same for E: order something. */
+  /** The same for E: order something, or join in. */
   use?: boolean;
+  /** The direction key that went down on this step, for the beach ball. */
+  tap?: BallKey | null;
 }
+
+const BALL_SOUNDS: Record<BallNews, Sound> = { hit: 'ball', smash: 'smash', thud: 'thud', out: 'ballOut', won: 'ballWon' };
 
 interface State {
   enter?: () => void;
@@ -80,6 +87,8 @@ export class Game {
   /** Everybody else in the water. */
   readonly crowd = new Crowd(this.sea, this.player);
   readonly beach = new BeachLife();
+  /** The game you can play with some of them. */
+  readonly ball = new BeachBall();
   /** The wave being ridden, or the nearest one. */
   get wave() {
     return this.sea.wave;
@@ -133,6 +142,7 @@ export class Game {
   /** On your board where the waves are caught, facing the sea, with the next wave this many metres away. */
   private toLineup(z: number, nextWave: number, again = false) {
     const x = tuning.coast.startAt;
+    this.ball.leave();
     this.waiting = null;
     this.sea.reset(x - nextWave, x, z, false);
     this.player.place(x, z, Math.PI / 2);
@@ -152,6 +162,10 @@ export class Game {
 
   /** R: straight back to the waves of this surf spot. Not a new game: score, time of day and Magic Shake go on. */
   back() {
+    if (this.state === 'volley') { // one thing at a time: first out of the ball game
+      this.ball.leave();
+      return this.go('walking');
+    }
     if (!this.canGoBack) return;
     this.toLineup(spotNear(this.player.z), tuning.swim.backWave, true);
     this.sounds.push('surface');
@@ -173,6 +187,7 @@ export class Game {
     this.fade = Math.max(0, this.fade - dt / tuning.fadeTime);
     this.sea.update(dt, this.player.x, this.player.z);
     this.states[this.state].update(controls, dt);
+    this.moveArms(dt);
     if (this.mode !== 'playing') return;
     this.meetOthers(dt);
     if (this.life.update(dt, this.state === 'swimming', this.state === 'riding' || this.state === 'airborne', this.roomForDolphins)) this.sounds.push('dolphins');
@@ -194,7 +209,7 @@ export class Game {
     this.you.wave = onWave ? this.wave : null;
     this.you.dolphins = this.life.podWave !== null;
     crowd.update(dt, this.you);
-    if (state === 'wipeout' || state === 'walking' || state === 'drinking' || state === 'popup') return;
+    if (state === 'wipeout' || state === 'walking' || state === 'drinking' || state === 'volley' || state === 'popup') return;
     const meeting = crowd.meet(onWave ? 'riding' : player.chasing ? 'paddling' : 'floating');
     if (!meeting) return;
     this.sounds.push('bump');
@@ -216,6 +231,46 @@ export class Game {
   /** Close enough to order? */
   get atShack() {
     return this.state === 'walking' && this.toShack.distance < tuning.trip.reach;
+  }
+
+  // ----------------------------------------------------------- the beach ball
+
+  /** People playing ball right here, if you could join them. */
+  get ballParty() {
+    return this.state === 'walking' && !this.atShack ? this.beach.ballNear(this.player.x, this.player.z) : null;
+  }
+
+  private startBall() {
+    const party = this.ballParty;
+    if (!party) return;
+    this.ball.join(party, this.player.x - tuning.coast.shore, this.player.z);
+    this.go('volley');
+  }
+
+  /** What your body does in the ball game: hands out to where the ball will be, a push, and eyes on the ball. */
+  private moveArms(dt: number) {
+    const { ball, player } = this;
+    const { volley: v } = player;
+    const { playing, place, touch } = ball;
+    v.free = lerp(v.free, playing && this.time > 0.3 ? 1 : 0, damp(5, dt));
+    if (!playing) {
+      v.reach = v.cheer = v.hit = 0;
+      return;
+    }
+    v.hit = Math.exp(-touch.age * 5);
+    v.cheer = lerp(v.cheer, ball.won ? 1 : 0, damp(6, dt));
+    v.reach = lerp(v.reach, ball.yours ? 1 : 0, damp(ball.asking ? 14 : 5, dt));
+    if (touch.age < 0.3) v.key = touch.key;
+    else if (ball.asking) v.key = ball.key;
+    else if (v.reach < 0.6) v.key = 'up';
+    const at = ball.ball;
+    if (!at) return;
+    const [dx, dz] = [at.x - place.x, at.z - place.z];
+    const [sin, cos] = [Math.sin(place.heading), Math.cos(place.heading)];
+    const far = Math.max(1, Math.hypot(dx, dz));
+    v.look.right = (-cos * dx - sin * dz) / far;
+    v.look.front = (-sin * dx + cos * dz) / far;
+    v.look.up = (at.y - 1.65 * tuning.people.size) / far;
   }
 
   // ----------------------------------------------------------- finding a wave
@@ -290,6 +345,19 @@ export class Game {
         if (player.steps(dt)) this.sounds.push(player.isWet ? 'wetStep' : 'step');
         if (player.depth > tuning.walk.swimDeep) this.go('swimming');
         else if ((c.use || c.action) && this.atShack) this.go('drinking');
+        else if (c.use || c.action) this.startBall();
+      },
+    },
+
+    /** One game of beach ball. You stand in the ring and only hit the ball. */
+    volley: {
+      update: (c, dt) => {
+        const { player, sea, ball } = this;
+        ball.update(dt, c.tap ?? null);
+        player.standAt(tuning.coast.shore + ball.place.x, ball.place.z, ball.place.heading, dt);
+        player.u += sea.follow(player.u);
+        for (const news of ball.takeNews()) this.sounds.push(BALL_SOUNDS[news]);
+        if (!ball.playing) this.go('walking');
       },
     },
 

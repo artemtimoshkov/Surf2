@@ -67,3 +67,10 @@
 @media (prefers-reduced-motion: reduce) {
   @keyframes float { 0%, 65% { opacity: 1; } 100% { opacity: 0; } }
 }
+/* The beach ball: a key, and a ring that closes round it. */
+#hud [data-part='ball'] { top: min(71%, 100% - 142px); width: 72px; height: 72px; visibility: hidden; }
+#hud [data-part='ball'][class]:not([class='']) { visibility: visible; }
+#hud [data-part='ball'] b, #hud [data-part='ball'] i { position: absolute; inset: 0; border-radius: 50%; }
+#hud [data-part='ball'] b { display: grid; place-items: center; font-size: 2.4em; text-shadow: none; }
+#hud [data-part='ball'] i { inset: -7px; }
+#hud .good i, #hud .perfect i, #hud .bad i { visibility: hidden; }

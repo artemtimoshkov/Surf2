@@ -2,7 +2,7 @@ import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
 import { makeSlice } from '../wave/wave';
-import { drift, makeFloater, type Rider, toss } from './rider';
+import { drift, makeFloater, type Rider, toss, type Volley } from './rider';
 import { bump } from '../wave/beach';
 import { depthAt, groundAt } from '../wave/ground';
 
@@ -303,8 +303,31 @@ export class Player implements Rider {
     this.updatePlace();
   }
 
+  /**
+   * PLAYING BALL. You do not steer: a few steps to your place in the ring, and then you stand there. Your
+   * board waits on the sand.
+   */
+  standAt(x: number, z: number, heading: number, dt: number) {
+    const ease = damp(4, dt);
+    const dx = (x - this.x) * ease;
+    const dz = (z - this.z) * ease;
+    const fast = Math.min(1, (tuning.walk.speed * dt) / Math.max(1e-6, Math.hypot(dx, dz)));
+    this.heading += offTurn(heading - this.heading) * ease;
+    this.speed = lerp(this.speed, (Math.hypot(dx, dz) * fast) / Math.max(1e-6, dt), damp(10, dt));
+    const at = this.x + dx * fast;
+    this.u = at - this.wave.x - tuning.wave.travelSpeed * dt; // our frame moves with the wave, see `swim`
+    this.z += dz * fast;
+    this.y = groundAt(at, this.z);
+    this.steer = lerp(this.steer, 0, damp(tuning.steering.attack, dt));
+    this.afoot = Math.min(1, this.afoot + tuning.walk.pickUp * dt * 0.6);
+    this.stand = lerp(this.stand, 1, damp(4, dt));
+    this.slope.du = this.slope.dz = 0;
+    this.updatePlace();
+  }
+
   /** See `Rider`. */
   drinking = 0;
+  readonly volley: Volley = { free: 0, reach: 0, key: 'up', hit: 0, cheer: 0, look: { right: 0, up: 0, front: 1 } };
 
   /** True once for every step, for a sound. In the water each one splashes. */
   steps(dt: number): boolean {

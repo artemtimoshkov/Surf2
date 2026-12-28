@@ -18,12 +18,15 @@ npm run build    # type-check and build the static site into dist/
 | S or down arrow | Walking and swimming: go backwards. Riding: go into a barrel and stay there. Together with D at the lip: leave the wave. In the air: back flip |
 | A / D or left / right arrows | Walking and swimming: turn. Riding: drop / climb. In the air: spin |
 | Space | Swimming: dive, and press again to come up (after 3 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
-| E | At the Magic Shake shack: buy one and drink it |
+| E | At the Magic Shake shack: buy one and drink it. At people with a beach ball: join in |
+| W A S D | Playing ball: hit it, when the ring closes round the key |
 | R | After a fall or on the beach: straight back to where the waves start. You keep your score, and the day goes on |
 | Click and drag | Look around. The camera swings back behind you once you move. Wrong way round for you? Pause, Controls, Reverse X axis or Reverse Y axis |
 | P or Escape | Pause: your records, sound, full screen and the controls |
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
+
+**Beach ball:** walk up to people with a ball and press E. The ball comes to you high (W), low (S), left (A) or right (D). Press that key when the white ring closes round it. Every hit makes it faster. Hit it just right and it flies off as a smash, which the others often miss. One mistake and you are out. The last one standing wins.
 
 **The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 
@@ -78,6 +81,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/worldWarp.ts` | Bends the whole world after a shake |
 | `src/render/tripView.ts` | Melts the picture: purple, trails, the kaleidoscope sky |
 | `src/render/shacks.ts` | The Magic Shake shack |
+| `src/game/beachBall.ts` | The beach ball game: rallies, timing, and how it gets harder |
 | `src/game/beachLife.ts` | What the people on the beach do all day: a small state machine per group |
 | `src/render/people.ts` | Draws everybody on the beach |
 | `src/render/hair.ts` | Long hair that swings behind the head |

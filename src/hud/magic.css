@@ -18,6 +18,13 @@
 #hud [data-part='timing'] b { width: 14px; margin-left: -7px; border-radius: 50%; }
 #hud [data-part='keys'] { text-shadow: var(--shade); }
 #hud [data-part='offer'] { padding: 6px 14px; font-size: 0.82em; color: #fff; background: var(--goo) 0 0 / 300% 100%; box-shadow: 0 0 0 3px #fff, 0 5px 18px rgba(180, 0, 255, 0.5); text-shadow: 0 2px 0 #3b0a75; animation: flow 3s linear infinite, blob 3.4s ease-in-out infinite, sway 1.8s ease-in-out infinite; }
+#hud [data-part='ball'] b { color: #3b0a75; background: #f9f871; box-shadow: 0 0 0 4px #3b0a75; }
+#hud [data-part='ball'] i { border: 7px solid #fff; box-shadow: 0 0 0 3px #3b0a75, inset 0 0 0 3px #3b0a75; }
+#hud .hit b { background: #3dffb0; }
+#hud .hit i { border-color: #3dffb0; }
+#hud .good b { background: #3dffb0; animation: pop 0.35s ease-out forwards; }
+#hud .perfect b { background: var(--goo) 0 0 / 300% 100%; animation: pop 0.35s ease-out forwards; }
+#hud .bad b { background: #ff5a4a; animation: shake 0.12s linear infinite; }
 kbd { padding: 0.1em 0.5em; border-radius: 50% 46% 54% 48%; color: #3b0a75; background: #f9f871; animation: hop 0.9s ease-in-out infinite; }
 #hud [data-part='keys'] span:nth-child(2n) kbd { background: #3dffb0; animation-delay: -0.4s; }
 #hud [data-part='keys'] span:nth-child(3n) kbd { background: #ff7bd0; animation-delay: -0.6s; }
@@ -40,6 +47,8 @@ kbd { padding: 0.1em 0.5em; border-radius: 50% 46% 54% 48%; color: #3b0a75; back
 #touch .now, #touch button:active { scale: 1.2; }
 #pause { filter: drop-shadow(0 3px 0 #3b0a75); animation: hop 1.4s ease-in-out infinite; }
 @media (max-height: 640px) { #menus .card { gap: 9px; padding: 18px 34px 12px; } #menus .go { padding-block: 8px; } }
+@keyframes pop { 30% { transform: scale(1.45); opacity: 1; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 @keyframes flow { to { background-position-x: 300%; } }
 @keyframes hop { 50% { translate: 0 -5px; rotate: 6deg; } }
 @keyframes sway { 0%, 100% { rotate: -2.5deg; } 50% { rotate: 2.5deg; } }
@@ -49,3 +58,5 @@ kbd { padding: 0.1em 0.5em; border-radius: 50% 46% 54% 48%; color: #3b0a75; back
 @keyframes blob-card { 0%, 100% { border-radius: 60px 90px 70px 100px / 90px 60px 100px 70px; } 50% { border-radius: 100px 60px 95px 60px / 60px 100px 65px 95px; } }
 @keyframes splat { 0% { opacity: 0; transform: scale(0.2) rotate(-25deg); } 15% { opacity: 1; transform: scale(1.35, 0.8) rotate(5deg); } 28% { transform: scale(0.92, 1.12) rotate(-3deg); } 40%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(30px) scaleY(1.6); } }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; } }
+/* The font has no arrows, so these come from whatever the phone has. Make them as fat as the letters. */
+.touching #hud [data-part='ball'] b, #touch .pads button { font-family: sans-serif; -webkit-text-stroke: 3px currentColor; }

@@ -28,3 +28,12 @@
 #touch .right { right: calc(18px + env(safe-area-inset-right)); }
 #touch .left::before { content: '‹ '; }
 #touch .right::after { content: ' ›'; }
+/* The beach ball: left and right under one thumb, up and down under the other. */
+#touch .pads { display: none; }
+#touch .pads.on { display: block; }
+#touch .pads button { visibility: visible; font-size: 2em; }
+#touch .pads .left { left: calc(14px + env(safe-area-inset-left)); }
+#touch .pads .right { left: calc(26px + clamp(76px, 20vmin, 100px) + env(safe-area-inset-left)); right: auto; }
+#touch .pads .down { left: auto; right: calc(26px + clamp(76px, 20vmin, 100px) + env(safe-area-inset-right)); }
+#touch .pads .up { right: calc(14px + env(safe-area-inset-right)); }
+#touch .pads .left::before, #touch .pads .right::after { content: none; }

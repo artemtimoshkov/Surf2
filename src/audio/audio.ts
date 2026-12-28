@@ -146,6 +146,15 @@ export class GameAudio {
         for (let i = 0; i < 4; i++) this.tone('sine', 1500 + i * 180, 2500 + i * 260, 0.09, 0.1, i * 0.12);
         this.tone('sine', 1700, 3300, 0.32, 0.1, 0.52, 26);
         return this.tone('sine', 3100, 1900, 0.25, 0.08, 0.86, 26);
+      case 'ball': { // "pock", a little higher as it gets faster
+        const f = 210 + 130 * this.game.ball.heat;
+        this.tone('sine', f * 1.5, f, 0.13, 0.75);
+        return this.burst(0.05, 1500, 700, 0.3);
+      }
+      case 'smash': this.tone('sine', 520, 170, 0.18, 0.9); this.burst(0.12, 2600, 700, 0.55); return this.chime(6, 2);
+      case 'thud': this.tone('sine', 170, 90, 0.14, 0.5); return this.burst(0.12, 700, 250, 0.3);
+      case 'ballOut': return this.boing(140, 0.5, 0.5);
+      case 'ballWon': return this.chime(4, 8);
       case 'step': return this.burst(0.07, 900, 300, 0.16);
       case 'wetStep': return this.burst(0.16, 1300, 500, 0.28);
       case 'ashore': this.tone('sine', 150, 330, 0.16, 0.3); return this.burst(0.3, 1800, 600, 0.35);

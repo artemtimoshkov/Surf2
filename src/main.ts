@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GameAudio } from './audio/audio';
 import { ChaseCamera, type Shot } from './camera/chaseCamera';
 import { DebugPanel } from './debug/debugPanel';
+import { mirrored } from './game/beachBall';
 import { Cues } from './game/cues';
 import { Autopilot } from './game/autopilot';
 import { Game, type StateName } from './game/game';
@@ -133,6 +134,8 @@ function simulate(dt: number) {
   const steps = Math.max(1, Math.ceil(dt / tuning.maxStep));
   let action = input.takeAction();
   let use = input.takeUse();
+  const key = input.takeTap();
+  let tap = key && mirrored(key, sea.wave.spec.dir);
   for (let i = 0; i < steps; i++) {
     if (game.mode !== 'playing') {
       game.update(autopilot.steer(game), dt / steps);
@@ -141,8 +144,9 @@ function simulate(dt: number) {
     // On a left the picture is mirrored, so the steering has to be too: the key
     // for "towards the wave" is always the side of the screen the wave is on.
     const { up, down } = input;
-    game.update({ steer: input.carve * sea.wave.spec.dir, up, down, action, use }, dt / steps);
+    game.update({ steer: input.carve * sea.wave.spec.dir, up, down, action, use, tap }, dt / steps);
     action = use = false; // one press, one step
+    tap = null;
   }
 }
 
@@ -188,7 +192,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     const { state } = game;
     const riding = state === 'riding';
     const swimming = state === 'swimming';
-    const walking = state === 'walking' || state === 'drinking';
+    const walking = state === 'walking' || state === 'drinking' || state === 'volley';
     const { x } = sea.wave; // turns a place in the world into a place in the scene
 
     waveMesh.update(dt, player, chase.lookZ, chase.camera.position);
@@ -204,7 +208,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     let shot: Shot = 'ride';
     if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
     const drag = mouse.take();
-    if (playing) chase.look(drag, mouse.held, !(swimming || walking) || Math.abs(player.speed) > 1, dt);
+    if (playing) chase.look(drag, mouse.held, !(swimming || walking) || state === 'volley' || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot, game.crowd.comingUp);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
     seaFloor.update(tuning.coast.shore - x, inScene.copy(chase.camera.position).setX(chase.camera.position.x * sea.wave.spec.dir), chase.submerged);

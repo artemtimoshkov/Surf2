@@ -1,5 +1,10 @@
+import type { BallKey } from '../game/beachBall';
 import type { Game } from '../game/game';
 import { tuning } from '../tuning';
+
+/** The four keys of the beach ball game, as letters and for thumbs. */
+export const LETTERS: Record<BallKey, string> = { left: 'A', right: 'D', up: 'W', down: 'S' };
+export const ARROWS: Record<BallKey, string> = { left: '←', right: '→', up: '↑', down: '↓' };
 
 /** What each control does at this very moment. The key hints and the touch buttons both read this. */
 export interface Prompts {
@@ -26,6 +31,10 @@ export function promptsFor(game: Game): Prompts {
   switch (game.state) {
     case 'walking':
       if (game.atShack) p.action = 'buy a shake';
+      else if (game.ballParty) p.action = 'play ball';
+      break;
+    case 'volley':
+      p.back = 'stop playing';
       break;
     case 'swimming':
       p.action = player.diving ? 'come up' : 'dive';

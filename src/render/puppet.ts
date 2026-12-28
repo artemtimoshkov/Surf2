@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { HairSpring } from './hair';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
-import type { Rider } from '../player/rider';
+import { REACH } from '../game/beachBall';
+import type { Rider, Volley } from '../player/rider';
 import type { Sea } from '../wave/sea';
 import { DECK } from './boards';
 import type { Body } from './bodies';
@@ -318,6 +319,7 @@ export class Puppet {
     this.at(j.pointR, 0, -0.4, -0.3);
     j.loose.set(0.25, 0.45, 0.04 + 0.06 * effort);
     if (p.drinking) this.drink(j, p.drinking);
+    if (p.volley && p.volley.free > 0.01) this.volley(j, p.volley);
     return out;
   }
 
@@ -352,6 +354,48 @@ export class Puppet {
     this.turn.setFromRotationMatrix(this.basis.makeBasis(side, right, nose));
     this.boardTurn.slerp(this.turn, t);
     this.boardAt.lerp(this.at(this.tmp, 0.08, 0.02, 0.19, this.walkingPose.at.hip), t);
+    const down = smoothstep(0, 1, this.rider.volley?.free ?? 0);
+    if (down === 0) return;
+    // Playing ball: it lies on the sand beside us.
+    this.left.crossVectors(WORLD_UP, fwd);
+    this.boardTurn.slerp(this.turn.setFromRotationMatrix(this.basis.makeBasis(this.left, WORLD_UP, fwd)), down);
+    this.boardAt.lerp(this.at(this.tmp, -0.5, 0.07, 1.35), down);
+  }
+
+  /** Hands to where the ball is going to be, knees and hips along with them, and a push when it is there. */
+  private volley(j: Pose['at'], v: Volley) {
+    const { tmp } = this;
+    const { right, up, front } = REACH[v.key];
+    const { free, hit, cheer } = v;
+    const low = v.key === 'down' ? 1 : 0;
+    const out = free * Math.max(v.reach, hit);
+    // Ready: feet apart, knees bent, hands in front.
+    this.at(tmp, 0.1, GROUND, -0.17);
+    j.footL.lerp(tmp, free);
+    this.at(tmp, -0.1, GROUND, 0.17);
+    j.footR.lerp(tmp, free);
+    const side = right * 0.35 * out;
+    const deep = free * (0.05 + out * (low ? 0.24 : 0.06) - hit * (low ? 0.1 : 0.12)) * (1 - cheer);
+    j.hip.addScaledVector(WORLD_UP, -deep).addScaledVector(this.right, side);
+    j.chest.addScaledVector(WORLD_UP, -deep).addScaledVector(this.right, side * 1.5).addScaledVector(this.fwd, 0.05 * free + 0.14 * low * out);
+    // The middle of the ball, as seen from here. Both hands go behind and under it.
+    const push = 0.1 * hit;
+    for (const s of [-1, 1]) {
+      const [hand, elbow, point] = s < 0 ? [j.handL, j.elbowL, j.pointL] : [j.handR, j.elbowR, j.pointR];
+      this.at(tmp, 0.3, 1.12 - deep, s * 0.2);
+      hand.lerp(tmp, free);
+      if (low) this.at(tmp, front - 0.08 + push, up - 0.14 + push * 2, right + s * 0.07);
+      else this.at(tmp, front - 0.12 + push, up - 0.13 + push, right + s * 0.14);
+      hand.lerp(tmp, out);
+      elbow.lerp(this.at(tmp, -0.3, low ? -0.6 : -0.8, s), free);
+      point.lerp(this.at(tmp, low ? 0.9 : 0.35, low ? 0.35 : 1, -s * 0.2), free);
+      // Won: both arms up, and jumping for joy.
+      hand.lerp(this.at(tmp, 0.02, 0.62 + 0.05 * Math.sin(this.time * 13), s * 0.3, j.chest), cheer);
+      point.lerp(this.at(tmp, 0, 1, s * 0.3), cheer);
+    }
+    this.spot.y += cheer * 0.35 * Math.abs(Math.sin(this.time * 7));
+    j.gaze.lerp(this.at(tmp, Math.max(0.35, v.look.front), v.look.up, v.look.right), free * (1 - cheer * 0.7));
+    j.breast.addScaledVector(this.right, 0.3 * v.look.right * free);
   }
 
   /** Flat on the board, chest up, arms reaching over in turn like front crawl. */

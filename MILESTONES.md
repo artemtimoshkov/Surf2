@@ -27,12 +27,13 @@ One at a time. After each one: play it, say what to change, then start the next.
 
 16. Beach style: glamorous women in bikinis, hair flips, sunbathing
 
+    Before 17, because it was asked for first:
+
+18. Beach ball, for real: join in, press the right key at the right moment, last one standing wins
+
 ## Next
 
 17. **Yoga class.** A group of women doing yoga on the sand, led by a teacher.
-18. **Beach ball, for real.** Walk up to the people with the ball and join in. The ball comes to you, and you
-    press the right key at the right moment to bounce it back. It gets faster, the keys change, and whoever
-    drops it is out. Last one standing wins. Hard to win.
 19. **Pétanque and ring toss.** Two throwing games against people on the beach.
     - Pétanque: choose direction and power, land nearest to the little ball, knock theirs away.
     - Ring toss: rings over pegs in the sand, with the wind pushing them off course.
