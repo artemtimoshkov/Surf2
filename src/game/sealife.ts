@@ -230,9 +230,10 @@ export class SeaLife {
     }
   }
 
-  reset() {
+  /** You are suddenly somewhere else. With `again` the dolphins do not start counting from the beginning. */
+  reset(again = false) {
     this.podWave = null;
-    this.untilPod = tuning.life.dolphinsFirst;
+    if (!again) this.untilPod = tuning.life.dolphinsFirst;
     this.lastZ = this.player.z;
     for (const shoal of this.shoals) this.gather(shoal);
     for (const turtle of this.turtles) turtle.settle(this.player);

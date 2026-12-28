@@ -19,6 +19,7 @@ npm run build    # type-check and build the static site into dist/
 | A / D or left / right arrows | Walking and swimming: turn. Riding: drop / climb. In the air: spin |
 | Space | Swimming: dive, and press again to come up (after 3 seconds you pop up by yourself). Caught a wave: pop up in the green, or it leaves without you. Near the lip: jump |
 | E | At the Magic Shake shack: buy one and drink it |
+| R | After a fall or on the beach: straight back to where the waves start. You keep your score, and the day goes on |
 | Click and drag | Look around. The camera swings back behind you once you move. Wrong way round for you? Pause, Controls, Reverse X axis or Reverse Y axis |
 | P or Escape | Pause: your records, sound, full screen and the controls |
 | M | Mute |
@@ -26,7 +27,7 @@ npm run build    # type-check and build the static site into dist/
 
 **The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 
-**Touch:** hold anywhere to walk or swim and drag sideways to turn, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips.
+**Touch:** hold anywhere to walk or swim and drag sideways to turn, hold the left or right half of the screen to steer, swipe up to pop up or jump. The two round buttons change with the situation: dive, go inside a barrel, kick out, jump and flips, and back to the waves.
 
 **Getting out there:** only solid white water knocks you over, so dive just before it reaches you. A wave without foam you simply float over. To catch one, turn towards the beach a few seconds before it gets to you and keep swimming.
 

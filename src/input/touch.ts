@@ -24,6 +24,7 @@ export class Touch {
   private rightHint: HTMLElement;
   private fingers = new Map<number, { job: Job; startX: number; x: number; y: number; time: number }>();
   private labelAge = 0; // seconds the big button has had its current label
+  private downAge = 0; // and the left one
   private seen = performance.now();
 
   constructor(private game: Game) {
@@ -68,7 +69,11 @@ export class Touch {
     this.layer.setPointerCapture(e.pointerId);
     const { state } = this.game;
     let job: Job = 'none';
-    if (e.target === this.downButton) job = 'down';
+    if (e.target === this.downButton) {
+      const { down, back } = promptsFor(this.game);
+      if (down) job = 'down';
+      else if (back && this.downAge > tuning.touch.newButtonDelay) this.game.back();
+    }
     else if (e.target === this.actionButton) {
       if (state === 'airborne') job = 'up';
       // A thumb that was on its way to the old button must not press the new one.
@@ -94,13 +99,14 @@ export class Touch {
   update(playing: boolean) {
     const now = performance.now();
     this.labelAge += (now - this.seen) / 1000;
+    this.downAge += (now - this.seen) / 1000;
     this.seen = now;
     const show = this.active && playing;
     this.layer.style.display = show ? 'block' : 'none';
     document.body.classList.toggle('touching', this.active);
     if (!show) return this.fingers.clear();
     const p = promptsFor(this.game);
-    this.label(this.downButton, p.down);
+    if (this.label(this.downButton, p.down || p.back)) this.downAge = 0;
     if (this.label(this.actionButton, p.up || p.action)) this.labelAge = 0;
     this.actionButton.classList.toggle('dim', !p.actionReady);
     this.actionButton.classList.toggle('now', p.now || this.game.atShack);

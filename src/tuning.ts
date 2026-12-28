@@ -99,6 +99,7 @@ export const tuning = {
     washTime: 2.1, // seconds it carries you along if it does hit you
     diveNow: 0.9, // ...and "dive!" from here
     firstWave: 100, // when you start, the first wave is this far out: about 12 seconds away
+    backWave: 50, // the same after you press R: you know the way by now
   },
 
   /** Fish, turtles and dolphins. */
@@ -738,10 +739,7 @@ export const tuning = {
     absorb: [0.045, 0.017, 0.011], // red, green and blue light lost per metre of depth
     hazeDeep: '#03364f', // the colour of the water when you look down...
     hazeLight: '#5fd0d8', // ...and when you look up
-    // The bottom
-    ripples: 0.22, // how steep the small ripples in the sand look. Much more and their shadows become black lines
-    dunes: 0.3, // and the wide ones
-    // The dancing web of light on it
+    // The dancing web of light on the bottom
     caustics: 0.95, // 0 = none, 1 = as strong as real ones
     moonCaustics: 0.3, // what is left of them at night
     causticsFade: 26, // metres of depth over which they get weak

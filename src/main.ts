@@ -102,6 +102,7 @@ input.onKey(['Space'], mainButton);
 // Somebody tabbing through the buttons expects Enter to press the one they are on.
 input.onKey(['Enter'], () => { if (!(document.activeElement instanceof HTMLButtonElement)) mainButton(); });
 input.onKey(['KeyP', 'Escape'], () => setPaused(!paused));
+input.onKey(['KeyR'], () => { if (!paused) game.back(); });
 input.onKey(['KeyM'], () => { audio.toggleMute(); menus.refresh(); });
 window.addEventListener('blur', () => setPaused(true));
 // In full screen the browser keeps Escape for itself: it only takes you out. So that pauses too.

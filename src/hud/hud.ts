@@ -91,6 +91,8 @@ export class Hud {
     if (state === 'riding' && does.down) hints.push(hint(does.down, 'S'));
     // What you can buy is written larger, see `offer`.
     if (does.action && state !== 'walking') hints.push(hint(does.action, 'Space', does.actionReady ? (does.now ? 'now' : '') : 'off'));
+    // On the beach you may want to stay, so there it goes away like the others.
+    if (does.back && (state !== 'walking' || practice < LEARNING)) hints.push(hint(does.back, 'R'));
     return hints.join('');
   }
 

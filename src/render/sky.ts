@@ -79,7 +79,7 @@ export class Sky {
 
         /** The sun: a disc, darker at the rim, swollen when it is low. */
         vec3 sunDisc(vec3 dir) {
-          float away = acos(min(dot(dir, uSun), 1.0));
+          float away = acos(clamp(dot(dir, uSun), -1.0, 1.0));
           float size = mix(0.026, 0.017, smoothstep(0.0, 0.35, uSun.y));
           float disc = 1.0 - smoothstep(size * 0.93, size, away);
           float rim = sqrt(max(0.0, 1.0 - away * away / (size * size)));

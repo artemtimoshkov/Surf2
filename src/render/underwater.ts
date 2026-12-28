@@ -121,7 +121,9 @@ function makeRays() {
         streaks *= texture2D(tCaustics, vec2(vUv.x * 0.05 - vSeed - t, vSeed * 2.3 - t), 3.5).r * 2.6;
         float edge = 1.0 - vUv.x * vUv.x;
         streaks = 0.12 + min(streaks, 0.55);
-        float along = smoothstep(0.0, 0.3, vUv.y) * pow(1.0 - vUv.y, 1.4);
+        // Smooth edges also colour pixels just past the end, where vUv.y is a little over 1. pow() of a
+        // negative number is "no answer", which many graphics chips draw as a black dot. Hence the max.
+        float along = smoothstep(0.0, 0.3, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.4);
         gl_FragColor = vec4(uLight * vec3(0.55, 0.95, 1.0) * (streaks * edge * edge * along * vFade * uRays * uCaustics), 1.0);
       }`,
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,

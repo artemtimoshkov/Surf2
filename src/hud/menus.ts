@@ -28,6 +28,7 @@ const KEYS = [
   ['S', 'hide in the barrel'],
   ['W A S D', 'flip and spin in the air'],
   ['E', 'buy something'],
+  ['R', 'back to the waves'],
   ['Drag', 'look around'],
   ['Esc', 'pause'],
 ];
@@ -35,7 +36,7 @@ const TOUCHES = [
   ['Hold', 'walk, swim, catch a wave'],
   ['Drag', 'turn'],
   ['Left, right side', 'carve and spin'],
-  ['Buttons', 'dive, pop up, jump, flip'],
+  ['Buttons', 'dive, pop up, jump, flip, back to the waves'],
 ];
 
 /** Letter by letter, so that they can dance. See magic.css. */

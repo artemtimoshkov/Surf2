@@ -11,6 +11,8 @@ export interface Prompts {
   now: boolean;
   /** S, or the left button. */
   down: string;
+  /** R, or the left button when S has nothing to do. */
+  back: string;
   /** W, or the big button in the air. */
   up: string;
   /** What steering left and right does. */
@@ -20,7 +22,7 @@ export interface Prompts {
 
 export function promptsFor(game: Game): Prompts {
   const { player, wave } = game;
-  const p: Prompts = { action: '', actionReady: true, now: false, down: '', up: '', left: '', right: '' };
+  const p: Prompts = { action: '', actionReady: true, now: false, down: '', back: game.canGoBack ? 'back to the waves' : '', up: '', left: '', right: '' };
   switch (game.state) {
     case 'walking':
       if (game.atShack) p.action = 'buy a shake';

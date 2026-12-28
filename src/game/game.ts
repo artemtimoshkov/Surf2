@@ -1,7 +1,7 @@
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import { Player, type Landing } from '../player/player';
-import { Sea } from '../wave/sea';
+import { Sea, spotNear } from '../wave/sea';
 import type { Wave } from '../wave/wave';
 import { load, save } from '../utils/storage';
 import { BeachLife } from './beachLife';
@@ -121,21 +121,40 @@ export class Game {
 
   /** GO. Also the restart. You begin where the waves are caught, sitting on your board and facing the sea. */
   startRun() {
-    const x = tuning.coast.startAt;
     this.mode = 'playing';
     this.score.reset();
     this.trip.reset();
     this.day.reset();
     this.untilBarrel = tuning.barrel.first;
-    this.sea.reset(x - tuning.swim.firstWave, x, 0, false);
-    this.player.place(x, 0, Math.PI / 2);
-    this.crowd.reset();
-    this.life.reset();
+    this.toLineup(0, tuning.swim.firstWave);
+    this.sounds.push('start');
+  }
+
+  /** On your board where the waves are caught, facing the sea, with the next wave this many metres away. */
+  private toLineup(z: number, nextWave: number, again = false) {
+    const x = tuning.coast.startAt;
+    this.waiting = null;
+    this.sea.reset(x - nextWave, x, z, false);
+    this.player.place(x, z, Math.PI / 2);
+    this.crowd.reset(); // they were on the old waves
+    this.life.reset(again);
     this.cuts++;
     this.fade = 1;
     this.go('swimming');
     this.player.sitDown();
-    this.sounds.push('start');
+  }
+
+  /** Far from the waves, after a fall or on the beach: is there a shortcut back? */
+  get canGoBack() {
+    if (this.mode !== 'playing') return false;
+    return this.state === 'walking' || this.state === 'wipeout' || (this.state === 'swimming' && !this.inLineup);
+  }
+
+  /** R: straight back to the waves of this surf spot. Not a new game: score, time of day and Magic Shake go on. */
+  back() {
+    if (!this.canGoBack) return;
+    this.toLineup(spotNear(this.player.z), tuning.swim.backWave, true);
+    this.sounds.push('surface');
   }
 
   /** An endless easy ride to look at behind the menus. */
