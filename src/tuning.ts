@@ -339,10 +339,11 @@ export const tuning = {
     sketchyFactor: 0.5, // fraction of a trick's points kept on a sketchy landing
     repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
     maxMultiplier: 10,
-    ballWin: 50000, // winning the beach ball game. A good wave is worth about 12,000
+    ballWin: 20000, // winning the beach ball game. A good wave is worth about 12,000
+    ballWinMagic: 50000, // winning it after a Magic Shake
     yogaPose: 1500, // for one yoga pose, held calmly from beginning to end
     yogaPerfect: 8000, // on top, for a whole class without falling over
-    magicWin: 3, // times this much on the beach, ball or yoga, after a Magic Shake
+    yogaMagic: 3, // yoga is worth this many times as much after a Magic Shake
   },
 
   /** Paddling in. */
@@ -725,7 +726,7 @@ export const tuning = {
     perfect: 0.38, // the middle part of the window: a smash...
     smash: 0.85, // ...which flies in this much of the time...
     smashMistakes: 2.6, // ...and makes them miss this much more often
-    mistakes: [0.005, 0.1], // how often the others miss
+    mistakes: [0.0025, 0.05], // how often the others miss. Less = longer games, and harder to win
     toYou: 0.5, // how often the ball comes to you...
     waitTurns: 2, // ...and at the latest after this many flights to others
     gravity: 5, // m/s2. It is a light ball

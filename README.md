@@ -27,7 +27,7 @@ npm run build    # type-check and build the static site into dist/
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
 
-**Beach ball:** walk up to people with a ball and press E. The ball comes to you high (W), low (S), left (A) or right (D). Press that key when the white ring closes round it. Every hit makes it faster. Hit it just right and it flies off as a smash, which the others often miss. One mistake and you are out. The last one standing wins 50,000 points, and three times as much if you do it after a Magic Shake.
+**Beach ball:** walk up to people with a ball and press E. The ball comes to you high (W), low (S), left (A) or right (D). Press that key when the white ring closes round it. Every hit makes it faster. Hit it just right and it flies off as a smash, which the others often miss. One mistake and you are out. The last one standing wins 20,000 points, or 50,000 after a Magic Shake.
 
 **Yoga:** there is a class on the beach at every surf spot, not far from the shack. Walk up, press E, and follow the teacher through eight poses. Two things at once: hold the key on the bar (W for poses up high, S for those down low), and keep it in the middle with A and D, because it rolls to the side you are leaning to. Every pose is worth up to 1,500 points, the calmer the more. A whole class without falling over gives 8,000 on top. After a Magic Shake you sway a lot more, and everything counts three times.
 

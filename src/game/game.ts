@@ -247,9 +247,9 @@ export class Game {
     return this.state === 'volley' || this.state === 'yoga';
   }
 
-  /** Points on the beach count more after a Magic Shake. */
-  private get magic() {
-    return this.trip.active ? tuning.score.magicWin : 1;
+  /** Yoga counts more after a Magic Shake. */
+  private get yogaTimes() {
+    return this.trip.active ? tuning.score.yogaMagic : 1;
   }
 
   /** Press E or Space on the beach: a shake, a ball, or a mat. */
@@ -418,7 +418,7 @@ export class Game {
           this.sounds.push(BALL_SOUNDS[news]);
           if (news !== 'won') continue;
           this.magicWin = this.trip.active;
-          this.ballPrize = tuning.score.ballWin * this.magic;
+          this.ballPrize = this.magicWin ? tuning.score.ballWinMagic : tuning.score.ballWin;
           this.score.win(this.ballPrize);
         }
         if (!ball.playing) this.go('walking');
@@ -436,13 +436,13 @@ export class Game {
           if (news.what === 'next') this.sounds.push('bowl');
           else if (news.what === 'fell') this.sounds.push('plop');
           else if (news.what === 'points') {
-            const points = Math.round(tuning.score.yogaPose * news.share) * this.magic;
+            const points = Math.round(tuning.score.yogaPose * news.share) * this.yogaTimes;
             score.win(points);
             score.say(news.name, points);
             this.sounds.push('calm');
           } else {
             this.sounds.push('namaste');
-            this.yogaPrize = yoga.perfect ? tuning.score.yogaPerfect * this.magic : 0;
+            this.yogaPrize = yoga.perfect ? tuning.score.yogaPerfect * this.yogaTimes : 0;
             score.win(this.yogaPrize);
           }
         }
