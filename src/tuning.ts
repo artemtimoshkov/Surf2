@@ -705,6 +705,33 @@ export const tuning = {
     landingShadow: 0.42, // how dark the spot is where you will land
   },
 
+  /** People walking about on the beach, see game/beachLife.ts. Looks only. Metres and seconds; [from, to] = something in between. */
+  beachLife: {
+    parties: 20, // groups of one to three people...
+    apart: 15, // ...with about this much coast each. More parties or less room = busier
+    roam: 22, // how far they go from the middle of their piece of coast
+    low: 7.5, // from the waterline up the beach: this is where they are...
+    high: 24, // ...up to here
+    pace: 1.75, // m/s, a stroll
+    turnRate: 3.4, // rad/s
+    room: 0.95, // nobody comes closer to anybody than this
+    seeFrom: 28, // strollers walk over to others this close by...
+    meetFrom: 3.2, // ...and here they stop for a chat...
+    meetAgain: 40, // ...and then not again for a while
+    chatTime: [12, 28],
+    restTime: [18, 40],
+    playTime: [25, 60], // with the ball
+    throwing: 4.6, // from one player to the other
+    throwHeight: 1.5, // how far the ball goes up on the way
+    ballSize: 0.62,
+    orderTime: 5, // at the shack
+    cupTime: [50, 90], // how long a shake lasts
+    noticeFrom: 9, // this close they look up when you walk by...
+    waveBack: 0.6, // ...and so many of them wave. 1 = all
+    shyTime: [18, 40], // until they notice you again
+    stepAside: 1.8,
+  },
+
   /** Under water: what it looks like down there. Looks only. See render/underwaterLight.ts, seaFloor.ts and sealifeView.ts. */
   under: {
     // The water

@@ -2,7 +2,7 @@
 
 Arcade, third-person surfing in the browser, with a look like a modern console game. Vite + TypeScript + Three.js, no physics engine.
 
-One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past the people chilling there. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
+One endless coast with no clock, no loading and always fine weather. You start out among the waiting surfers. Catch a wave by swimming with it, and dive under the whitewater on your way back out. The other surfers catch waves too, and sometimes they want yours. Ride it all the way in, pick up your board and wander along the beach, past people who stroll, chat, play ball and buy shakes, and wave when you come by. The day goes by while you play, from morning to a golden sunset to moonlight. Fish and turtles live under the surface and keep out of your way, and once in a while two dolphins surf in front of you. Your best wave ever is kept in this browser.
 
 ```bash
 npm install
@@ -77,7 +77,9 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/worldWarp.ts` | Bends the whole world after a shake |
 | `src/render/tripView.ts` | Melts the picture: purple, trails, the kaleidoscope sky |
 | `src/render/shacks.ts` | The Magic Shake shack |
-| `src/render/people.ts` | The people chilling on the beach |
+| `src/game/beachLife.ts` | What the people on the beach do all day: a small state machine per group |
+| `src/render/people.ts` | Draws everybody on the beach |
+| `src/render/beachgoers.ts`, `poses.ts` | How they walk, wave, laugh and sit |
 | `src/game/crowd.ts` | The other surfers: who gets which wave, and what happens when you meet |
 | `src/game/buddy.ts` | What one of them does: wait, paddle, ride, fall, swim, walk |
 | `src/player/rider.ts` | What you and they have in common, so all share one body |
@@ -94,8 +96,8 @@ npm run build    # type-check and build the static site into dist/
 | `src/assets/`, `tools/` | Pictures and shapes, and the scripts that made them |
 | `docs/graphics-prompt.md` | The brief the look was made from |
 | `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |
-| `src/hud/` | Score and key hints, plus the title and pause screens. The four looks to choose from are in `src/hud/looks/` (keys 1 to 4 switch while you play) |
-| `src/assets/fonts/` | The letters of those looks, all free fonts, see `LICENSE.txt` there |
+| `src/hud/` | Score and key hints, plus the title and pause screens. Colours, letters and shapes are in `magic.css` |
+| `src/assets/fonts/` | The letters on the buttons, a free font, see `LICENSE.txt` there |
 | `src/debug/debugPanel.ts` | Sliders, FPS, live readout |
 | `src/main.ts` | Wires it together and runs the loop |
 

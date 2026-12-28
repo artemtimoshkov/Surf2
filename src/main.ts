@@ -6,7 +6,7 @@ import { Cues } from './game/cues';
 import { Autopilot } from './game/autopilot';
 import { Game, type StateName } from './game/game';
 import { Hud } from './hud/hud';
-import { wear } from './hud/looks';
+import './hud/magic.css';
 import { Menus } from './hud/menus';
 import { Input } from './input/input';
 import { Look } from './input/look';
@@ -44,7 +44,7 @@ const cues = new Cues(game);
 const stage = new Stage();
 const mountains = new Mountains();
 const scenery = new Scenery();
-const people = new People();
+const people = new People(game.beach);
 const seaFloor = new SeaFloor();
 const waterLook = new WaterLook(sea, player, cues);
 const waveMesh = new WaveMesh(sea, waterLook);
@@ -102,8 +102,6 @@ input.onKey(['Space'], mainButton);
 // Somebody tabbing through the buttons expects Enter to press the one they are on.
 input.onKey(['Enter'], () => { if (!(document.activeElement instanceof HTMLButtonElement)) mainButton(); });
 input.onKey(['KeyP', 'Escape'], () => setPaused(!paused));
-// Try the four looks of the buttons while you play.
-['Digit1', 'Digit2', 'Digit3', 'Digit4'].forEach((key, i) => input.onKey([key], () => { wear(i); menus.refresh(); }));
 input.onKey(['KeyM'], () => { audio.toggleMute(); menus.refresh(); });
 window.addEventListener('blur', () => setPaused(true));
 // In full screen the browser keeps Escape for itself: it only takes you out. So that pauses too.
@@ -196,7 +194,8 @@ stage.renderer.setAnimationLoop((now: number) => {
     whitewater.update(dt, chase.tube);
     surfer.update(dt, chase.camera);
     others.update(dt, player.z, chase.camera);
-    people.update(tuning.coast.shore - x, time, chase.camera);
+    game.beach.update(dt, { x: player.x, z: player.z, afoot: walking });
+    people.update(tuning.coast.shore - x, dt, time, chase.camera);
     breathe(time);
     shoreline.update(dt, player.x, player.z);
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);

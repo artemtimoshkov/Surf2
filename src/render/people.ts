@@ -1,15 +1,20 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { hash } from '../utils/math';
-import { chatters, type PropRow, shacks, sitters, sunbathers } from '../wave/beach';
+import { type Ball, type Beachgoer, BeachLife } from '../game/beachLife';
+import { type PropRow, shacks, sitters, sunbathers } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import { bodies, Bodies, type Body, Person, type Who } from './bodies';
 import { makeTowels, repaint } from './boards';
 import { makeCup } from './shacks';
-import { Pose, type PoseName, Skeleton } from './skeleton';
+import { Walker } from './beachgoers';
+import { KINDS, type PoseKind, POSES, strikePose } from './poses';
+import { Pose, Skeleton } from './skeleton';
 
 const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));
 const GUESTS: Who[] = ['zoe', 'sam', 'ines', 'ravi', 'kai', 'rosa'];
+/** Those who walk about. Neighbours in this list go together. */
+const WALKERS: Who[] = ['zoe', 'kai', 'rosa', 'ines', 'sam', 'lani', 'ravi', 'maya', 'finn', 'zoe', 'ines', 'otto', 'rosa', 'kai', 'lani'];
 const CLOTHES = list('#e8502e', '#1f8fb0', '#e9b13a', '#2f9e6b', '#8a63c9', '#e2608f', '#f4ead6', '#126782');
 const TOWELS = list('#e4573d', '#2a86a8', '#f1c550', '#fff3dc', '#5fb59a', '#d96a94', '#33507a');
 const TOWARDS_SEA = -Math.PI / 2;
@@ -18,67 +23,6 @@ const FLOOR = 0.25; // of the shack, above the ground
 const VENDOR = -1.0; // metres from the middle of the shack towards the counter
 const SHAKES = 0.3; // size of the drink in somebody's hand
 
-// ---------------------------------------------------------------- poses
-
-type Places = Partial<Record<PoseName, [number, number, number]>>;
-
-/** Standing at ease, facing +Z. The other poses say only what is different. */
-const AT_EASE: Required<Places> = {
-  hip: [0.02, 0.925, 0], chest: [0, 1.40, -0.01], belly: [0.05, 0, 1], breast: [0, 0, 1], gaze: [0, 0, 1], crown: [0, 1, 0],
-  handL: [0.33, 0.92, 0.06], handR: [-0.32, 0.91, 0.08], elbowL: [0.5, 0, -1], elbowR: [-0.5, 0, -1],
-  footL: [0.16, 0, 0.06], footR: [-0.12, 0, -0.04], kneeL: [0.25, 0, 1], kneeR: [-0.15, 0, 1],
-  toeL: [0.35, 0, 1], toeR: [-0.2, 0, 1], soleL: [0, 1, 0], soleR: [0, 1, 0], pointL: [0, 0, 0], pointR: [0, 0, 0], loose: [0.15, 0.15, 0.03],
-};
-
-const LYING: Places = {
-  hip: [0, 0.15, 0], chest: [0, 0.19, -0.47], belly: [0, 1, 0], breast: [0, 1, 0.1], gaze: [0.05, 1, 0.45], crown: [0, 0.35, -1],
-  footL: [0.14, 0.09, 0.86], footR: [-0.16, 0.035, 0.44], toeL: [0.35, 0.9, 0.35], toeR: [-0.1, 0, 1], soleL: [0, 0.3, -1], soleR: [0, 1, 0],
-  kneeL: [0.3, 1, 0], kneeR: [-0.15, 1, 0.2],
-};
-
-const POSES = {
-  /** On your back, hands behind the head, one knee up. */
-  sunning: {
-    ...LYING, handL: [0.13, 0.19, -0.74], handR: [-0.13, 0.19, -0.74], elbowL: [1, 0.25, -0.2], elbowR: [-1, 0.25, -0.2], pointL: [-1, -0.2, -0.3], pointR: [1, -0.2, -0.3], loose: [0.2, 0.2, 0.05],
-  },
-  /** On your back, arms wide. */
-  dozing: {
-    ...LYING, handL: [0.42, 0.07, -0.08], handR: [-0.38, 0.09, 0.0], elbowL: [1, 0.3, 0], elbowR: [-1, 0.3, 0], gaze: [-0.35, 1, 0.3],
-    footR: [-0.17, 0.09, 0.86], toeR: [-0.4, 0.9, 0.35], soleR: [0, 0.3, -1], loose: [0.25, 0.25, 0],
-  },
-  /** Leaning back on both hands, looking at the waves. */
-  leaning: {
-    hip: [0, 0.12, 0], chest: [0.01, 0.55, -0.17], belly: [0, 0.2, 1], breast: [0.05, 0.3, 1], gaze: [0.1, -0.02, 1], crown: [0, 1, -0.05],
-    handL: [0.30, 0.045, -0.40], handR: [-0.29, 0.045, -0.42], elbowL: [0.4, 0, -1], elbowR: [-0.4, 0, -1], pointL: [0.5, -0.25, -0.8], pointR: [-0.5, -0.25, -0.8],
-    footL: [0.17, 0, 0.66], footR: [-0.16, 0, 0.52], kneeL: [0.15, 1, 0.2], kneeR: [-0.1, 1, 0.2], toeL: [0.2, 0.15, 1], toeR: [-0.15, 0, 1], soleL: [0, 1, -0.15], loose: [0, 0, 0.12],
-  },
-  /** Arms round the knees. */
-  watching: {
-    hip: [0, 0.12, 0], chest: [0, 0.575, 0.06], belly: [0, 0, 1], breast: [0, -0.1, 1], gaze: [-0.15, 0, 1], crown: [0, 1, 0.1],
-    handL: [-0.02, 0.37, 0.52], handR: [0.05, 0.33, 0.50], elbowL: [1, -0.4, 0], elbowR: [-1, -0.4, 0], pointL: [-1, -0.1, -0.1], pointR: [1, 0, -0.1],
-    footL: [0.12, 0, 0.47], footR: [-0.12, 0, 0.51], kneeL: [0.1, 1, 0], kneeR: [-0.1, 1, 0], loose: [0.4, 0.4, 0.3],
-  },
-  /** Telling a story with one hand, the other on the hip. */
-  telling: {
-    hip: [-0.05, 0.92, 0], chest: [0, 1.39, 0], breast: [0.12, 0, 1], gaze: [0, 0.02, 1], crown: [0.08, 1, 0],
-    handL: [0.31, 1.13, 0.31], elbowL: [0.5, -1, -0.5], pointL: [0.35, 0.3, 0.8], handR: [-0.21, 0.98, 0.02], elbowR: [-1, 0, -0.7], pointR: [0.6, -0.4, 0.8],
-    footL: [0.20, 0, 0.10], footR: [-0.12, 0, -0.03], loose: [0.05, 0.3, 0.02],
-  },
-  /** Listening, with a shake in the left hand. */
-  sipping: {
-    hip: [0.05, 0.92, 0], chest: [0.01, 1.39, -0.02], breast: [-0.1, 0, 1], gaze: [0, 0, 1], crown: [-0.06, 1, 0.03],
-    handL: [0.17, 1.14, 0.30], elbowL: [0.9, -1, -0.5], pointL: [-0.5, 0.15, 0.6], handR: [-0.31, 0.92, 0.10],
-    footL: [0.12, 0, -0.02], footR: [-0.19, 0, 0.10], loose: [0.55, 0.2, 0.04],
-  },
-  /** Behind the counter: what will it be? */
-  serving: {
-    hip: [0, 0.92, -0.02], chest: [0, 1.38, 0.05], gaze: [0.05, -0.03, 1], crown: [0.07, 1, 0.02],
-    handL: [0.34, 1.0, 0.36], handR: [-0.24, 1.27, 0.36], elbowL: [1, -0.4, -0.5], elbowR: [-0.7, -1, -0.4], pointL: [0, -0.3, 1], pointR: [-0.2, 0.8, 0.3], loose: [0.1, 0.05, 0.05],
-  },
-} satisfies Record<string, Places>;
-type PoseKind = keyof typeof POSES;
-const KINDS = Object.keys(POSES) as PoseKind[];
-
 /** Everybody in every pose, worked out once. */
 function strike(who: Who[], out: Bodies) {
   const upright = new THREE.Matrix4();
@@ -86,9 +30,7 @@ function strike(who: Who[], out: Bodies) {
   who.forEach((name, i) => {
     const skeleton = new Skeleton(bodies[name].joints);
     KINDS.forEach((kind, k) => {
-      const places: Required<Places> = { ...AT_EASE, ...POSES[kind] };
-      for (const [part, place] of Object.entries(places)) pose.at[part as PoseName].set(...place);
-      skeleton.solve(pose);
+      skeleton.solve(strikePose(pose, POSES[kind]));
       skeleton.write(out.bones, out.offset(i * KINDS.length + k), upright);
     });
   });
@@ -98,45 +40,47 @@ function strike(who: Who[], out: Bodies) {
 // ---------------------------------------------------------------- the beach
 
 /** One kind of spot on the beach, and who may be there. They hop to the front once you have passed them, like `ShoreRow`. */
-interface Spots { row: PropRow; count: number; wobble: number; each: number; first: number; people: Person[] }
+interface Spots { row: PropRow; count: number; first: number; people: Person[] }
+
+/** Somebody who walks about: what they do, what they look like, and the bones in between. */
+interface Live { who: Beachgoer; person: Person; walker: Walker; since: number }
 
 /**
- * People chilling on the beach. Where they are is decided in beach.ts. They have fixed poses and breathe by
- * themselves on the graphics chip, so they cost next to nothing. One more runs the shack.
+ * Everybody on the beach. Some lie or sit in the same place all day (where is decided in beach.ts): they have
+ * fixed poses and breathe by themselves on the graphics chip, so they cost next to nothing. The others walk about,
+ * see game/beachLife.ts. One more runs the shack. All with the same body are drawn in one go.
  */
 export class People {
   readonly group = new THREE.Group();
   private people: Person[] = [];
   private spots: Spots[] = [];
+  private live: Live[];
   private bodies: Bodies;
-  private cast: Who[] = [...GUESTS, 'moana'];
+  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS]), 'moana'];
   private vendors: Person[] = [];
   private towels: THREE.InstancedMesh;
   private cups: THREE.InstancedMesh;
+  private balls: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
-  private palm = new THREE.Vector3();
+  private upright = new THREE.Matrix4();
   private onSlope = new THREE.Matrix4();
   private side = new THREE.Vector3();
   private ahead = new THREE.Vector3();
 
-  constructor() {
-    this.spots.push(this.spot(sunbathers, 38, 0.4, 1), this.spot(sitters, 18, 0.5, 1), this.spot(chatters, 6, 3, 2));
+  constructor(private life: BeachLife) {
+    this.spots.push(this.spot(sunbathers, 38), this.spot(sitters, 18));
     for (let i = 0; i < 2; i++) this.vendors.push(this.join('moana', 'serving'));
-    this.bodies = new Bodies(this.people, this.cast.map((who) => bodies[who]), this.cast.length * KINDS.length);
+    const fixed = this.cast.length * KINDS.length; // so many rows of bones never change
+    this.live = life.people.map((who, i) => this.wake(who, fixed + i));
+    this.bodies = new Bodies(this.people, this.cast.map((who) => bodies[who]), fixed + this.live.length);
     strike(this.cast, this.bodies);
     this.towels = makeTowels(this.spots[0].count + this.spots[1].count);
-    this.cups = new THREE.InstancedMesh(makeCup(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), this.spots[2].count);
-    this.cups.frustumCulled = false;
-    this.cups.castShadow = true;
-    const holder = new Skeleton(bodies.sam.joints);
-    const pose = new Pose();
-    for (const [part, place] of Object.entries({ ...AT_EASE, ...POSES.sipping })) pose.at[part as PoseName].set(...(place as [number, number, number]));
-    holder.solve(pose);
-    holder.palm(this.palm, 0);
-    this.group.add(this.bodies.group, this.towels, this.cups);
+    this.cups = props(makeCup(), this.live.length);
+    this.balls = props(makeBall(), life.parties.length);
+    this.group.add(this.bodies.group, this.towels, this.cups, this.balls);
   }
 
-  update(shore: number, time: number, camera: THREE.Camera) {
+  update(shore: number, dt: number, time: number, camera: THREE.Camera) {
     this.group.position.x = shore;
     const { z } = camera.position;
     this.spots.forEach((spots, kind) => {
@@ -144,37 +88,77 @@ export class People {
       if (first === spots.first) return;
       spots.first = first;
       for (let i = 0; i < spots.count; i++) this.fill(spots, kind, first + i, i);
-      for (const props of [this.towels, this.cups]) props.instanceMatrix.needsUpdate = true;
+      this.towels.instanceMatrix.needsUpdate = true;
     });
     this.serve(z, time);
+    this.live.forEach((one, i) => this.move(one, i, dt, camera));
+    this.life.parties.forEach((party, i) => this.toss(party.ball, i, time));
+    for (const list of [this.cups, this.balls]) list.instanceMatrix.needsUpdate = true;
+    this.bodies.moved();
     // Camera far up the coast? Then so are they: positions are measured from the shore's own z = 0.
     this.bodies.update(camera, this.group.position);
   }
 
+  /** Somebody who walks about, dressed for the beach. */
+  private wake(who: Beachgoer, row: number): Live {
+    const name = WALKERS[who.index % WALKERS.length];
+    const person = this.join(name, 'leaning');
+    person.row = row;
+    person.sway = 0; // they move by themselves
+    return { who, person, walker: new Walker(who, bodies[name].joints, person.size), since: 0 };
+  }
+
+  private move(one: Live, i: number, dt: number, camera: THREE.Camera) {
+    const { who, person, walker } = one;
+    const ground = BeachLife.ground(who.x, who.z);
+    person.place.set(who.x, ground, who.z);
+    person.yaw = who.yaw;
+    // From far away nobody can tell that they move in small jerks.
+    const far = Math.hypot(this.group.position.x + who.x - camera.position.x, who.z - camera.position.z);
+    one.since += dt;
+    const { near } = tuning.people;
+    if (one.since >= (far < near * 2 ? 0 : far < near * 5 ? 1 / 30 : 1 / 12)) {
+      walker.update(one.since);
+      walker.skeleton.write(this.bodies.bones, this.bodies.offset(person.row), this.upright);
+      slopeAt(person.slope, tuning.coast.shore + who.x, who.z);
+      one.since = 0;
+    }
+    const d = this.dummy;
+    d.scale.setScalar(SHAKES * tuning.people.size * walker.holding);
+    if (walker.holding > 0.01) {
+      walker.palm(d.position).multiplyScalar(person.size).applyAxisAngle(THREE.Object3D.DEFAULT_UP, person.yaw).add(person.place);
+      d.position.y -= 0.3 * SHAKES * person.size;
+      d.rotation.set(0, person.yaw, 0);
+    }
+    d.updateMatrix();
+    this.cups.setMatrixAt(i, d.matrix);
+  }
+
+  private toss(ball: Ball | null, i: number, time: number) {
+    const d = this.dummy;
+    d.scale.setScalar(ball ? tuning.beachLife.ballSize : 0);
+    if (ball) {
+      d.position.set(ball.x, BeachLife.ground(ball.x, ball.z) + ball.y, ball.z);
+      d.rotation.set(time * 2.1 + i, time * 1.3, 0);
+    }
+    d.updateMatrix();
+    this.balls.setMatrixAt(i, d.matrix);
+  }
+
   /** Decide who is at a place, how they lie or stand, and what they wear. The same every time you come by. */
   private fill(spots: Spots, kind: number, id: number, i: number) {
-    const { row, wobble, each } = spots;
-    const prop = row.at(id);
-    const yaw = TOWARDS_SEA + Math.sin(id * 7.7) * wobble;
-    const ground = groundAt(tuning.coast.shore + prop.inland, prop.z);
-    for (let k = 0; k < each; k++) {
-      const person = spots.people[i * each + k];
-      person.visible = prop.scale > 0;
-      if (!person.visible) continue;
-      const chance = hash(id * 3.3 + kind * 17 + k * 0.7);
-      // Friends are never twins.
-      const who = (Math.floor(hash(id * 9.1 + kind * 5) * GUESTS.length) + k * (1 + Math.floor(chance * (GUESTS.length - 1)))) % GUESTS.length;
-      const poses: PoseKind[] = [['sunning', 'dozing'], ['leaning', 'watching'], ['telling', 'sipping']][kind] as PoseKind[];
-      this.dress(person, GUESTS[who], poses[each > 1 ? k : Math.floor(chance * 2)], id + k * 0.37);
-      const side = k * 2 - 1; // the two of them stand face to face
-      const apart = each > 1 ? 0.9 : 0;
-      person.place.set(prop.inland + Math.cos(yaw) * side * apart, ground + (kind < 2 ? 0.08 : 0), prop.z - Math.sin(yaw) * side * apart);
-      person.yaw = each > 1 ? yaw - (side * Math.PI) / 2 : yaw;
-      if (kind < 2) slopeAt(person.slope, tuning.coast.shore + prop.inland, prop.z);
-      else person.slope.set(0, 0);
+    const prop = spots.row.at(id);
+    const person = spots.people[i];
+    person.visible = prop.scale > 0;
+    if (person.visible) {
+      const chance = hash(id * 3.3 + kind * 17);
+      const poses: PoseKind[] = kind === 0 ? ['sunning', 'dozing'] : ['leaning', 'watching'];
+      this.dress(person, pickBy(GUESTS, id * 9.1 + kind * 5), poses[Math.floor(chance * 2)], id);
+      person.place.set(prop.inland, groundAt(tuning.coast.shore + prop.inland, prop.z) + 0.08, prop.z);
+      person.yaw = TOWARDS_SEA + Math.sin(id * 7.7) * 0.45;
+      slopeAt(person.slope, tuning.coast.shore + prop.inland, prop.z);
     }
-    if (kind < 2) this.spread(kind * this.spots[0].count + i, spots.people[i], id, kind === 1);
-    else this.handOver(i, spots.people[i * each + 1]);
+    this.spread(kind * this.spots[0].count + i, person, id, kind === 1);
   }
 
   private dress(person: Person, who: Who, kind: PoseKind, seed: number) {
@@ -182,7 +166,7 @@ export class People {
     person.body = body;
     person.row = this.cast.indexOf(who) * KINDS.length + KINDS.indexOf(kind);
     person.size = tuning.people.size * body.stretch;
-    person.sway = kind === 'telling' || kind === 'sipping' ? 1 : 0.25;
+    person.sway = kind === 'serving' ? 1 : 0.25;
     person.phase = seed * 3.1;
     person.dyes[0].copy(pickBy(CLOTHES, seed * 6.7));
     person.dyes[1].copy(pickBy(CLOTHES, seed * 2.3));
@@ -205,17 +189,6 @@ export class People {
     repaint(this.towels, i, pickBy(TOWELS, id * 4.7), pickBy(TOWELS, id * 8.3 + 1));
   }
 
-  /** A Magic Shake for the one who listens. */
-  private handOver(i: number, person: Person) {
-    const d = this.dummy;
-    d.position.copy(this.palm).multiplyScalar(person.size).applyAxisAngle(THREE.Object3D.DEFAULT_UP, person.yaw).add(person.place);
-    d.position.y -= 0.3 * SHAKES * person.size;
-    d.rotation.set(0, person.yaw, 0);
-    d.scale.setScalar(person.visible ? SHAKES * tuning.people.size : 0);
-    d.updateMatrix();
-    this.cups.setMatrixAt(i, d.matrix);
-  }
-
   /** The shack always has somebody behind the counter. */
   private serve(z: number, time: number) {
     const first = Math.floor(z / shacks.gap);
@@ -234,8 +207,8 @@ export class People {
     return person;
   }
 
-  private spot(row: PropRow, count: number, wobble: number, each: number): Spots {
-    return { row, count, wobble, each, first: NaN, people: Array.from({ length: count * each }, () => this.join('sam', 'leaning')) };
+  private spot(row: PropRow, count: number): Spots {
+    return { row, count, first: NaN, people: Array.from({ length: count }, () => this.join('sam', 'leaning')) };
   }
 }
 
@@ -245,4 +218,29 @@ function slopeAt(out: THREE.Vector2, x: number, z: number) {
   out.set(groundAt(x + reach, z) - groundAt(x - reach, z), groundAt(x, z + reach) - groundAt(x, z - reach)).divideScalar(2 * reach);
 }
 
-const pickBy = (colors: THREE.Color[], seed: number) => colors[Math.floor(hash(seed) * colors.length)];
+const pickBy = <T>(list: T[], seed: number) => list[Math.floor(hash(seed) * list.length)];
+
+/** Many of the same small thing. */
+function props(geometry: THREE.BufferGeometry, count: number) {
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }), count);
+  mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/** A beach ball, one metre across, with stripes from top to bottom. */
+function makeBall() {
+  const stripes = list('#ff4f6d', '#fff6e4', '#ffc93c', '#fff6e4', '#2fa8d8', '#fff6e4');
+  const ball = new THREE.SphereGeometry(0.5, 24, 14).toNonIndexed();
+  const { position } = ball.attributes;
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i += 3) {
+    // Every triangle gets the colour of its middle.
+    const x = position.getX(i) + position.getX(i + 1) + position.getX(i + 2);
+    const z = position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2);
+    const stripe = stripes[Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) * stripes.length) % stripes.length];
+    for (let k = 0; k < 3; k++) stripe.toArray(colors, (i + k) * 3);
+  }
+  ball.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return ball;
+}

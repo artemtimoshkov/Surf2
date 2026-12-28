@@ -1,6 +1,5 @@
 import type { Game } from '../game/game';
 import { number } from './hud';
-import { LOOKS, wear, worn } from './looks';
 import './menus.css';
 
 export interface MenuActions {
@@ -39,9 +38,8 @@ const TOUCHES = [
   ['Buttons', 'dive, pop up, jump, flip'],
 ];
 
-/** Letter by letter, so that a look can make them dance. */
-let letter = 0;
-const TITLE = ['Surfing', 'Game'].map((word) => `<span aria-hidden="true">${[...word].map((c) => `<i style="--i:${letter++}">${c}</i>`).join('')}</span>`).join(' ');
+/** Letter by letter, so that they can dance. See magic.css. */
+const TITLE = [...'Surfing Game'].map((c, i) => (c === ' ' ? c : `<i aria-hidden="true" style="--i:${i}">${c}</i>`)).join('');
 
 /** Title and pause screens. At most one shows at a time. */
 export class Menus {
@@ -65,8 +63,7 @@ export class Menus {
     root.addEventListener('click', (e) => {
       const name = (e.target as HTMLElement).closest('button')?.dataset.do;
       if (!name) return;
-      if (name.startsWith('look')) wear(Number(name.slice(4)));
-      else buttons[name]();
+      buttons[name]();
       this.refresh(name);
     });
     document.addEventListener('fullscreenchange', () => this.refresh());
@@ -99,7 +96,6 @@ export class Menus {
         ${bestWave ? `<p>Best wave ${number(bestWave)}</p>` : ''}
         <button class="go" data-do="go" type="button">Go</button>
         <div class="row">${this.icons()}</div>
-        ${this.looks()}
       </div>`;
   }
 
@@ -126,13 +122,7 @@ export class Menus {
           ${this.icons()}
           <button data-do="controls" type="button" aria-pressed="${this.showKeys}">Controls</button>
         </div>
-        ${this.looks()}
       </div>`;
-  }
-
-  /** Only here until one of them is chosen. */
-  private looks() {
-    return `<div class="row looks">${LOOKS.map(({ name }, i) => `<button data-do="look${i}" type="button" aria-pressed="${i === worn()}">${name}</button>`).join('')}</div>`;
   }
 
   private icons() {

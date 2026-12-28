@@ -1,4 +1,4 @@
-/* Where things are on the title and pause screens. What they look like is in looks/. */
+/* Where things are on the title and pause screens. What they look like is in magic.css. */
 #menus {
   position: fixed;
   inset: 0;
@@ -25,8 +25,6 @@
 #menus .icon { width: 44px; padding: 10px; }
 #menus svg { display: block; width: 24px; height: 24px; }
 #menus .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-#menus .looks { gap: 2px; }
-#menus .looks button { padding: 6px 12px; }
 #menus .card { display: flex; flex-direction: column; align-items: center; gap: 18px; box-sizing: border-box; width: min(440px, 100%); margin: auto; padding: 26px 24px 18px; }
 #menus dl { width: 100%; margin: 0; }
 #menus dd { margin: 0; }

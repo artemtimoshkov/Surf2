@@ -1,4 +1,2 @@
-Barlow Condensed, Shrikhand, Press Start 2P and Rubik Wet Paint are free fonts under the
-SIL Open Font License 1.1 (https://openfontlicense.org), taken from the npm packages
-@fontsource/barlow-condensed, @fontsource/shrikhand, @fontsource/press-start-2p and
-@fontsource/rubik-wet-paint. Only the Latin letters are here.
+Rubik Wet Paint is a free font under the SIL Open Font License 1.1 (https://openfontlicense.org),
+taken from the npm package @fontsource/rubik-wet-paint. Only the Latin letters are here.

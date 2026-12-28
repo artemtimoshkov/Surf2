@@ -4,6 +4,7 @@ import { Player, type Landing } from '../player/player';
 import { Sea } from '../wave/sea';
 import type { Wave } from '../wave/wave';
 import { load, save } from '../utils/storage';
+import { BeachLife } from './beachLife';
 import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
 import { counterNear } from '../wave/beach';
@@ -78,6 +79,7 @@ export class Game {
   readonly player = new Player(this.sea);
   /** Everybody else in the water. */
   readonly crowd = new Crowd(this.sea, this.player);
+  readonly beach = new BeachLife();
   /** The wave being ridden, or the nearest one. */
   get wave() {
     return this.sea.wave;
@@ -265,6 +267,7 @@ export class Game {
         const { player, sea } = this;
         player.walk(c.steer, (c.up ? 1 : 0) - (c.down ? 1 : 0), dt);
         player.u += sea.follow(player.u);
+        this.beach.block(player);
         if (player.steps(dt)) this.sounds.push(player.isWet ? 'wetStep' : 'step');
         if (player.depth > tuning.walk.swimDeep) this.go('swimming');
         else if ((c.use || c.action) && this.atShack) this.go('drinking');

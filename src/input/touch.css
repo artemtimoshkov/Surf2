@@ -1,4 +1,4 @@
-/* Where the thumb buttons are. What they look like is in hud/looks/. */
+/* Where the thumb buttons are. What they look like is in hud/magic.css. */
 #touch { position: fixed; inset: 0; display: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 600 17px/1.1 var(--font); }
 #touch button {
   position: absolute;

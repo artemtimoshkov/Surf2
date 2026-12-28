@@ -81,7 +81,7 @@ export const sunbathers: PropRow = {
   solid: [[0, 0, 0.9]],
 };
 
-/** ...some sit looking at the waves... */
+/** ...some sit looking at the waves. Those who walk about are in game/beachLife.ts. */
 export const sitters: PropRow = {
   gap: 19,
   at: (id) => {
@@ -91,17 +91,7 @@ export const sitters: PropRow = {
   solid: [[0, 0, 0.5]],
 };
 
-/** ...and here and there two stand chatting. */
-export const chatters: PropRow = {
-  gap: 58,
-  at: (id) => {
-    const z = id * 58 + hash(id * 6.3) * 40;
-    return { inland: lerp(8, 20, hash(id * 5.1)), z, scale: free(z) ? 1 : NOBODY };
-  },
-  solid: [[0, 0, 0.9]],
-};
-
-const ROWS = [palms, umbrellas, towers, shacks, sunbathers, sitters, chatters];
+const ROWS = [palms, umbrellas, towers, shacks, sunbathers, sitters];
 
 /** Push somebody of size `body` out of anything solid, so you slide round things instead of getting stuck. */
 export function bump(place: { x: number; z: number }, body: number) {
