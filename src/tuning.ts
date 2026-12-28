@@ -599,7 +599,9 @@ export const tuning = {
     maxPixelRatio: 2, // phones report 3 or more, but nobody can see the difference
     lowFps: 50, // below this, lower the resolution
     step: 0.8, // each step keeps this much of the width and height
-    minScale: 0.5, // never blurrier than this
+    minScale: 0.5, // never blurrier than this...
+    minPixelRatio: 0.8, // ...and never fewer real pixels than this per pixel of the page. 1 = as sharp as the text on an ordinary screen
+    retry: 8, // smooth seconds until it tries to be sharper again. Doubles every time that was too much
     worthIt: 1.1, // the lowest resolution must be this much faster, or we go back to full
     window: 1.5, // seconds measured before deciding
     settle: 1, // seconds ignored after loading and after each change
