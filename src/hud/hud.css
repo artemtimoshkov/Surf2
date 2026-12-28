@@ -1,15 +1,11 @@
-:root {
-  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
-  --ink: #0b3a4c;
-  --shade: 0 0 4px rgba(4, 40, 58, 0.55), 0 1px 2px rgba(4, 40, 58, 0.6);
-}
+/* Where things are during play. What they look like is in looks/. */
 #hud {
   position: fixed;
   inset: 0;
   pointer-events: none;
   text-align: center;
   color: #fff;
-  font: 500 15px/1.3 var(--font);
+  font: 600 18px/1.25 var(--font);
   text-shadow: var(--shade);
 }
 #hud > div { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
@@ -17,50 +13,30 @@
   top: calc(18px + env(safe-area-inset-top));
   left: calc(22px + env(safe-area-inset-left));
   transform: none;
-  font-size: 20px;
+  font-size: 1.5em;
   font-variant-numeric: tabular-nums;
 }
-#hud [data-part='score'] i { font-size: 15px; font-style: normal; opacity: 0.8; }
+#hud [data-part='score']:empty, #hud [data-part='keys']:empty, #hud [data-part='offer']:empty { display: none; }
+#hud [data-part='score'] i { font-size: 0.75em; font-style: normal; opacity: 0.85; }
 #hud [data-part='popups'] { top: 20%; display: flex; flex-direction: column-reverse; align-items: center; }
-#hud [data-part='popups'] p { margin: 2px 0; font-size: 18px; animation: float 1.8s ease-out forwards; }
-#hud [data-part='popups'] b { font-weight: 700; }
+#hud [data-part='popups'] p { margin: 2px 0; font-size: 1.35em; animation: float 1.8s ease-out forwards; }
 @keyframes float {
   0% { opacity: 0; transform: translateY(8px); }
   12%, 65% { opacity: 1; transform: none; }
   100% { opacity: 0; transform: translateY(-12px); }
 }
-#hud [data-part='timing'] { top: 34%; width: min(240px, 60vw); height: 8px; border-radius: 4px; background: rgba(6, 50, 70, 0.45); }
-#hud [data-part='timing'] i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #5fe39a; }
-#hud [data-part='timing'] b { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(4, 40, 58, 0.55); }
-#hud [data-part='note'] { top: 20%; font-size: 18px; }
-/* One see-through pill, like smoked glass lying on the picture. */
-#hud [data-part='keys'] {
-  bottom: calc(20px + env(safe-area-inset-bottom));
-  padding: 8px 10px;
-  border-radius: 14px;
-  background: rgba(10, 30, 42, 0.42);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  font-size: 14px;
-  text-shadow: none;
-}
-#hud [data-part='keys']:empty { display: none; }
-#hud [data-part='keys'] span { display: inline-block; margin: 0 7px; transition: opacity 0.15s; }
-#hud [data-part='keys'] .off { opacity: 0.35; }
-#hud [data-part='keys'] .now { opacity: 1; font-weight: 700; }
-#hud [data-part='keys'] .now kbd { color: var(--ink); background: #fff; }
-#hud kbd, #menus kbd {
-  display: inline-block;
-  min-width: 12px;
-  margin-right: 5px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  color: #fff;
-  background: rgba(255, 255, 255, 0.24);
-  text-shadow: none;
-  font: inherit;
-  font-size: 12px;
-  text-align: center;
-}
+#hud [data-part='timing'] { top: 34%; width: min(260px, 60vw); height: 10px; background: rgba(6, 30, 44, 0.55); }
+#hud [data-part='timing'] i { position: absolute; top: 0; bottom: 0; background: #5fe39a; }
+#hud [data-part='timing'] b { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; background: #fff; }
+#hud [data-part='note'] { top: 20%; font-size: 1.35em; }
+#hud [data-part='keys'] { bottom: calc(20px + env(safe-area-inset-bottom)); }
+#hud [data-part='keys'] span { display: inline-block; margin: 0 8px; transition: opacity 0.15s; }
+#hud [data-part='keys'] .off { opacity: 0.4; }
+/* Something to buy. Big, and right above the keys. */
+#hud [data-part='offer'] { bottom: calc(15% + env(safe-area-inset-bottom)); font-size: 1.5em; animation: offer 0.25s ease-out; }
+@keyframes offer { from { opacity: 0; translate: 0 14px; } }
+#hud kbd, #menus kbd { display: inline-block; min-width: 1em; margin-right: 0.35em; padding: 0 0.4em; font: inherit; text-align: center; text-shadow: none; }
+#hud [data-part='offer'] kbd { margin: 0 0.2em; }
 #hud [data-part='fade'] { inset: 0; left: 0; transform: none; background: #f4fdff; opacity: 0; }
 #hud [data-part='vignette'] {
   inset: 0;
@@ -80,14 +56,14 @@
   height: 44px;
   padding: 0;
   border: 0;
+  color: #fff;
   background: none;
-  opacity: 0.7;
   cursor: pointer;
 }
-#pause:hover, #pause:focus-visible { opacity: 1; }
-#pause::before, #pause::after { content: ''; position: absolute; top: 14px; width: 4px; height: 16px; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(4, 40, 58, 0.55); }
-#pause::before { left: 16px; }
-#pause::after { right: 16px; }
+#pause::before, #pause::after { content: ''; position: absolute; top: 13px; width: 5px; height: 18px; background: currentColor; }
+#pause::before { left: 14px; }
+#pause::after { right: 14px; }
+@media (max-width: 480px) { #hud { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) {
   @keyframes float { 0%, 65% { opacity: 1; } 100% { opacity: 0; } }
 }

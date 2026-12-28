@@ -6,7 +6,7 @@ import './hud.css';
 
 const LEARNING = 9; // seconds each state shows all its keys. After that only the ones that matter
 
-type Part = 'timing' | 'sweet' | 'marker' | 'note' | 'keys' | 'fade' | 'score' | 'popups' | 'vignette';
+type Part = 'timing' | 'sweet' | 'marker' | 'note' | 'offer' | 'keys' | 'fade' | 'score' | 'popups' | 'vignette';
 export const number = (n: number) => Math.round(n).toLocaleString('en-GB');
 
 /**
@@ -32,6 +32,7 @@ export class Hud {
       <div data-part="popups"></div>
       <div data-part="timing"><i data-part="sweet"></i><b data-part="marker"></b></div>
       <div data-part="note"></div>
+      <div data-part="offer"></div>
       <div data-part="keys"></div>
       <div data-part="fade"></div>`;
     document.body.appendChild(this.root);
@@ -49,6 +50,7 @@ export class Hud {
       return;
     }
     this.set(parts.keys, this.keys());
+    this.set(parts.offer, game.atShack && !this.isTouch() ? 'Press <kbd>E</kbd> to buy a shake' : '');
     this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : '');
 
     const onWave = state === 'riding' || state === 'airborne';
@@ -87,7 +89,8 @@ export class Hud {
       if (state === 'airborne') hints.push(hint('spin', 'A D'), hint('flip', 'W S'));
     }
     if (state === 'riding' && does.down) hints.push(hint(does.down, 'S'));
-    if (does.action) hints.push(hint(does.action, state === 'walking' ? 'E' : 'Space', does.actionReady ? (does.now ? 'now' : '') : 'off'));
+    // What you can buy is written larger, see `offer`.
+    if (does.action && state !== 'walking') hints.push(hint(does.action, 'Space', does.actionReady ? (does.now ? 'now' : '') : 'off'));
     return hints.join('');
   }
 

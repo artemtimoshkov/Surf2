@@ -103,7 +103,7 @@ export class Touch {
     this.label(this.downButton, p.down);
     if (this.label(this.actionButton, p.up || p.action)) this.labelAge = 0;
     this.actionButton.classList.toggle('dim', !p.actionReady);
-    this.actionButton.classList.toggle('now', p.now);
+    this.actionButton.classList.toggle('now', p.now || this.game.atShack);
     this.label(this.leftHint, p.left);
     this.label(this.rightHint, p.right);
   }

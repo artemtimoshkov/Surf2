@@ -1,0 +1,49 @@
+/* 4. MAGIC. As if somebody spilled a Magic Shake over the buttons. Nothing keeps still. */
+[data-look='magic'] {
+  --font: 'Rubik Wet Paint', 'Barlow Condensed', sans-serif;
+  --shade: 0 3px 0 #3b0a75, 0 0 14px rgba(255, 60, 220, 0.7);
+  --goo: linear-gradient(120deg, #ff3fb4, #ff9d2e, #f9f871, #3dffb0, #37b6ff, #a04bff, #ff3fb4);
+
+  & #hud { font-weight: 400; }
+  & #hud [data-part='score'] { font-size: 2.1em; animation: sway 2.6s ease-in-out infinite; transform-origin: 0 50%; }
+  & #hud [data-part='score'] i { color: #f9f871; opacity: 1; }
+  & #hud [data-part='popups'] p, & #hud [data-part='note'] { font-size: 2.1em; animation-name: splat; }
+  & #hud [data-part='popups'] b { color: #f9f871; font-weight: inherit; }
+  & #hud [data-part='timing'] { height: 22px; border-radius: 12px; background: #3b0a75; animation: jelly 1.2s ease-in-out infinite; }
+  & #hud [data-part='timing'] i { border-radius: 10px; background: var(--goo) 0 0 / 300% 100%; animation: flow 1.5s linear infinite; }
+  & #hud [data-part='timing'] b { width: 14px; margin-left: -7px; border-radius: 50%; }
+  & #hud [data-part='keys'] { text-shadow: var(--shade); }
+  & #hud [data-part='offer'] { padding: 22px 38px; font-size: 1.9em; color: #fff; background: var(--goo) 0 0 / 300% 100%; box-shadow: 0 0 0 5px #fff, 0 10px 40px rgba(180, 0, 255, 0.6); text-shadow: 0 3px 0 #3b0a75; animation: flow 3s linear infinite, blob 3.4s ease-in-out infinite, sway 1.8s ease-in-out infinite; }
+  & kbd { padding: 0.1em 0.5em; border-radius: 50% 46% 54% 48%; color: #3b0a75; background: #f9f871; animation: hop 0.9s ease-in-out infinite; }
+  & #hud [data-part='keys'] span:nth-child(2n) kbd { background: #3dffb0; animation-delay: -0.4s; }
+  & #hud [data-part='keys'] span:nth-child(3n) kbd { background: #ff7bd0; animation-delay: -0.6s; }
+  & .now { color: #f9f871; scale: 1.25; }
+
+  & #menus { font-weight: 400; }
+  & #menus h1 { font-size: clamp(50px, 17vmin, 170px); text-shadow: none; filter: drop-shadow(0 5px 0 #3b0a75) drop-shadow(0 0 22px rgba(255, 60, 220, 0.6)); }
+  & #menus h1 i { background: var(--goo) calc(var(--i) * 9%) 0 / 700% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; animation: letter 1.9s ease-in-out calc(var(--i) * -0.17s) infinite, flow 6s linear calc(var(--i) * -0.3s) infinite; }
+  & #menus .go { padding: 16px 48px; font-size: 1.9em; background: var(--goo) 0 0 / 300% 100%; box-shadow: 0 0 0 5px #fff, 0 10px 34px rgba(180, 0, 255, 0.6); text-shadow: 0 3px 0 #3b0a75; animation: flow 3s linear infinite, blob 3.4s ease-in-out infinite; }
+  & #menus .go:hover { scale: 1.12 0.94; }
+  & #menus.pause { background: radial-gradient(circle, rgba(140, 20, 255, 0.25), rgba(255, 30, 160, 0.45)); }
+  & #menus .card { gap: 22px; padding: 40px 34px 28px; background: rgba(48, 6, 105, 0.9); box-shadow: 0 0 0 7px #ff3fb4, 0 0 0 14px #f9f871, 0 0 0 21px #3dffb0, 0 0 0 28px #37b6ff; animation: blob-card 6s ease-in-out infinite; }
+  & #menus .stats dt { color: #3dffb0; font-size: 0.75em; }
+  & #menus .controls div { grid-template-columns: 9.4em minmax(0, 1fr); }
+  & #menus .stats dd { color: #f9f871; font-size: 1.9em; }
+  & #menus button:not(.go):hover { color: #f9f871; animation: jelly 0.5s ease-in-out infinite; }
+  & #menus button[aria-pressed='true'], & #menus .switch[aria-checked='true'] i { color: #ff7bd0; }
+
+  & #touch { font-weight: 400; }
+  & #touch button { background: var(--goo) 0 0 / 300% 100%; box-shadow: 0 0 0 4px #fff; text-shadow: 0 2px 0 #3b0a75; animation: flow 4s linear infinite, blob 3s ease-in-out infinite; }
+  & #touch .now, & #touch button:active { scale: 1.2; }
+  & #pause { filter: drop-shadow(0 3px 0 #3b0a75); animation: hop 1.4s ease-in-out infinite; }
+}
+@media (max-height: 640px) { [data-look='magic'] #menus .card { gap: 9px; padding: 18px 34px 12px; } [data-look='magic'] #menus .go { padding-block: 8px; } }
+@keyframes flow { to { background-position-x: 300%; } }
+@keyframes hop { 50% { translate: 0 -5px; rotate: 6deg; } }
+@keyframes sway { 0%, 100% { rotate: -2.5deg; } 50% { rotate: 2.5deg; } }
+@keyframes jelly { 25% { scale: 1.06 0.92; } 75% { scale: 0.95 1.07; } }
+@keyframes letter { 0%, 100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-0.13em) rotate(6deg) scaleY(1.12); } }
+@keyframes blob { 0%, 100% { border-radius: 46% 54% 50% 50% / 60% 48% 52% 40%; } 50% { border-radius: 56% 44% 42% 58% / 44% 60% 40% 56%; } }
+@keyframes blob-card { 0%, 100% { border-radius: 60px 90px 70px 100px / 90px 60px 100px 70px; } 50% { border-radius: 100px 60px 95px 60px / 60px 100px 65px 95px; } }
+@keyframes splat { 0% { opacity: 0; transform: scale(0.2) rotate(-25deg); } 15% { opacity: 1; transform: scale(1.35, 0.8) rotate(5deg); } 28% { transform: scale(0.92, 1.12) rotate(-3deg); } 40%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(30px) scaleY(1.6); } }
+@media (prefers-reduced-motion: reduce) { [data-look] * { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; } }

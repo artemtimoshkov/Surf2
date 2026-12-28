@@ -6,6 +6,7 @@ import { Cues } from './game/cues';
 import { Autopilot } from './game/autopilot';
 import { Game, type StateName } from './game/game';
 import { Hud } from './hud/hud';
+import { wear } from './hud/looks';
 import { Menus } from './hud/menus';
 import { Input } from './input/input';
 import { Look } from './input/look';
@@ -101,6 +102,8 @@ input.onKey(['Space'], mainButton);
 // Somebody tabbing through the buttons expects Enter to press the one they are on.
 input.onKey(['Enter'], () => { if (!(document.activeElement instanceof HTMLButtonElement)) mainButton(); });
 input.onKey(['KeyP', 'Escape'], () => setPaused(!paused));
+// Try the four looks of the buttons while you play.
+['Digit1', 'Digit2', 'Digit3', 'Digit4'].forEach((key, i) => input.onKey([key], () => { wear(i); menus.refresh(); }));
 input.onKey(['KeyM'], () => { audio.toggleMute(); menus.refresh(); });
 window.addEventListener('blur', () => setPaused(true));
 // In full screen the browser keeps Escape for itself: it only takes you out. So that pauses too.

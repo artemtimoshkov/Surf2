@@ -94,7 +94,8 @@ npm run build    # type-check and build the static site into dist/
 | `src/assets/`, `tools/` | Pictures and shapes, and the scripts that made them |
 | `docs/graphics-prompt.md` | The brief the look was made from |
 | `src/render/quality.ts` | Lowers the resolution on devices that cannot keep up |
-| `src/hud/` | Score and key hints, plus the title and pause screens |
+| `src/hud/` | Score and key hints, plus the title and pause screens. The four looks to choose from are in `src/hud/looks/` (keys 1 to 4 switch while you play) |
+| `src/assets/fonts/` | The letters of those looks, all free fonts, see `LICENSE.txt` there |
 | `src/debug/debugPanel.ts` | Sliders, FPS, live readout |
 | `src/main.ts` | Wires it together and runs the loop |
 

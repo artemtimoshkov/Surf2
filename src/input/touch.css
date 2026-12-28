@@ -1,29 +1,26 @@
-#touch { position: fixed; inset: 0; display: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 500 14px/1.1 var(--font); }
+/* Where the thumb buttons are. What they look like is in hud/looks/. */
+#touch { position: fixed; inset: 0; display: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 600 17px/1.1 var(--font); }
 #touch button {
   position: absolute;
   bottom: calc(18px + env(safe-area-inset-bottom));
   width: clamp(76px, 20vmin, 100px);
   height: clamp(76px, 20vmin, 100px);
   padding: 6px;
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
-  border-radius: 50%;
+  border: 0;
   font: inherit;
-  font-size: 15px;
   color: #fff;
-  background: rgba(8, 48, 66, 0.32);
   visibility: hidden;
 }
 #touch .down { left: calc(18px + env(safe-area-inset-left)); }
 #touch .action { right: calc(18px + env(safe-area-inset-right)); }
-#touch .dim { opacity: 0.4; }
-#touch .now, #touch button:active { color: var(--ink); background: rgba(255, 255, 255, 0.9); }
+#touch .dim { opacity: 0.45; }
 #touch .steer {
   position: absolute;
   bottom: calc(32px + clamp(76px, 20vmin, 100px) + env(safe-area-inset-bottom));
   width: clamp(76px, 20vmin, 100px);
   text-align: center;
   color: #fff;
-  opacity: 0.7;
+  opacity: 0.8;
   text-shadow: var(--shade);
   visibility: hidden;
 }

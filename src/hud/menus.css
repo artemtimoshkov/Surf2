@@ -1,3 +1,4 @@
+/* Where things are on the title and pause screens. What they look like is in looks/. */
 #menus {
   position: fixed;
   inset: 0;
@@ -10,64 +11,48 @@
   touch-action: pan-y;
   color: #fff;
   text-align: center;
-  font: 500 16px/1.3 var(--font);
+  font: 600 18px/1.25 var(--font);
 }
 #menus.none { display: none; }
 #menus.title { justify-content: space-between; text-shadow: var(--shade); }
-#menus.pause { background: rgba(8, 26, 38, 0.32); }
-#menus h1 { margin: 9vh 0 0; font-size: clamp(38px, 9vmin, 84px); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+#menus h1 { margin: 9vh 0 0; font-size: clamp(44px, 13vmin, 130px); font-weight: inherit; line-height: 0.95; }
+#menus h1 i { display: inline-block; font-style: inherit; }
 #menus p { margin: 0; }
-#menus .foot { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-bottom: 3vh; }
-#menus button {
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 22px;
-  font: inherit;
-  color: inherit;
-  background: none;
-  cursor: pointer;
-}
-#menus button:hover, #menus button[aria-pressed='true'] { background: rgba(255, 255, 255, 0.18); }
-#menus button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#menus .go { padding: 10px 34px; font-size: 18px; font-weight: 600; color: var(--ink); background: #fff; text-shadow: none; }
-#menus .go:hover { background: #e6f7fb; }
+#menus .foot { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-bottom: 2vh; }
+#menus button { min-height: 44px; padding: 8px 16px; border: 0; font: inherit; color: inherit; background: none; cursor: pointer; }
+#menus button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+#menus .go { padding: 10px 34px; font-size: 1.5em; }
 #menus .icon { width: 44px; padding: 10px; }
 #menus svg { display: block; width: 24px; height: 24px; }
-#menus.title svg { filter: drop-shadow(0 1px 2px rgba(4, 40, 58, 0.5)); }
-#menus .row { display: flex; align-items: center; justify-content: center; gap: 6px; }
-#menus .card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
-  box-sizing: border-box;
-  width: min(400px, 100%);
-  margin: auto;
-  padding: 26px 22px 16px;
-  border-radius: 26px;
-  background: rgba(10, 30, 42, 0.58);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
+#menus .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+#menus .looks { gap: 2px; }
+#menus .looks button { padding: 6px 12px; }
+#menus .card { display: flex; flex-direction: column; align-items: center; gap: 18px; box-sizing: border-box; width: min(440px, 100%); margin: auto; padding: 26px 24px 18px; }
 #menus dl { width: 100%; margin: 0; }
 #menus dd { margin: 0; }
-#menus .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-#menus .stats dt { font-size: 13px; opacity: 0.75; }
-#menus .stats dd { margin-top: 2px; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#menus .controls { display: grid; gap: 7px; font-size: 15px; text-align: left; }
+#menus .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#menus .stats dt { font-size: 0.85em; }
+#menus .stats dd { margin-top: 2px; font-size: 1.6em; font-variant-numeric: tabular-nums; }
+#menus .controls { display: grid; gap: 7px; text-align: left; }
 #menus .controls div { display: grid; grid-template-columns: 9.4em minmax(0, 1fr); align-items: baseline; }
-#menus kbd { margin-right: 4px; }
-#menus .switches { width: calc(100% + 24px); margin: -8px 0; }
-#menus .switch { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 12px; font-size: 15px; }
-#menus .switch i { position: relative; width: 38px; height: 22px; border-radius: 11px; background: rgba(255, 255, 255, 0.28); transition: background 0.15s; }
-#menus .switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
-#menus .switch[aria-checked='true'] i { background: #35b978; }
-#menus .switch[aria-checked='true'] i::after { left: 19px; }
+#menus .switches { width: 100%; margin: -8px 0; }
+#menus .switch { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 0; }
+#menus .switch i { font-style: normal; }
+#menus .switch i::after { content: 'Off'; }
+#menus .switch[aria-checked='true'] i::after { content: 'On'; }
+/* A low window: the list of controls should still fit without scrolling. */
+@media (max-height: 640px) {
+  #menus .card { gap: 9px; padding-bottom: 10px; }
+  #menus .switches { margin: -4px 0; }
+  #menus .switch { min-height: 36px; padding: 3px 0; }
+  #menus .controls { gap: 3px; }
+  #menus .go { padding-block: 7px; }
+}
 /* A phone on its side: less height than anything else needs. */
 @media (max-height: 460px) {
-  #menus .card { gap: 10px; padding: 14px 20px 8px; }
-  #menus.title h1 { margin-top: 3vh; }
-  #menus .foot { gap: 8px; margin: 0; }
+  #menus { font-size: 15px; }
+  #menus .card { gap: 8px; padding: 12px 20px 8px; }
+  #menus.title h1 { margin-top: 2vh; }
+  #menus .foot { gap: 6px; margin: 0; }
+  #menus .controls { gap: 3px; }
 }
