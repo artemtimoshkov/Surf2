@@ -1,0 +1,4 @@
+puzzles.txt: 401 chess puzzles from the Lichess puzzle database, https://database.lichess.org/#puzzles
+Released by lichess.org under Creative Commons CC0 1.0 (public domain).
+Picked by tools/chess/pick.ts. One per line, from easy to hard: the position (FEN), then the moves.
+The first move is the opponent's.

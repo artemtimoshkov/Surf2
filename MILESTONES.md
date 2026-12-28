@@ -31,15 +31,10 @@ One at a time. After each one: play it, say what to change, then start the next.
 
 18. Beach ball, for real: join in, press the right key at the right moment, last one standing wins
 
+17. Yoga class: join in, hold the poses and keep your balance
+19. Pétanque with Henri, and three in a row with rings against Kai
+20. The chess player: 401 puzzles, a shake of the head for a wrong move, a handshake for a solved one
+
 ## Next
 
-17. **Yoga class.** A group of women doing yoga on the sand, led by a teacher.
-19. **Pétanque and ring toss.** Two throwing games against people on the beach.
-    - Pétanque: choose direction and power, land nearest to the little ball, knock theirs away.
-    - Ring toss: rings over pegs in the sand, with the wind pushing them off course.
-    - The others play well, so winning takes practice.
-20. **The chess player.** A chess champion sits at a board on the beach and offers you a puzzle. Sit down and solve it.
-    - A few hundred good puzzles, from easy to very hard, and never the same one twice in a row.
-    - A wrong move: they shake their head and put the piece back.
-    - A right move stays on the board, and they answer it.
-    - Solved: they shake your hand.
+Nothing planned. Say what you would like.
