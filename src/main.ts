@@ -14,6 +14,7 @@ import { Stage } from './render/scene';
 import { Quality } from './render/quality';
 import { Glowing } from './render/daylight';
 import { allLoaded } from './render/assets';
+import { breathe } from './render/bodies';
 import { CrowdView } from './render/crowdView';
 import { Guides } from './render/guides';
 import { Mountains } from './render/mountains';
@@ -192,8 +193,10 @@ stage.renderer.setAnimationLoop((now: number) => {
 
     waveMesh.update(dt, player, chase.lookZ, chase.camera.position);
     whitewater.update(dt, chase.tube);
-    surfer.update(dt);
-    others.update(dt, player.z);
+    surfer.update(dt, chase.camera);
+    others.update(dt, player.z, chase.camera);
+    people.update(tuning.coast.shore - x, time, chase.camera);
+    breathe(time);
     shoreline.update(dt, player.x, player.z);
     trail.update(dt, riding || state === 'popup' || (swimming && !player.isUnder), swimming);
     guides.update(dt);
@@ -217,7 +220,6 @@ stage.renderer.setAnimationLoop((now: number) => {
     mountains.update(eye.x * sea.wave.spec.dir, eye.z, daylight, game.day.hour);
     scenery.update(eye, shore, time, daylight);
     scenery.walk(dt, shore, player, walking);
-    people.update(shore, eye.z, time);
     bend(game.trip, x);
     audio.update(dt, time, chase.submerged);
   }
