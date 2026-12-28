@@ -116,7 +116,10 @@ export class Spray {
       d.vy = sp.lift * (0.22 + p.carve * 0.95) * throwing;
       d.vz = fwdZ * p.speed * sp.inherit + outZ * out + any() * 0.7;
       d.size *= 0.45 + 0.55 * p.carve;
-      if (kind === 'mist') d.thick = 0.35 + 0.6 * p.carve;
+      if (kind === 'mist') {
+        d.thick = (0.35 + 0.6 * p.carve) * sp.boardMist;
+        d.life *= sp.boardMistLife;
+      }
       d.light = light;
       d.wind = wind;
       d.gold = gold;
@@ -201,7 +204,9 @@ export class Spray {
       d.y = y + 0.4 + Math.random() * size;
       d.z = z + any() * size;
       d.vy = force * 0.35 * Math.random();
-      d.size *= 0.6 + 0.5 * size;
+      d.size *= 0.5 + 0.4 * size;
+      d.thick = sp.boardMist;
+      d.life *= sp.boardMistLife;
     }
   }
 }

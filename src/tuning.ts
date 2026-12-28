@@ -635,6 +635,8 @@ export const tuning = {
     fan: 7, // sideways throw, m/s
     lift: 9, // upward throw
     inherit: 0.4, // fraction of the board's velocity the water keeps
+    boardMist: 0.4, // mist left behind by carves and splashes is thin...
+    boardMistLife: 0.5, // ...and soon gone, so no grey clouds stay on the face
     curtainFrom: 0.3, // carve this hard and it is no longer drops but a whole curtain
     curtainLife: 0.9, // seconds that hangs in the air
     curtainGravity: 9.5,
