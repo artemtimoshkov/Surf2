@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import rockUrl from '../assets/sea/rock.webp';
 import sandBumpsUrl from '../assets/sea/sand_n.webp';
 import sandUrl from '../assets/sea/sand.webp';
+import { tuning } from '../tuning';
 import { texture } from './assets';
 import { joined, skin } from './loft';
 import { drawMap, floorAt, FROM, TILE, TO } from './reefMap';
@@ -66,6 +67,7 @@ function sandMaterial(map: THREE.Texture) {
       tRubble: { value: texture(rockUrl, { colour: true }) },
       tRipples: { value: texture(sandBumpsUrl) },
       tReefMap: { value: map },
+      uRipples: { value: new THREE.Vector2(tuning.under.ripples, tuning.under.dunes) },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vSand, vReefMap;')
@@ -74,6 +76,7 @@ function sandMaterial(map: THREE.Texture) {
       .replace('#include <common>', /* glsl */ `
         #include <common>
         uniform sampler2D tSand, tRubble, tRipples, tReefMap;
+        uniform vec2 uRipples;
         varying vec2 vSand, vReefMap;`)
       .replace('#include <map_fragment>', /* glsl */ `
         // One picture is 3.2 m of sand. Every size has to fit a whole number of times into ${TILE} m.
@@ -84,12 +87,15 @@ function sandMaterial(map: THREE.Texture) {
         // Sand lies deeper in the hollows of the rubble.
         float bare = smoothstep(0.35, 0.65, reef.r + (dot(rubble, vec3(0.6)) - 0.35) * 0.8);
         // Where the beach begins, the sand thins out patch by patch.
-        if (smoothstep(0.0, 9.0, -vSand.x - ${FROM.toFixed(1)}) < (dot(grains, vec3(0.9)) - 0.65) * 0.7) discard;
+        // Only there: anywhere else a bright grain would become a black hole.
+        float begun = -vSand.x - ${FROM.toFixed(1)};
+        if (begun < 9.0 && smoothstep(0.0, 9.0, begun) < (dot(grains, vec3(0.9)) - 0.65) * 0.7) discard;
         diffuseColor.rgb = mix(grains, rubble * 1.3, bare * 0.85) * mix(0.35, 1.0, reef.g);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         vec2 small = texture2D(tRipples, near).xy * 2.0 - 1.0;
         vec4 large = texture2D(tRipples, wide);
-        vec2 slope = small * 0.7 + (large.xy * 2.0 - 1.0) * 0.45;
+        // Gently: steep ripples have black shadow sides, and those look like lines drawn on the bottom.
+        vec2 slope = small * uRipples.x + (large.xy * 2.0 - 1.0) * uRipples.y;
         // The bottom is nearly flat, so its own X and Z will do as directions.
         vec3 tilt = vec3(slope.x * uSeaPlace.z, 0.0, -slope.y);
         normal = normalize(normal + (viewMatrix * vec4(tilt, 0.0)).xyz);`);

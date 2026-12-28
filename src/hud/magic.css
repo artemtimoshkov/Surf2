@@ -28,7 +28,7 @@ kbd { padding: 0.1em 0.5em; border-radius: 50% 46% 54% 48%; color: #3b0a75; back
 #menus h1 i { background: var(--goo) calc(var(--i) * 9%) 0 / 700% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; animation: letter 1.9s ease-in-out calc(var(--i) * -0.17s) infinite, flow 6s linear calc(var(--i) * -0.3s) infinite; }
 #menus .go { padding: 16px 48px; font-size: 1.9em; background: var(--goo) 0 0 / 300% 100%; box-shadow: 0 0 0 5px #fff, 0 10px 34px rgba(180, 0, 255, 0.6); text-shadow: 0 3px 0 #3b0a75; animation: flow 3s linear infinite, blob 3.4s ease-in-out infinite; }
 #menus .go:hover { scale: 1.12 0.94; }
-#menus .card { gap: 22px; padding: 40px 34px 28px; text-shadow: 0 2px 0 #2a0854, 0 0 10px rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 7px #ff3fb4, 0 0 0 14px #f9f871, 0 0 0 21px #3dffb0, 0 0 0 28px #37b6ff; animation: blob-card 6s ease-in-out infinite; }
+#menus .card { gap: 22px; padding: 40px 34px 28px; background: rgba(3, 58, 74, 0.88); text-shadow: 0 2px 0 #2a0854, 0 0 10px rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 7px #ff3fb4, 0 0 0 14px #f9f871, 0 0 0 21px #3dffb0, 0 0 0 28px #37b6ff; animation: blob-card 6s ease-in-out infinite; }
 #menus .stats dt { color: #b4ffe2; font-size: 0.82em; }
 #menus .controls div { grid-template-columns: 9.4em minmax(0, 1fr); }
 #menus .stats dd { color: #f9f871; font-size: 1.9em; }

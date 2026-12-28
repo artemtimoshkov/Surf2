@@ -6,10 +6,9 @@ import { AT_EASE, POSES, strikePose } from './poses';
 import { type Joints, Pose, Skeleton } from './skeleton';
 
 const wave = (t: number, speed: number, seed = 0) => Math.sin(t * speed + seed);
-const SITTING_LOWER = 0.82; // metres the shoulders come down when you sit
 
 /** Everything somebody can be doing with their body, 0..1. They blend, so nothing ever snaps. */
-const PARTS = ['walk', 'sit', 'talk', 'laugh', 'wave', 'point', 'five', 'sip', 'cup', 'reach'] as const;
+const PARTS = ['walk', 'sit', 'talk', 'laugh', 'point', 'five', 'sip', 'cup', 'reach'] as const;
 type Part = (typeof PARTS)[number];
 const QUICK: Partial<Record<Part, number>> = { sit: 2.6, five: 9, reach: 9, cup: 3 };
 
@@ -27,7 +26,6 @@ export class Walker {
   private time: number;
   private gaze = new THREE.Vector3(0, 0, 1);
   private tmp = new THREE.Vector3();
-  private low = new THREE.Vector3();
   private seed: number;
 
   constructor(
@@ -49,7 +47,7 @@ export class Walker {
     const pace = who.speed / this.size; // as if they were of normal size
     const { now } = who;
     const want: Record<Part, number> = {
-      walk: smoothstep(0.05, 0.7, pace), sit: who.sitting ? 1 : 0, talk: who.talking ? 1 : 0, laugh: +(now.laugh > 0), wave: +(now.wave > 0),
+      walk: smoothstep(0.05, 0.7, pace), sit: who.sitting ? 1 : 0, talk: who.talking ? 1 : 0, laugh: +(now.laugh > 0),
       point: +(now.point > 0), five: +(now.five > 0 && now.five < 0.95), sip: +(now.sip > 0), cup: +(who.cup > 0), reach: who.reach,
     };
     for (const part of PARTS) on[part] = lerp(on[part], want[part], damp(QUICK[part] ?? 6, dt));
@@ -155,7 +153,6 @@ export class Walker {
     this.hand('L', on.sip * on.cup, 0.045, chest.y - 0.005, 0.235, [1, -0.7, 0.1], [-0.6, 0.35, 0.3]);
     j.loose.x = lerp(j.loose.x, 0.55, on.cup);
     this.hand('R', on.point, -0.34, chest.y + 0.03, 0.55, [-0.5, -1, -0.3], [-0.2, 0.12, 1]);
-    this.hand('R', on.wave, -0.33 + 0.1 * wave(t, 9), chest.y + 0.36, 0.17, [-1, -0.6, -0.1], [0.45 * wave(t, 9), 1, 0.1]);
     // High five: the hands meet half way to whoever we look at.
     const { look, x, z } = this.who;
     const half = clamp(Math.hypot(look.x - x, look.z - z) / 2 / this.size, 0.25, 0.6);
@@ -191,8 +188,6 @@ export class Walker {
     for (const name of Object.keys(pose.at) as (keyof Pose['at'])[]) {
       const goal = this.tmp.copy(sitPose.at[name]);
       if (name === 'handL' && on.cup > 0.5) goal.set(0.16, 0.6, 0.4);
-      if (name === 'handR') goal.lerp(this.low.copy(pose.at.handR).setY(pose.at.handR.y - SITTING_LOWER), on.wave);
-      if (name === 'pointR') goal.lerp(pose.at.pointR, on.wave);
       pose.at[name].lerp(goal, s);
     }
     pose.at.chest.z += 0.2 * middle;

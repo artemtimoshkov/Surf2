@@ -13,15 +13,15 @@ import { groundAt } from '../wave/ground';
  *              +--------------------------------------------------+
  *              v                                                  |
  *   strolling: walk to some place on the sand                     |
- *      |  met others on the way -----> chatting: stand in a ring, take turns to talk,
- *      |                                         and maybe go and play together
+ *      |  met others on the way -----> chatting: stand in a ring, take turns to talk
  *      |  arrived, and then one of:
- *      +------------------------------> playing:  keep a beach ball in the air
  *      +------------------------------> ordering: to the shack, and away with a shake
  *      +------------------------------> resting:  sit down and look at the waves
  *
- * Every one of those ends after a while, and then they stroll on. Nothing here changes how the
- * game plays: they step out of your way, and you slide round them.
+ * Every one of those ends after a while, and then they stroll on. A few parties are different:
+ * they came to play ball, and are `playing` for ever.
+ *
+ * Nothing here changes how the game plays: they step out of your way, and you slide round them.
  *
  * Places are [x, z]: x = metres from the waterline up the beach, z = metres along the coast.
  * `yaw` 0 looks along +z, and a quarter turn more looks away from the sea.
@@ -37,7 +37,7 @@ const chance = (p: number) => Math.random() < p;
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Gestures that start and end by themselves. The number is how many seconds are left. */
-export interface Gestures { wave: number; laugh: number; point: number; five: number; sip: number }
+export interface Gestures { laugh: number; point: number; five: number; sip: number }
 
 export class Beachgoer {
   x = 0;
@@ -50,7 +50,7 @@ export class Beachgoer {
   face = 0;
   private walking = false;
 
-  readonly now: Gestures = { wave: 0, laugh: 0, point: 0, five: 0, sip: 0 };
+  readonly now: Gestures = { laugh: 0, point: 0, five: 0, sip: 0 };
   talking = false;
   sitting = false;
   /** Hands up, the ball is coming: 0..1, and seconds since the last touch. */
@@ -114,7 +114,7 @@ export class Beachgoer {
     if (this.cup > 0) {
       this.cup -= dt;
       this.nextSip -= dt;
-      if (this.nextSip < 0 && !this.talking && this.now.wave === 0) {
+      if (this.nextSip < 0 && !this.talking) {
         this.now.sip = 1.8;
         this.nextSip = any(5, 11);
       }
@@ -146,6 +146,7 @@ export class Party {
   constructor(
     readonly people: Beachgoer[],
     public home: number, // metres along the coast. They never go far from there
+    private sporty: boolean, // came to play ball, and nothing else
   ) {
     this.ring = people;
   }
@@ -166,11 +167,12 @@ export class Party {
     });
     this.stroll();
     const dice = Math.random();
-    if (dice < 0.3) this.rest();
-    else if (dice < 0.6 && this.people.length > 1) this.play();
-    else if (dice < 0.8 && this.people.length > 1) this.chat();
+    if (this.sporty) this.play();
+    else if (dice < 0.4) this.rest();
+    else if (dice < 0.7 && this.people.length > 1) this.chat();
     if (this.doing !== 'strolling') for (const p of this.people) p.jump();
     this.clock *= Math.random(); // and not all at the same moment of it
+    if (this.sporty) this.serve(0); // the ball is already in the air when you see them
   }
 
   /** Start something. With `friends` for something that we do together, otherwise we leave whoever we were with. */
@@ -213,8 +215,7 @@ export class Party {
     const shack = counterNear(this.z);
     const thirsty = this.people.every((p) => p.cup <= 0) && Math.abs(shack.z - this.z) < 45;
     if (thirsty && dice < 0.4) this.order(shack);
-    else if (dice < 0.55) this.rest();
-    else if (dice < 0.85 && this.people.length > 1) this.play();
+    else if (dice < 0.6) this.rest();
     else this.stroll();
   }
 
@@ -224,11 +225,10 @@ export class Party {
     this.people.forEach((p, i) => this.send(p, this.x, this.z + (i - (this.people.length - 1) / 2) * 1.35, TO_SEA + any(-0.2, 0.2)));
   }
 
-  private play(friends: Party | null = null) {
-    this.begin('playing', within(tuning.beachLife.playTime), friends);
-    if (friends) friends.join(this);
+  private play() {
+    this.begin('playing', Infinity);
     [this.x, this.z] = this.freePlace(3.4);
-    this.makeRing((tuning.beachLife.throwing / 2) * (this.ring.length > 3 ? 1.25 : 1));
+    this.makeRing(tuning.beachLife.throwing / 2);
   }
 
   private order(shack: { x: number; z: number }) {
@@ -299,13 +299,7 @@ export class Party {
     if (!this.host) return;
     this.clock -= dt;
     this[this.doing](dt);
-    if (this.clock >= 0) return;
-    const { friends } = this;
-    if (friends && this.doing === 'chatting' && this.ring.length < 5 && chance(0.4)) this.play(friends);
-    else {
-      if (friends) for (const p of this.ring) p.now.wave = within([0.9, 1.7]); // goodbye!
-      this.stroll();
-    }
+    if (this.clock < 0) this.stroll();
   }
 
   private strolling(dt: number) {
@@ -337,7 +331,7 @@ export class Party {
     if (!this.greeted && this.ring.every((p) => p.there())) {
       this.greeted = true;
       if (this.ring.length === 2) for (const p of this.ring) p.now.five = 1.3;
-      else for (const p of this.ring) p.now.wave = any(1, 1.8);
+      else for (const p of this.ring) p.now.laugh = any(1, 1.8);
       this.speech = 1.4;
     }
     this.converse(dt, this.greeted ? 1 : 0);
@@ -408,20 +402,13 @@ export class Party {
     const { ring } = this;
     const b = tuning.beachLife;
     for (const p of ring) p.walk(dt, b.pace * 1.6);
-    if (!this.ball) {
-      if (ring.every((p) => p.there())) this.serve(0);
-      return;
-    }
+    if (!this.ball) return;
     const ball = this.ball;
     ball.fly += dt / ball.time;
     if (ball.fly >= 1) {
       const by = ring[ball.to];
       by.sinceHit = 0;
       if (chance(0.12)) for (const p of ring) p.now.laugh = 1.3;
-      if (this.clock < 3) {
-        this.clock = -1; // enough for today
-        return;
-      }
       this.serve(ball.to);
     }
     const { fly } = this.ball;
@@ -459,7 +446,8 @@ export class Party {
 /** What they can see of you. */
 interface You { x: number; z: number; afoot: boolean }
 
-const SIZES = [2, 1, 1, 3, 1, 2, 1, 2]; // how many are in a party
+const SIZES = [2, 1, 1, 3, 1, 2, 1, 2]; // how many are in a party...
+const SPORTY = [3, 7]; // ...and which of these play ball
 
 export class BeachLife {
   readonly people: Beachgoer[] = [];
@@ -474,7 +462,7 @@ export class BeachLife {
         this.people.push(p);
         return p;
       });
-      this.parties.push(new Party(people, NaN));
+      this.parties.push(new Party(people, NaN, SPORTY.includes(i % SIZES.length)));
     }
   }
 
@@ -545,7 +533,7 @@ export class BeachLife {
     }
   }
 
-  /** You come by: they look up, step aside and wave. */
+  /** You come by: they look up for a moment, and step aside. */
   private notice(you: You) {
     if (!you.afoot) return;
     const b = tuning.beachLife;
@@ -558,9 +546,8 @@ export class BeachLife {
       if (p.shy === 0) {
         p.shy = within(b.shyTime);
         p.noticing = any(2, 3.5);
-        if (chance(b.waveBack)) p.now.wave = p.noticing - 0.6;
       }
-      if (p.noticing > 0) p.lookAt(x, you.z);
+      if (p.noticing > 0 && p.reach === 0) p.lookAt(x, you.z);
       if (d < b.stepAside && d > 0.01 && p.speed > 0.3) {
         const push = ((b.stepAside - d) / d) * 0.06;
         p.x += dx * push;

@@ -720,15 +720,13 @@ export const tuning = {
     meetAgain: 40, // ...and then not again for a while
     chatTime: [12, 28],
     restTime: [18, 40],
-    playTime: [25, 60], // with the ball
     throwing: 4.6, // from one player to the other
     throwHeight: 1.5, // how far the ball goes up on the way
     ballSize: 0.62,
     orderTime: 5, // at the shack
     cupTime: [50, 90], // how long a shake lasts
-    noticeFrom: 9, // this close they look up when you walk by...
-    waveBack: 0.6, // ...and so many of them wave. 1 = all
-    shyTime: [18, 40], // until they notice you again
+    noticeFrom: 9, // this close they look up when you walk by
+    shyTime: [18, 40], // until they do it again
     stepAside: 1.8,
   },
 
@@ -740,7 +738,10 @@ export const tuning = {
     absorb: [0.045, 0.017, 0.011], // red, green and blue light lost per metre of depth
     hazeDeep: '#03364f', // the colour of the water when you look down...
     hazeLight: '#5fd0d8', // ...and when you look up
-    // The dancing web of light on the bottom
+    // The bottom
+    ripples: 0.22, // how steep the small ripples in the sand look. Much more and their shadows become black lines
+    dunes: 0.3, // and the wide ones
+    // The dancing web of light on it
     caustics: 0.95, // 0 = none, 1 = as strong as real ones
     moonCaustics: 0.3, // what is left of them at night
     causticsFade: 26, // metres of depth over which they get weak

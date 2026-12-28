@@ -215,6 +215,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     underwater.update(dt, time, chase.camera.position, chase.submerged, daylight);
     const eye = chase.camera.position;
     const shore = tuning.coast.shore - x;
+    whitewater.mesh.visible = !chase.submerged; // the lip hangs over the water, so from below you cannot see it
     mountains.group.visible = scenery.group.visible = people.group.visible = !chase.submerged; // the mountains ignore fog, so they would shine through
     mountains.update(eye.x * sea.wave.spec.dir, eye.z, daylight, game.day.hour);
     scenery.update(eye, shore, time, daylight);
