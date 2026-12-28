@@ -10,7 +10,7 @@ export const AT_EASE: Required<Places> = {
   hip: [0.02, 0.925, 0], chest: [0, 1.40, -0.01], belly: [0.05, 0, 1], breast: [0, 0, 1], gaze: [0, 0, 1], crown: [0, 1, 0],
   handL: [0.33, 0.92, 0.06], handR: [-0.32, 0.91, 0.08], elbowL: [0.5, 0, -1], elbowR: [-0.5, 0, -1],
   footL: [0.16, 0, 0.06], footR: [-0.12, 0, -0.04], kneeL: [0.25, 0, 1], kneeR: [-0.15, 0, 1],
-  toeL: [0.35, 0, 1], toeR: [-0.2, 0, 1], soleL: [0, 1, 0], soleR: [0, 1, 0], pointL: [0, 0, 0], pointR: [0, 0, 0], loose: [0.15, 0.15, 0.03],
+  toeL: [0.35, 0, 1], toeR: [-0.2, 0, 1], soleL: [0, 1, 0], soleR: [0, 1, 0], pointL: [0, 0, 0], pointR: [0, 0, 0], palmL: [0, 0, 0], palmR: [0, 0, 0], loose: [0.15, 0.15, 0.03],
 };
 
 const LYING: Places = {

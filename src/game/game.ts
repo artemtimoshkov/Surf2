@@ -283,9 +283,10 @@ export class Game {
     body.lean = yoga.lean;
     if (!yoga.joined) return;
     const { x, z } = yoga.mat;
-    // You face the sea, which is -x, and then +z is on your right.
-    body.slope.ahead = groundAt(x - 0.5, z) - groundAt(x + 0.5, z);
-    body.slope.left = groundAt(x, z - 0.5) - groundAt(x, z + 0.5);
+    // Your mat lies just like all the others, see `slopeAt` in render/shapes.ts.
+    const reach = 1.2;
+    body.slope.x = (groundAt(x + reach, z) - groundAt(x - reach, z)) / (2 * reach);
+    body.slope.z = (groundAt(x, z + reach) - groundAt(x, z - reach)) / (2 * reach);
   }
 
   // ----------------------------------------------------------- the beach ball

@@ -8,9 +8,9 @@ import { DUNE_REPEAT, groundAt } from '../wave/ground';
 import { texture } from './assets';
 
 const LENGTH = 560; // drawn this far each way down the line
-const STEP = 5;
+const STEP = 2; // fine enough that mats, towels and boules lie on the sand, not over it
 /** Lines of points along the beach, metres inland. They include every kink of the ground, because you walk on it. */
-const ACROSS = [-14, -6, -2, 0, 3.5, 7, 10, 13, 16, 20, 24, 29, 34, 40, 46, 50, 53, 58];
+const ACROSS = [-14, -6, -2, 0, 3.5, 7, 8.5, 10, 11.5, 13, 14.5, 16, 17.5, 19, 20, 21, 22.5, 24, 26.5, 29, 34, 40, 46, 50, 53, 58];
 
 /**
  * The sand. One long strip that travels with the camera, in steps of the dunes so that

@@ -79,7 +79,7 @@ export class YogaView {
       person.yaw = teacher.yaw;
       slopeAt(person.slope, tuning.coast.shore + teacher.x, teacher.z);
     }
-    skeleton.solve(pose);
+    skeleton.solve(pose, 0);
     // The ends of the hair hang behind and below the head, so they swing when the head turns.
     m.hair.update(skeleton, this.tmp.set(0, -0.12, -0.16).applyQuaternion(skeleton.headTurn).add(skeleton.headPlace), dt);
   }

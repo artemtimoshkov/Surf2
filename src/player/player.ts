@@ -327,7 +327,7 @@ export class Player implements Rider {
 
   /** See `Rider`. */
   drinking = 0;
-  readonly yoga: Yoga = { on: 0, pose: 'mountain', lean: 0, slope: { ahead: 0, left: 0 } };
+  readonly yoga: Yoga = { on: 0, pose: 'mountain', lean: 0, slope: { x: 0, z: 0 } };
   readonly volley: Volley = { free: 0, reach: 0, key: 'up', hit: 0, cheer: 0, look: { right: 0, up: 0, front: 1 } };
 
   /** True once for every step, for a sound. In the water each one splashes. */

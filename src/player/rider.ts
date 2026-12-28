@@ -56,7 +56,7 @@ export interface Yoga {
   on: number; // 0..1, from walking about to being on your mat
   pose: YogaPose;
   lean: number; // out of balance, -1..1
-  slope: { ahead: number; left: number }; // of the sand, up per metre
+  slope: { x: number; z: number }; // of the mat: up per metre along x and along z
 }
 
 /** What your body does while you play ball. All of it 0..1, except where you look. */

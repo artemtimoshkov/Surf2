@@ -16,6 +16,7 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const PLACES = new Set<PoseName>(['hip', 'chest', 'handL', 'handR', 'footL', 'footR']);
 const OUT_TO_SEA = new THREE.Vector3(-1, 0, 0.35);
 const GROUND = -0.045; // the sand, measured from where a walker is
+const MAT = GROUND + 0.015; // and the top of a yoga mat
 /** Angle left over after removing whole turns. */
 const offTurn = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
@@ -120,7 +121,8 @@ export class Puppet {
     this.skeleton.blink = Math.max(this.blinking(dt), p.yoga ? p.yoga.on * this.yogi.dreaming : 0);
     const { headPlace } = this.skeleton;
     this.hair.update(this.skeleton, this.tmp.copy(headPlace).add(this.tmp2.set(this.spot.x, this.spot.y, this.rider.z).divideScalar(tuning.people.size)), dt);
-    this.skeleton.solve(this.pose);
+    const yoga = p.yoga?.on ?? 0;
+    this.skeleton.solve(this.pose, yoga > 0.01 ? MAT - (1 - yoga) * 0.4 : undefined);
     this.toWorld(p.tumbling ? 0 : clamp(this.squash, -1, 1) * ps.squash);
   }
 
@@ -161,10 +163,19 @@ export class Puppet {
     const floor = this.rider.tumbling ? 0 : lerp(DECK, GROUND, this.rider.afoot) * (1 - s);
     this.tmp.copy(this.up).multiplyScalar(floor);
     this.bodyWorld.makeScale(s, s, s).setPosition(this.tmp).premultiply(this.world);
+    if (this.rider.yoga && this.rider.yoga.on > 0) this.tilt(this.rider.yoga);
     const { elements } = this.bodyWorld;
     elements[12] -= this.spot.x;
     elements[13] -= this.spot.y;
     elements[14] -= this.spot.z;
+  }
+
+  /** The mat lies on the slope of the beach: whatever is further to one side of you is a bit higher or lower with it. */
+  private tilt({ on, slope }: Yoga) {
+    const { basis, spot } = this;
+    const [x, z] = [slope.x * on, slope.z * on];
+    basis.set(1, 0, 0, 0, x, 1, z, -x * spot.x - z * spot.z, 0, 0, 1, 0, 0, 0, 0, 1);
+    this.bodyWorld.premultiply(basis);
   }
 
   /** Board axes: lie flat on the water, point along the heading, bank into the turn. */
@@ -341,14 +352,14 @@ export class Puppet {
   }
 
   /** On the mat. The yogi knows where everything goes, facing +Z with left at +X. Here we only turn that to where you face. */
-  private yoga(j: Pose['at'], { on, slope }: Yoga) {
+  private yoga(j: Pose['at'], { on }: Yoga) {
     const { tmp } = this;
     const { at } = this.yogi.pose;
     const t = smoothstep(0, 1, on);
     for (const part of Object.keys(at) as PoseName[]) {
       const { x, y, z } = at[part];
       if (part === 'loose') tmp.copy(at.loose);
-      else if (PLACES.has(part)) this.at(tmp, z, GROUND + y + z * slope.ahead + x * slope.left, -x);
+      else if (PLACES.has(part)) this.at(tmp, z, MAT + y, -x);
       else this.at(tmp, z, y, -x);
       j[part].lerp(tmp, t);
     }

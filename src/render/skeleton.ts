@@ -27,6 +27,7 @@ const POSE = [
   'elbowL', 'elbowR', 'kneeL', 'kneeR', // directions: which way they point
   'toeL', 'toeR', 'soleL', 'soleR', // directions: along the foot, and from the sole up to the ankle
   'pointL', 'pointR', // directions: where the fingers go. Zero = just hang on the arm
+  'palmL', 'palmR', // directions: where the palms face, like the mat they lean on. Zero = whichever way they turn
   'loose', // numbers: grip of the left hand, of the right hand (0 loose, 1 fist), and how far the back is curled (radians, + forward)
 ] as const;
 export type PoseName = (typeof POSE)[number];
@@ -44,16 +45,18 @@ export class Pose {
 const X = new THREE.Vector3(1, 0, 0);
 const HEAD_LIMIT = 1.15; // radians: no owls
 const EYES_SHUT = 0.62; // radians the lids turn
+const FOREARM = 0.85; // radians, at most, that the forearm turns to help the hand
+const KNEE = 0.09; // metres, from the middle of a knee to the outside
 const STRAIGHT = 0.995; // an arm or leg is never quite straight
 
 // Reused, so that a frame makes no garbage.
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 const side = new THREE.Vector3(), front = new THREE.Vector3();
-const q1 = new THREE.Quaternion();
+const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 const m1 = new THREE.Matrix4();
 
 /** A turn that brings +Y to `up` and +Z as close to `ahead` as it can. */
-function face(out: THREE.Quaternion, up: THREE.Vector3, ahead: THREE.Vector3) {
+export function face(out: THREE.Quaternion, up: THREE.Vector3, ahead: THREE.Vector3) {
   side.crossVectors(up, ahead).normalize();
   front.crossVectors(side, up);
   return out.setFromRotationMatrix(m1.makeBasis(side, up, front));
@@ -86,6 +89,7 @@ export class Skeleton {
   private ankle: number;
   private fist: THREE.Quaternion[]; // fingers fully curled
   private fingerWay: THREE.Vector3[]; // where the fingers point at rest
+  private palmWay: THREE.Vector3[]; // and where the palms face
   private armWay: THREE.Vector3[];
   private hinge = new THREE.Vector3();
   private middle = new THREE.Vector3();
@@ -116,14 +120,15 @@ export class Skeleton {
     this.armWay = SHOULDER.map((first) => this.rest[first + 3].clone().sub(this.rest[first + 1]).normalize());
     const s = ['L', 'R'] as const;
     this.fingerWay = s.map((s) => at(`fingertip${s}`).sub(at(`hand${s}`)).normalize());
+    this.palmWay = s.map((s, i) => at(`little${s}`).sub(at(`index${s}`)).cross(this.fingerWay[i]).normalize().multiplyScalar(i === 0 ? 1 : -1));
     this.fist = s.map((s, i) => {
       const knuckles = at(`little${s}`).sub(at(`index${s}`)).normalize();
       return new THREE.Quaternion().setFromAxisAngle(knuckles, i === 0 ? 1.5 : -1.5);
     });
   }
 
-  /** Work out every bone. */
-  solve({ at }: Pose) {
+  /** Work out every bone. Knees stay above `floor`, for those who go down on it. */
+  solve({ at }: Pose, floor = -Infinity) {
     const { place, turn } = this;
     // The back: hips one way, chest the other, the middle in between.
     const spine = v1.copy(at.chest).sub(at.hip).normalize();
@@ -135,6 +140,7 @@ export class Skeleton {
 
     place[PELVIS].copy(this.hipMiddle).applyQuaternion(turn[PELVIS]).negate().add(at.hip);
     this.reachDown(at);
+    if (floor > -Infinity) this.kneel(at, floor);
     this.follow(SPINE, PELVIS);
     this.follow(CHEST, SPINE);
     this.follow(NECK, CHEST);
@@ -144,8 +150,8 @@ export class Skeleton {
     turn[LIDS].copy(turn[HEAD]).multiply(q1.setFromAxisAngle(X, this.blink * EYES_SHUT));
     turn[HAIR].copy(turn[HEAD]).multiply(this.hairTurn);
 
-    this.arm(0, at.handL, at.elbowL, at.pointL, at.loose.x);
-    this.arm(1, at.handR, at.elbowR, at.pointR, at.loose.y);
+    this.arm(0, at.handL, at.elbowL, at.pointL, at.palmL, at.loose.x);
+    this.arm(1, at.handR, at.elbowR, at.pointR, at.palmR, at.loose.y);
     this.leg(0, at.footL, at.kneeL, at.toeL, at.soleL);
     this.leg(1, at.footR, at.kneeR, at.toeR, at.soleR);
   }
@@ -223,7 +229,20 @@ export class Skeleton {
     }
   }
 
-  private arm(i: number, hand: THREE.Vector3, elbow: THREE.Vector3, point: THREE.Vector3, grip: number) {
+  /** A knee on the floor carries you: if it would go through, the hips stay up. */
+  private kneel(at: Pose['at'], floor: number) {
+    const { place } = this;
+    for (let again = 0; again < 4; again++) {
+      this.leg(0, at.footL, at.kneeL, at.toeL, at.soleL);
+      this.leg(1, at.footR, at.kneeR, at.toeR, at.soleR);
+      const deep = floor + KNEE - Math.min(place[LEG[0] + 1].y, place[LEG[1] + 1].y);
+      if (deep < 0.002) return;
+      place[PELVIS].y += deep * 1.3;
+      this.reachDown(at);
+    }
+  }
+
+  private arm(i: number, hand: THREE.Vector3, elbow: THREE.Vector3, point: THREE.Vector3, palm: THREE.Vector3, grip: number) {
     const { place, turn, rest } = this;
     const clavicle = SHOULDER[i];
     const upper = clavicle + 1, fore = clavicle + 2, wrist = clavicle + 3, fingers = clavicle + 4;
@@ -244,9 +263,29 @@ export class Skeleton {
       const now = v1.copy(this.fingerWay[i]).applyQuaternion(turn[wrist]);
       const wanted = v2.copy(now).addScaledVector(point, 3).normalize();
       turn[wrist].premultiply(q1.setFromUnitVectors(now, wanted));
+      if (palm.lengthSq() > 0.0001) this.rollHand(i, wanted, palm);
     }
     this.follow(fingers, wrist);
     turn[fingers].copy(turn[wrist]).multiply(q1.identity().slerp(this.fist[i], grip));
+  }
+
+  /** Turn a hand about its fingers until the palm faces the right way. The forearm does a good part of that, like yours. */
+  private rollHand(i: number, fingers: THREE.Vector3, palm: THREE.Vector3) {
+    const { turn, place } = this;
+    const fore = SHOULDER[i] + 2, wrist = SHOULDER[i] + 3;
+    const now = v3.copy(this.palmWay[i]).applyQuaternion(turn[wrist]);
+    now.addScaledVector(fingers, -now.dot(fingers));
+    const wanted = v4.copy(palm).addScaledVector(fingers, -palm.dot(fingers));
+    const angle = Math.atan2(side.crossVectors(now, wanted).dot(fingers), now.dot(wanted));
+    const much = Math.min(1, palm.length());
+    turn[wrist].premultiply(q1.setFromAxisAngle(fingers, angle * much));
+    // How far is the hand turned about the forearm? That is the twist in their difference.
+    const along = v3.copy(place[wrist]).sub(place[fore]).normalize();
+    const { x, y, z, w } = q1.copy(turn[wrist]).multiply(q2.copy(turn[fore]).invert());
+    const sign = w < 0 ? -1 : 1;
+    const twist = 2 * Math.atan2(sign * (x * along.x + y * along.y + z * along.z), Math.abs(w));
+    // Half a turn could be either way round, so there the forearm does nothing, or it would jump from one to the other.
+    turn[fore].premultiply(q1.setFromAxisAngle(along, Math.sin(twist) * FOREARM * much));
   }
 
   private leg(i: number, ground: THREE.Vector3, knee: THREE.Vector3, toe: THREE.Vector3, sole: THREE.Vector3) {

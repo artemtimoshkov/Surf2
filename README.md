@@ -87,6 +87,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/game/beachBall.ts` | The beach ball game: rallies, timing, and how it gets harder |
 | `src/game/yoga.ts` | The yoga class: its clock, your balance, and what it is worth |
 | `src/render/yogaPoses.ts`, `yogi.ts`, `yogaView.ts` | What every pose looks like, how a body gets from one to the next, and the class on its mats |
+| `src/render/turning.ts` | How knees, elbows, heads, hands and feet turn from one yoga pose to the next without flipping over |
 | `src/game/beachLife.ts` | What the people on the beach do all day: a small state machine per group |
 | `src/render/people.ts` | Draws everybody on the beach |
 | `src/render/hair.ts` | Long hair that swings behind the head |
