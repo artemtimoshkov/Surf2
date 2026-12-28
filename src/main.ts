@@ -228,6 +228,7 @@ stage.renderer.setAnimationLoop((now: number) => {
   touch.update(playing);
   pauseButton.hidden = !playing;
   debug.update(realDt);
+  if (!tripping && game.trip.active) quality.remember();
   if (tripping && !game.trip.active) quality.again(); // the melting was hard work
   tripping = game.trip.active;
   quality.update(realDt);
