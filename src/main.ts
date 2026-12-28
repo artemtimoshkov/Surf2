@@ -45,7 +45,7 @@ const cues = new Cues(game);
 const stage = new Stage();
 const mountains = new Mountains();
 const scenery = new Scenery();
-const people = new People(game.beach);
+const people = new People(game.beach, game.yoga);
 const seaFloor = new SeaFloor();
 const waterLook = new WaterLook(sea, player, cues);
 const waveMesh = new WaveMesh(sea, waterLook);
@@ -192,7 +192,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     const { state } = game;
     const riding = state === 'riding';
     const swimming = state === 'swimming';
-    const walking = state === 'walking' || state === 'drinking' || state === 'volley';
+    const walking = state === 'walking' || state === 'drinking' || game.onStage;
     const { x } = sea.wave; // turns a place in the world into a place in the scene
 
     waveMesh.update(dt, player, chase.lookZ, chase.camera.position);
@@ -208,7 +208,7 @@ stage.renderer.setAnimationLoop((now: number) => {
     let shot: Shot = 'ride';
     if (swimming || walking || (riding && player.ridingIn) || (state === 'wipeout' && game.washed)) shot = 'free';
     const drag = mouse.take();
-    if (playing) chase.look(drag, mouse.held, !(swimming || walking) || state === 'volley' || Math.abs(player.speed) > 1, dt);
+    if (playing) chase.look(drag, mouse.held, !(swimming || walking) || game.onStage || Math.abs(player.speed) > 1, dt);
     chase.update(dt, shot, game.crowd.comingUp);
     animals.update(time, player.z, game.mode === 'playing', chase.submerged);
     seaFloor.update(tuning.coast.shore - x, inScene.copy(chase.camera.position).setX(chase.camera.position.x * sea.wave.spec.dir), chase.submerged);

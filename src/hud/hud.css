@@ -74,3 +74,12 @@
 #hud [data-part='ball'] b { display: grid; place-items: center; font-size: 2.4em; text-shadow: none; }
 #hud [data-part='ball'] i { inset: -7px; }
 #hud .good i, #hud .perfect i, #hud .bad i { visibility: hidden; }
+/* Yoga: a key that rolls along a bar. */
+#hud [data-part='balance'] { bottom: calc(66px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 34px; visibility: hidden; }
+#hud [data-part='balance'].on { visibility: visible; }
+#hud [data-part='balance'] p { position: relative; width: min(300px, 38vw); height: 16px; margin: 0; }
+#hud [data-part='balance'] i { position: absolute; top: 0; bottom: 0; }
+#hud [data-part='balance'] b { position: absolute; top: 50%; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; font-size: 1.8em; font-weight: inherit; text-shadow: none; }
+#hud [data-part='balance'] kbd { margin: 0; }
+.touching #hud [data-part='balance'] { bottom: calc(26px + env(safe-area-inset-bottom)); }
+.touching #hud [data-part='balance'] kbd { display: none; }

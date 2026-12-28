@@ -146,6 +146,13 @@ export class GameAudio {
         for (let i = 0; i < 4; i++) this.tone('sine', 1500 + i * 180, 2500 + i * 260, 0.09, 0.1, i * 0.12);
         this.tone('sine', 1700, 3300, 0.32, 0.1, 0.52, 26);
         return this.tone('sine', 3100, 1900, 0.25, 0.08, 0.86, 26);
+      case 'bowl': // a singing bowl: two notes so close together that they throb
+        this.tone('sine', 262, 262, 3.2, 0.3);
+        this.tone('sine', 264.5, 264.5, 3.2, 0.3);
+        return this.tone('sine', 707, 705, 1.8, 0.08);
+      case 'calm': return this.chime(3, 3);
+      case 'plop': this.boing(150, 0.35, 0.45); return this.burst(0.2, 800, 250, 0.4);
+      case 'namaste': this.tone('sine', 196, 196, 4, 0.35); this.tone('sine', 294.5, 294, 3.6, 0.25, 0.25); return this.chime(4, 6);
       case 'ball': { // "pock", a little higher as it gets faster
         const f = 210 + 130 * this.game.ball.heat;
         this.tone('sine', f * 1.5, f, 0.13, 0.75);

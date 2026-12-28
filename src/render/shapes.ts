@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundAt } from '../wave/ground';
 
 /** A geometry from plain lists of numbers. */
 export function shape(positions: number[], colors: number[], index: number[]) {
@@ -27,4 +28,10 @@ export function weld(parts: [THREE.BufferGeometry, THREE.ColorRepresentation][])
     for (let i = 0; i < (idx ? idx.count : pos.count); i++) index.push(base + (idx ? idx.getX(i) : i));
   }
   return shape(positions, colors, index);
+}
+
+/** How steep the sand is under a towel, a mat or somebody lying down: up per metre along x and along z. */
+export function slopeAt(out: THREE.Vector2, x: number, z: number) {
+  const reach = 1.2;
+  out.set(groundAt(x + reach, z) - groundAt(x - reach, z), groundAt(x, z + reach) - groundAt(x, z - reach)).divideScalar(2 * reach);
 }

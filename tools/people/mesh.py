@@ -63,6 +63,24 @@ def smooth(points, tris, mask, times, strength=0.5):
     return points
 
 
+def sand(points, normals, tris, mask, reach):
+    """Take off small points sticking out: every corner goes to the average height of what is within `reach` metres.
+    Unlike `smooth` this does not care how many corners the mesh has there."""
+    own = np.nonzero(mask > 0)[0]
+    a, b, c = (points[tris[:, i]] for i in range(3))
+    area = np.zeros(len(points))
+    np.add.at(area, tris, (np.linalg.norm(np.cross(b - a, c - a), axis=1) / 3)[:, None])
+    away = points[own][None] - points[own][:, None]
+    near = np.exp(-(away ** 2).sum(axis=2) / (2 * reach ** 2)) * area[own][None] 
+    middle = (away * near[:, :, None]).sum(axis=1) / np.maximum(near.sum(axis=1), 1e-12)[:, None]
+    # On a point the direction of one corner means nothing, so ask the neighbours which way is out.
+    way = near @ normals[own]
+    way /= np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
+    out = points.copy()
+    out[own] += way * ((middle * way).sum(axis=1) * mask[own])[:, None]
+    return out
+
+
 def cut(piece, keep):
     """Cut a piece along the line where `keep` (a number per corner) goes through zero. The positive side stays."""
     tris, uvtris = piece.tris, piece.uvtris

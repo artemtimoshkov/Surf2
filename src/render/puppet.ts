@@ -3,14 +3,17 @@ import { HairSpring } from './hair';
 import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import { REACH } from '../game/beachBall';
-import type { Rider, Volley } from '../player/rider';
+import type { Rider, Volley, Yoga } from '../player/rider';
 import type { Sea } from '../wave/sea';
 import { DECK } from './boards';
 import type { Body } from './bodies';
-import { Pose, Skeleton } from './skeleton';
+import { Pose, type PoseName, Skeleton } from './skeleton';
+import { Yogi } from './yogi';
 
 const DEG = Math.PI / 180;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
+/** The parts of a pose that are places. The others are directions, and `loose` is just numbers. */
+const PLACES = new Set<PoseName>(['hip', 'chest', 'handL', 'handR', 'footL', 'footR']);
 const OUT_TO_SEA = new THREE.Vector3(-1, 0, 0.35);
 const GROUND = -0.045; // the sand, measured from where a walker is
 /** Angle left over after removing whole turns. */
@@ -67,6 +70,7 @@ export class Puppet {
   private lyingPose = new Pose();
   private sittingPose = new Pose();
   private walkingPose = new Pose();
+  private yogi = new Yogi();
 
   constructor(
     private sea: Sea,
@@ -112,7 +116,8 @@ export class Puppet {
 
     if (p.tumbling) this.tumbling();
     else this.surfing();
-    this.skeleton.blink = this.blinking(dt);
+    if (p.yoga) this.yogi.update(dt, p.yoga.pose, p.yoga.lean);
+    this.skeleton.blink = Math.max(this.blinking(dt), p.yoga ? p.yoga.on * this.yogi.dreaming : 0);
     const { headPlace } = this.skeleton;
     this.hair.update(this.skeleton, this.tmp.copy(headPlace).add(this.tmp2.set(this.spot.x, this.spot.y, this.rider.z).divideScalar(tuning.people.size)), dt);
     this.skeleton.solve(this.pose);
@@ -320,6 +325,7 @@ export class Puppet {
     j.loose.set(0.25, 0.45, 0.04 + 0.06 * effort);
     if (p.drinking) this.drink(j, p.drinking);
     if (p.volley && p.volley.free > 0.01) this.volley(j, p.volley);
+    if (p.yoga && p.yoga.on > 0.01) this.yoga(j, p.yoga);
     return out;
   }
 
@@ -332,6 +338,20 @@ export class Puppet {
     this.at(place, Math.sin(phase) * ps.stride * effort + 0.02, GROUND + lift * ps.kneeLift, side * lerp(0.13, 0.08, effort));
     this.at(toe, 1, land - push * 1.3, side * 0.16);
     this.at(sole, push * 1.3 - land, 1, 0);
+  }
+
+  /** On the mat. The yogi knows where everything goes, facing +Z with left at +X. Here we only turn that to where you face. */
+  private yoga(j: Pose['at'], { on, slope }: Yoga) {
+    const { tmp } = this;
+    const { at } = this.yogi.pose;
+    const t = smoothstep(0, 1, on);
+    for (const part of Object.keys(at) as PoseName[]) {
+      const { x, y, z } = at[part];
+      if (part === 'loose') tmp.copy(at.loose);
+      else if (PLACES.has(part)) this.at(tmp, z, GROUND + y + z * slope.ahead + x * slope.left, -x);
+      else this.at(tmp, z, y, -x);
+      j[part].lerp(tmp, t);
+    }
   }
 
   /** Lift the shake, and lean back for the last of it. */
@@ -354,12 +374,13 @@ export class Puppet {
     this.turn.setFromRotationMatrix(this.basis.makeBasis(side, right, nose));
     this.boardTurn.slerp(this.turn, t);
     this.boardAt.lerp(this.at(this.tmp, 0.08, 0.02, 0.19, this.walkingPose.at.hip), t);
-    const down = smoothstep(0, 1, this.rider.volley?.free ?? 0);
+    const yoga = this.rider.yoga?.on ?? 0;
+    const down = smoothstep(0, 1, Math.max(yoga, this.rider.volley?.free ?? 0));
     if (down === 0) return;
-    // Playing ball: it lies on the sand beside us.
+    // Playing ball: it lies on the sand beside us. Yoga: next to the mats.
     this.left.crossVectors(WORLD_UP, fwd);
     this.boardTurn.slerp(this.turn.setFromRotationMatrix(this.basis.makeBasis(this.left, WORLD_UP, fwd)), down);
-    this.boardAt.lerp(this.at(this.tmp, -0.5, 0.07, 1.35), down);
+    this.boardAt.lerp(yoga > 0 ? this.at(this.tmp, 0.2, 0.07, 3.1) : this.at(this.tmp, -0.5, 0.07, 1.35), down);
   }
 
   /** Hands to where the ball is going to be, knees and hips along with them, and a push when it is there. */

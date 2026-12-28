@@ -120,7 +120,7 @@ export class ChaseCamera {
     this.focusU = lerp(this.focusU, lerp(this.wave.faceWidth * 0.5, p.u, lerp(c.crossFollow, 1, close)), lerp(ease(c.followRate), 1, free * free));
     this.focusY = lerp(this.focusY, surferY * lerp(c.heightFollow, 1, Math.max(tube, free)), ease(c.followRate));
     const bias = (c.faceBiasDeg * (1 - tube) + c.showBiasDeg * show + c.glanceDeg * this.glance) * DEG;
-    const wantYaw = shot === 'free' ? (p.drinking > 0 ? c.drinkDeg * DEG : p.heading + tuning.ball.viewDeg * DEG * p.volley.free) : p.heading * c.yawFollow + bias;
+    const wantYaw = shot === 'free' ? (p.drinking > 0 ? c.drinkDeg * DEG : p.heading + (tuning.ball.viewDeg * p.volley.free + tuning.yoga.viewDeg * p.yoga.on) * DEG) : p.heading * c.yawFollow + bias;
     // Turn the short way round.
     const turn = Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw));
     this.yaw += turn * ease(shot === 'free' ? c.swimYawRate : c.yawRate);
@@ -132,12 +132,12 @@ export class ChaseCamera {
     const dirX = -Math.sin(this.yaw); // the way the camera faces, flattened
     const dirZ = Math.cos(this.yaw);
     const openBack = c.distance + this.kick * c.speedPullback + this.air * c.airDistance + show * c.showBack;
-    const swimBack = c.swimDistance - p.under * c.diveCloser;
+    const swimBack = c.swimDistance - p.under * c.diveCloser - tuning.yoga.viewCloser * p.yoga.on;
     const back = lerp(lerp(openBack, c.barrelDistance, tube), swimBack, free);
     let x = this.focusU - dirX * back + lerp(c.side + show * c.showSide, c.barrelSide, tube) * (1 - free);
     let z = p.z - dirZ * back + show * c.showAhead;
     const above = lerp(c.height, c.barrelHeight, tube);
-    let y = this.focusY + lerp(above, c.swimHeight + tuning.ball.viewUp * p.volley.free, free);
+    let y = this.focusY + lerp(above, c.swimHeight + tuning.ball.viewUp * p.volley.free + tuning.yoga.viewUp * p.yoga.on, free);
 
     // 3. Stay in front of the falling lip, never behind that curtain of water...
     // unless we are in the barrel, where behind the curtain is the whole point.

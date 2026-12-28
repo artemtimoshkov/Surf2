@@ -76,8 +76,10 @@ export class Touch {
     const { state } = this.game;
     let job: Job = 'none';
     const { tap } = (e.target as HTMLElement).dataset;
-    if (tap) this.tap = tap as BallKey;
-    else if (state === 'volley') job = 'none';
+    if (tap) {
+      this.tap = tap as BallKey;
+      if (state === 'yoga') job = this.tap; // there you hold them
+    } else if (this.game.onStage) job = 'none';
     else if (e.target === this.downButton) {
       const { down, back } = promptsFor(this.game);
       if (down) job = 'down';
@@ -114,10 +116,10 @@ export class Touch {
     this.layer.style.display = show ? 'block' : 'none';
     document.body.classList.toggle('touching', this.active);
     if (!show) return this.fingers.clear();
-    const volley = this.game.state === 'volley';
-    this.pads.classList.toggle('on', volley);
+    const { onStage } = this.game;
+    this.pads.classList.toggle('on', onStage);
     const p = promptsFor(this.game);
-    if (this.label(this.downButton, volley ? '' : p.down || p.back)) this.downAge = 0;
+    if (this.label(this.downButton, onStage ? '' : p.down || p.back)) this.downAge = 0;
     if (this.label(this.actionButton, p.up || p.action)) this.labelAge = 0;
     this.actionButton.classList.toggle('dim', !p.actionReady);
     this.actionButton.classList.toggle('now', p.now || (this.game.state === 'walking' && !!p.action));

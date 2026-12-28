@@ -9,9 +9,11 @@ import { BeachLife } from './beachLife';
 import { Crowd, type You } from './crowd';
 import { describeTrick, Score } from './score';
 import { counterNear } from '../wave/beach';
+import { groundAt } from '../wave/ground';
 import { Day } from './day';
 import { SeaLife } from './sealife';
 import { Trip } from './trip';
+import { YogaClass, type YogaKeys } from './yoga';
 
 /**
  * THE STATE MACHINE
@@ -21,6 +23,7 @@ import { Trip } from './trip';
  *      |  ^     wade in past your waist: swimming. Swim in to knee deep: walking
  *      |  |     press E at the Magic Shake shack: drinking, then walking again
  *      |  |     press E at people with a ball: volley, until you drop it or win (see beachBall.ts)
+ *      |  |     press E at the yoga class: yoga, until it is over (see yoga.ts)
  *      v  |
  *   swimming    free: go anywhere, dive under the whitewater   --> hit by it: wipeout
  *      |        swim for the beach as a wave arrives behind you, and it takes you along
@@ -47,7 +50,7 @@ import { Trip } from './trip';
  * only way to change state is `go`. So to understand any behaviour, find the
  * state it happens in and read that one block.
  */
-export type StateName = 'walking' | 'drinking' | 'volley' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
+export type StateName = 'walking' | 'drinking' | 'volley' | 'yoga' | 'swimming' | 'popup' | 'riding' | 'airborne' | 'wipeout';
 /** `finished`: all the way to the beach. `early` / `late`: pop-up outside the green. */
 export type EndReason = 'early' | 'late' | 'lost' | 'finished' | 'kickout';
 
@@ -56,7 +59,7 @@ export type Mode = 'title' | 'playing';
 /** Things worth a noise. Collected here, played by audio.ts. */
 export type Sound =
   | 'popup' | 'launch' | 'land' | 'sketchy' | 'score' | 'bigScore' | 'wipeout' | 'bank' | 'missed'
-  | 'ball' | 'smash' | 'thud' | 'ballOut' | 'ballWon'
+  | 'bowl' | 'calm' | 'plop' | 'namaste' | 'ball' | 'smash' | 'thud' | 'ballOut' | 'ballWon'
   | 'barrel' | 'start' | 'dive' | 'surface' | 'washed' | 'step' | 'wetStep' | 'ashore' | 'bump' | 'slurp' | 'woah' | 'dolphins';
 
 /** What the player is pressing this step. Steering is already un-mirrored. */
@@ -89,6 +92,7 @@ export class Game {
   readonly beach = new BeachLife();
   /** The game you can play with some of them. */
   readonly ball = new BeachBall();
+  readonly yoga = new YogaClass();
   /** The wave being ridden, or the nearest one. */
   get wave() {
     return this.sea.wave;
@@ -143,6 +147,7 @@ export class Game {
   private toLineup(z: number, nextWave: number, again = false) {
     const x = tuning.coast.startAt;
     this.ball.leave();
+    this.yoga.leave();
     this.waiting = null;
     this.sea.reset(x - nextWave, x, z, false);
     this.player.place(x, z, Math.PI / 2);
@@ -162,8 +167,9 @@ export class Game {
 
   /** R: straight back to the waves of this surf spot. Not a new game: score, time of day and Magic Shake go on. */
   back() {
-    if (this.state === 'volley') { // one thing at a time: first out of the ball game
+    if (this.onStage) { // one thing at a time: first out of the ball game or the class
       this.ball.leave();
+      this.yoga.leave();
       return this.go('walking');
     }
     if (!this.canGoBack) return;
@@ -187,6 +193,7 @@ export class Game {
     this.fade = Math.max(0, this.fade - dt / tuning.fadeTime);
     this.sea.update(dt, this.player.x, this.player.z);
     this.states[this.state].update(controls, dt);
+    this.stretch(controls, dt);
     this.moveArms(dt);
     if (this.mode !== 'playing') return;
     this.meetOthers(dt);
@@ -209,7 +216,7 @@ export class Game {
     this.you.wave = onWave ? this.wave : null;
     this.you.dolphins = this.life.podWave !== null;
     crowd.update(dt, this.you);
-    if (state === 'wipeout' || state === 'walking' || state === 'drinking' || state === 'volley' || state === 'popup') return;
+    if (state === 'wipeout' || state === 'walking' || state === 'drinking' || this.onStage || state === 'popup') return;
     const meeting = crowd.meet(onWave ? 'riding' : player.chasing ? 'paddling' : 'floating');
     if (!meeting) return;
     this.sounds.push('bump');
@@ -231,6 +238,54 @@ export class Game {
   /** Close enough to order? */
   get atShack() {
     return this.state === 'walking' && this.toShack.distance < tuning.trip.reach;
+  }
+
+  // ----------------------------------------------------------- games on the beach
+
+  /** Taking part in something, with the board on the sand. */
+  get onStage() {
+    return this.state === 'volley' || this.state === 'yoga';
+  }
+
+  /** Points on the beach count more after a Magic Shake. */
+  private get magic() {
+    return this.trip.active ? tuning.score.magicWin : 1;
+  }
+
+  /** Press E or Space on the beach: a shake, a ball, or a mat. */
+  private useBeach() {
+    if (this.atShack) this.go('drinking');
+    else if (this.ballParty) this.startBall();
+    else if (this.atYoga) {
+      this.yoga.join(this.player.z);
+      this.go('yoga');
+    }
+  }
+
+  // ------------------------------------------------------------ the yoga class
+
+  /** Is there a mat for you right here? */
+  get atYoga() {
+    return this.state === 'walking' && !this.atShack && this.yoga.near(this.player.x, this.player.z);
+  }
+
+  /** What a whole class without a fall was worth on top. */
+  yogaPrize = 0;
+
+  /** The class goes on whether you take part or not. This also moves your own body along with it. */
+  private stretch(keys: YogaKeys, dt: number) {
+    const { yoga, player, trip } = this;
+    yoga.update(dt, player.z, keys, lerp(1, tuning.yoga.magic, trip.level));
+    const body = player.yoga;
+    body.on = lerp(body.on, yoga.joined && this.time > 0.5 ? 1 : 0, damp(4, dt));
+    if (body.on < 0.001) body.on = 0;
+    body.pose = yoga.joined ? yoga.pose : 'mountain';
+    body.lean = yoga.lean;
+    if (!yoga.joined) return;
+    const { x, z } = yoga.mat;
+    // You face the sea, which is -x, and then +z is on your right.
+    body.slope.ahead = groundAt(x - 0.5, z) - groundAt(x + 0.5, z);
+    body.slope.left = groundAt(x, z - 0.5) - groundAt(x, z + 0.5);
   }
 
   // ----------------------------------------------------------- the beach ball
@@ -348,8 +403,7 @@ export class Game {
         this.beach.block(player);
         if (player.steps(dt)) this.sounds.push(player.isWet ? 'wetStep' : 'step');
         if (player.depth > tuning.walk.swimDeep) this.go('swimming');
-        else if ((c.use || c.action) && this.atShack) this.go('drinking');
-        else if (c.use || c.action) this.startBall();
+        else if (c.use || c.action) this.useBeach();
       },
     },
 
@@ -364,10 +418,35 @@ export class Game {
           this.sounds.push(BALL_SOUNDS[news]);
           if (news !== 'won') continue;
           this.magicWin = this.trip.active;
-          this.ballPrize = tuning.score.ballWin * (this.magicWin ? tuning.score.magicWin : 1);
+          this.ballPrize = tuning.score.ballWin * this.magic;
           this.score.win(this.ballPrize);
         }
         if (!ball.playing) this.go('walking');
+      },
+    },
+
+    /** One yoga class. What you do in it is decided in yoga.ts, see also `stretch`. */
+    yoga: {
+      update: (_, dt) => {
+        const { player, sea, yoga, score } = this;
+        const { x, z } = yoga.mat;
+        player.standAt(x, z, Math.PI / 2, dt);
+        player.u += sea.follow(player.u);
+        for (const news of yoga.takeNews()) {
+          if (news.what === 'next') this.sounds.push('bowl');
+          else if (news.what === 'fell') this.sounds.push('plop');
+          else if (news.what === 'points') {
+            const points = Math.round(tuning.score.yogaPose * news.share) * this.magic;
+            score.win(points);
+            score.say(news.name, points);
+            this.sounds.push('calm');
+          } else {
+            this.sounds.push('namaste');
+            this.yogaPrize = yoga.perfect ? tuning.score.yogaPerfect * this.magic : 0;
+            score.win(this.yogaPrize);
+          }
+        }
+        if (!yoga.joined) this.go('walking');
       },
     },
 

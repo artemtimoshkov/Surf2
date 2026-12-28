@@ -19,7 +19,7 @@ const QUICK: Partial<Record<Part, number>> = { sit: 2.6, five: 9, reach: 9, cup:
  */
 export class Walker {
   readonly skeleton: Skeleton;
-  private pose = new Pose();
+  readonly pose = new Pose();
   private walkPose = new Pose();
   private sitPose = new Pose();
   private on = Object.fromEntries(PARTS.map((part) => [part, 0])) as Record<Part, number>;

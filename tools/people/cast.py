@@ -118,4 +118,33 @@ CAST = {
               'eyes/eye-scale': 0.2, 'chin/chin-width': -0.2, 'mouth/mouth-angles': 0.45, 'eyebrows/eyebrows-angle': 0.7},
         eyes='darkbrown', brows='eyebrow010', brow_color='#17100d', smile=0.36, lips=[1.05, 0.7, 0.72],
         tall=1.66, hair=('toigo_inverted_bob', '#0b0909', '#3d3030'), dyes=['#e2408a', '#ffffff'], liner=0.16, straps=True, texture=1024),
+    # The yoga class. Sports tops are not pointed.
+    'asha': dict(
+        male=0, age=36, muscle=0.62, weight=0.41, height=0.52, proportions=0.92, origin={'caucasian': 0.5, 'african': 0.25, 'asian': 0.25},
+        skin={'young_african_female': 0.5, 'middleage_caucasian_female': 0.3, 'young_asian_female': 0.2}, tan='#ffe6cc',
+        face={'breast/breast-point': -1, 'head/head-oval': 0.45, 'cheek/cheek-bones': 0.45, 'nose/nose-hump': 0.2, 'nose/nose-width2': -0.2, 'mouth/mouth-lowerlip-volume': 0.3, 'mouth/mouth-scale-horiz': 0.25,
+              'eyes/eye-scale': 0.25, 'chin/chin-width': -0.15, 'mouth/mouth-angles': 0.35, 'eyebrows/eyebrows-angle': 0.5},
+        eyes='brown', brows='eyebrow010', brow_color='#150e0a', smile=0.3, lips=[1.05, 0.7, 0.7],
+        tall=1.71, hair=('elvs_reverse_french_braid_bun', '#120b08', '#4a2c1e'), dyes=['#fff1dc', '#1f7a78'], liner=0.18),
+    'nora': dict(
+        male=0, age=27, muscle=0.58, weight=0.4, height=0.55, proportions=0.93, origin={'caucasian': 1},
+        skin={'young_caucasian_female': 0.7, 'young_caucasian_female2': 0.3}, tan='#fbdcc0', freckles=0.4,
+        face={'breast/breast-point': -1, 'head/head-oval': 0.25, 'nose/nose-point': 0.25, 'nose/nose-scale-vert': -0.15, 'nose/nose-width2': -0.15, 'mouth/mouth-lowerlip-volume': 0.3, 'mouth/mouth-scale-horiz': 0.25,
+              'eyes/eye-scale': 0.2, 'cheek/cheek-bones': 0.3, 'chin/chin-width': -0.2, 'mouth/mouth-angles': 0.35, 'eyebrows/eyebrows-angle': 0.5},
+        eyes='bluegreen', brows='eyebrow005', brow_color='#7d5730', smile=0.3, lips=[1.04, 0.74, 0.74],
+        tall=1.72, hair=('ponytail01', '#7a4d22', '#efc987'), streaks=0.5, roots=0.4, dyes=['#e2608f', '#33406b'], liner=0.2),
+    'luna': dict(
+        male=0, age=30, muscle=0.55, weight=0.46, height=0.46, proportions=0.88, origin={'asian': 0.5, 'caucasian': 0.5},
+        skin={'young_asian_female': 0.5, 'young_caucasian_female2': 0.5}, tan='#ffe6d0',
+        face={'breast/breast-point': -1, 'head/head-round': 0.3, 'cheek/cheek-bones': 0.3, 'nose/nose-scale-vert': -0.15, 'nose/nose-width2': -0.2, 'mouth/mouth-lowerlip-volume': 0.35, 'mouth/mouth-upperlip-volume': 0.2,
+              'eyes/eye-scale': 0.2, 'chin/chin-width': -0.15, 'mouth/mouth-angles': 0.4, 'eyebrows/eyebrows-angle': 0.6},
+        eyes='brown', brows='eyebrow004', brow_color='#1f130d', smile=0.32, lips=[1.05, 0.7, 0.72],
+        tall=1.65, hair=('elvs_double_mh_braid', '#24130b', '#7b4a2c'), dyes=['#f0b13c', '#5d3a78'], liner=0.18),
+    'iris': dict(
+        male=0, age=34, muscle=0.58, weight=0.43, height=0.54, proportions=0.9, origin={'african': 0.6, 'caucasian': 0.4},
+        skin={'young_african_female': 0.65, 'young_caucasian_female2': 0.35}, tan='#ffe9d4',
+        face={'breast/breast-point': -1, 'head/head-diamond': 0.3, 'cheek/cheek-bones': 0.4, 'nose/nose-scale-horiz': 0.1, 'mouth/mouth-lowerlip-volume': 0.35, 'mouth/mouth-upperlip-volume': 0.25, 'mouth/mouth-scale-horiz': 0.3,
+              'eyes/eye-scale': 0.2, 'chin/chin-width': -0.15, 'mouth/mouth-angles': 0.4, 'eyebrows/eyebrows-angle': 0.6},
+        eyes='brown', brows='eyebrow006', brow_color='#130c09', smile=0.32, lips=[1.05, 0.74, 0.75],
+        tall=1.69, hair=('elvs_french_braid_variation', '#140c09', '#5b3826'), dyes=['#4fb3c9', '#24303f'], liner=0.18),
 }

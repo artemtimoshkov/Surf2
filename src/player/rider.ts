@@ -1,6 +1,7 @@
 import { tuning } from '../tuning';
 import { damp, lerp } from '../utils/math';
 import type { BallKey } from '../game/beachBall';
+import type { YogaPose } from '../game/yoga';
 import { groundAt } from '../wave/ground';
 import type { Wave } from '../wave/wave';
 
@@ -44,8 +45,18 @@ export interface Rider {
   readonly isWet: boolean;
   /** 0..1, a Magic Shake at the lips. Only you do that. */
   readonly drinking?: number;
+  /** You in the yoga class. */
+  readonly yoga?: Yoga;
   /** Your part in the beach ball game. */
   readonly volley?: Volley;
+}
+
+/** What your body does in the yoga class. */
+export interface Yoga {
+  on: number; // 0..1, from walking about to being on your mat
+  pose: YogaPose;
+  lean: number; // out of balance, -1..1
+  slope: { ahead: number; left: number }; // of the sand, up per metre
 }
 
 /** What your body does while you play ball. All of it 0..1, except where you look. */

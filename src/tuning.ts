@@ -340,7 +340,9 @@ export const tuning = {
     repeatFactor: 0.4, // the same trick twice running pays this much, and does not grow the multiplier
     maxMultiplier: 10,
     ballWin: 50000, // winning the beach ball game. A good wave is worth about 12,000
-    magicWin: 3, // times this much if you win it after a Magic Shake
+    yogaPose: 1500, // for one yoga pose, held calmly from beginning to end
+    yogaPerfect: 8000, // on top, for a whole class without falling over
+    magicWin: 3, // times this much on the beach, ball or yoga, after a Magic Shake
   },
 
   /** Paddling in. */
@@ -734,6 +736,31 @@ export const tuning = {
     ringSize: 2.4, // the closing ring: how much bigger than the key one second before
     lostPause: 1.5,
     wonPause: 3.2,
+  },
+  /** The yoga class, see game/yoga.ts. */
+  yoga: {
+    reach: 8, // metres from the middle of the class: close enough to join in
+    start: 3.2, // seconds of standing still before the first pose
+    step: 7.5, // seconds from one pose to the next...
+    move: 1.9, // ...of which it takes this long to get into it
+    rest: 19, // seconds of peace between two classes, while the teacher walks round
+    lag: [0.5, 1.3], // seconds the others are behind the teacher
+    end: 4, // seconds of Namaste
+    // Your balance: 0 = upright, 1 = you fall over
+    tip: 2.6, // how quickly a lean gets worse by itself
+    push: 5.2, // how hard A and D push
+    drag: 1.5,
+    gust: 1.5, // how much you sway without doing anything
+    calm: 0.3, // up to here a lean costs no points
+    magic: 1.6, // times the sway after a Magic Shake
+    sit: 2.4, // seconds on your bottom after a fall
+    tooLazy: 2, // poses in a row you do nothing at all: then you get up and leave
+    // The picture
+    lean: 0.5, // how far a body leans
+    follow: 4.2, // how quickly bodies move from pose to pose
+    viewDeg: 13, // the camera stands a little to one side, so that you see the teacher between two students...
+    viewUp: -0.5, // ...this many metres higher than usual...
+    viewCloser: 2.6, // ...and closer
   },
   beachLife: {
     parties: 20, // groups of one to three people...

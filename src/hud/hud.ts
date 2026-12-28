@@ -7,7 +7,7 @@ import './hud.css';
 
 const LEARNING = 9; // seconds each state shows all its keys. After that only the ones that matter
 
-type Part = 'timing' | 'sweet' | 'marker' | 'note' | 'offer' | 'ball' | 'keys' | 'fade' | 'score' | 'popups' | 'vignette';
+type Part = 'timing' | 'sweet' | 'marker' | 'note' | 'offer' | 'ball' | 'balance' | 'keys' | 'fade' | 'score' | 'popups' | 'vignette';
 export const number = (n: number) => Math.round(n).toLocaleString('en-GB');
 
 /**
@@ -33,6 +33,7 @@ export class Hud {
       <div data-part="popups"></div>
       <div data-part="timing"><i data-part="sweet"></i><b data-part="marker"></b></div>
       <div data-part="note"></div>
+      <div data-part="balance"><kbd>A</kbd><p><i></i><b></b></p><kbd>D</kbd></div>
       <div data-part="ball"><b></b><i></i></div>
       <div data-part="offer"></div>
       <div data-part="keys"></div>
@@ -52,10 +53,11 @@ export class Hud {
       return;
     }
     this.set(parts.keys, this.keys());
-    const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : '';
+    const offer = game.atShack ? 'to buy a shake' : game.ballParty ? 'to play ball' : game.atYoga ? 'to join the yoga class' : '';
     this.set(parts.offer, offer && !this.isTouch() ? `Press <kbd>E</kbd> ${offer}` : '');
-    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? this.verdict() : '');
+    this.set(parts.note, state === 'wipeout' && !game.washed ? game.wipeoutReason : state === 'volley' ? this.verdict() : state === 'yoga' ? this.namaste() : '');
     this.ball();
+    this.balance();
 
     const onWave = state === 'riding' || state === 'airborne';
     const stake = onWave && score.pot >= 1 ? ` <i>+${number(score.pot)}${score.multiplier > 1 ? ` ×${score.multiplier}` : ''}</i>` : '';
@@ -91,6 +93,7 @@ export class Hud {
       if (state === 'walking') hints.push(hint('walk', 'W'), hint('turn', 'A D'));
       if (state === 'swimming') hints.push(hint('swim', 'W'), hint('turn', 'A D'));
       if (state === 'riding') hints.push(hint(does.left, 'A'), hint(does.right, 'D'));
+      if (state === 'yoga') hints.push(hint('hold the pose', 'W S'), hint('balance', 'A D'));
       if (state === 'airborne') hints.push(hint('spin', 'A D'), hint('flip', 'W S'));
     }
     if (state === 'riding' && does.down) hints.push(hint(does.down, 'S'));
@@ -110,7 +113,7 @@ export class Hud {
 
   /** The key to press, and a ring that closes round it. When they meet, that is the moment. */
   private ball() {
-    const { ball, wave, trip } = this.game;
+    const { ball, wave } = this.game;
     const el = this.parts.ball;
     const [key, ring] = el.children as unknown as HTMLElement[];
     const { asking, touch } = ball;
@@ -122,14 +125,50 @@ export class Hud {
       const shown = mirrored(asking ? ball.key : touch.key, wave.spec.dir);
       this.set(key, (this.isTouch() ? ARROWS : LETTERS)[shown]);
     }
-    // After a Magic Shake it wanders about, leans, swells and blurs. The ring goes along, so the timing stays honest.
-    const { level, time: t } = trip;
-    const { keyBlur, keyDrift } = tuning.trip;
+    this.dizzy(el, key);
+    if (asking) ring.style.transform = `scale(${1 + Math.max(-0.25, ball.left) * tuning.ball.ringSize})`;
+  }
+
+  /**
+   * The yoga class: the key to hold lies on a bar, and rolls to the side you are leaning to. Yellow = press it now,
+   * green = yes, keep holding. In the middle of the bar you are calm.
+   */
+  private balance() {
+    const { state, yoga, wave } = this.game;
+    const el = this.parts.balance;
+    const { step } = yoga;
+    const on = state === 'yoga' && !!step && !yoga.sitting;
+    el.classList.toggle('on', on);
+    if (!on || !step) return;
+    const [left, bar, right] = el.children as unknown as HTMLElement[];
+    const [calm, key] = bar.children as unknown as HTMLElement[];
+    const lean = yoga.lean * wave.spec.dir; // on a left the picture is mirrored
+    left.className = lean > tuning.yoga.calm ? 'help' : '';
+    right.className = lean < -tuning.yoga.calm ? 'help' : '';
+    span(calm, 0.5 - tuning.yoga.calm / 2, 0.5 + tuning.yoga.calm / 2);
+    this.set(key, (this.isTouch() ? ARROWS : LETTERS)[step.key]);
+    key.className = yoga.holding ? 'held' : 'press';
+    key.style.left = `${50 + 50 * Math.max(-1, Math.min(1, lean))}%`;
+    this.dizzy(el, key, 0.4); // it is long, and must not go under the thumbs
+  }
+
+  /** What the teacher says at the end, or when you fall over. */
+  private namaste() {
+    const { yoga, yogaPrize } = this.game;
+    if (yoga.sitting) return 'Oops!';
+    if (!yoga.resting) return '';
+    return yogaPrize ? `Perfect class! <b>+${number(yogaPrize)}</b>` : 'Namaste';
+  }
+
+  /** After a Magic Shake the key wanders about, leans, swells and blurs. A ring goes along, so the timing stays honest. */
+  private dizzy(el: HTMLElement, key: HTMLElement, far = 1) {
+    const { level, time: t } = this.game.trip;
+    const { keyBlur } = tuning.trip;
+    const keyDrift = tuning.trip.keyDrift * far;
     el.style.translate = `${(Math.sin(t * 2.3) + 0.5 * Math.sin(t * 5.1)) * keyDrift * level}px ${(Math.cos(t * 1.9) - 0.6) * 0.6 * keyDrift * level}px`;
     key.style.rotate = `${Math.sin(t * 3.7) * 28 * level}deg`;
     key.style.scale = `${1 + 0.16 * Math.sin(t * 4.3) * level} ${1 - 0.16 * Math.sin(t * 4.3) * level}`;
     el.style.filter = level > 0 ? `blur(${(keyBlur * level * (0.8 + 0.2 * Math.sin(t * 2.9))).toFixed(1)}px)` : '';
-    if (asking) ring.style.transform = `scale(${1 + Math.max(-0.25, ball.left) * tuning.ball.ringSize})`;
   }
 
   /** A few words that float up and remove themselves. */

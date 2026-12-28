@@ -4,7 +4,7 @@ import { texture } from './assets';
 import { BONES, type Joints } from './skeleton';
 
 /** Everybody in the game. The first is you. Made by tools/bake_people.py. */
-export type Who = 'you' | 'kai' | 'maya' | 'finn' | 'lani' | 'rosa' | 'otto' | 'zoe' | 'sam' | 'ines' | 'ravi' | 'moana' | 'sofia' | 'amara' | 'freya' | 'mei';
+export type Who = 'you' | 'kai' | 'maya' | 'finn' | 'lani' | 'rosa' | 'otto' | 'zoe' | 'sam' | 'ines' | 'ravi' | 'moana' | 'sofia' | 'amara' | 'freya' | 'mei' | 'asha' | 'nora' | 'luna' | 'iris';
 
 /** What is in the .json files. Long lists of numbers are packed as text. */
 interface Baked {
@@ -78,7 +78,7 @@ function unpack(text: string) {
   return bytes.buffer;
 }
 
-const NAMES: Who[] = ['you', 'kai', 'maya', 'finn', 'lani', 'rosa', 'otto', 'zoe', 'sam', 'ines', 'ravi', 'moana', 'sofia', 'amara', 'freya', 'mei'];
+const NAMES: Who[] = ['you', 'kai', 'maya', 'finn', 'lani', 'rosa', 'otto', 'zoe', 'sam', 'ines', 'ravi', 'moana', 'sofia', 'amara', 'freya', 'mei', 'asha', 'nora', 'luna', 'iris'];
 const loaded = await Promise.all(NAMES.map(async (who) => new Body(who, (await (await fetch(file(files, `${who}.json`))).json()) as Baked)));
 export const bodies = Object.fromEntries(loaded.map((b) => [b.who, b])) as Record<Who, Body>;
 

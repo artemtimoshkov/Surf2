@@ -27,7 +27,7 @@ const KEYS = [
   ['Space', 'dive, pop up, jump'],
   ['S', 'hide in the barrel'],
   ['W A S D', 'flip and spin in the air'],
-  ['E', 'buy a shake, play ball'],
+  ['E', 'shake, beach ball, yoga'],
   ['R', 'back to the waves'],
   ['Drag', 'look around'],
   ['Esc', 'pause'],

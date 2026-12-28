@@ -93,8 +93,8 @@ def bikini_bottom(look, points, rise=0.088):
 
 class Tight:
     """A garment painted on the body."""
-    def __init__(self, cover, fabric, thickness=0.0025, iron=0, hem=0.012):
-        self.cover, self.fabric, self.thickness, self.iron, self.hem = cover, fabric, thickness, iron, hem
+    def __init__(self, cover, fabric, thickness=0.0025, iron=0, hem=0.012, sand=0):
+        self.cover, self.fabric, self.thickness, self.iron, self.hem, self.sand = cover, fabric, thickness, iron, hem, sand
 
     def dress(self, look, body):
         """Push the body out where the garment is."""
@@ -102,6 +102,9 @@ class Tight:
         if self.iron:  # tight cloth spans the hollows
             chest = step(0.0, 0.02, inside) * (body.on_arm < 0.3) * step(look.hip[1] - 0.05, look.hip[1] + 0.02, body.points[:, 1])
             body.points = mesh.smooth(body.points, body.tris, chest, self.iron)
+            body.normals = mesh.corner_normals(body.points, body.tris)
+        for _ in range(2 if self.sand else 0):  # firm cloth, nothing pokes through
+            body.points = mesh.sand(body.points, body.normals, body.tris, step(0.0, 0.02, inside), self.sand)
             body.normals = mesh.corner_normals(body.points, body.tris)
         push = step(-0.002, 0.007, inside) * self.thickness
         body.points = body.points + body.normals * push[:, None]

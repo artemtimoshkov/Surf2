@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
 import { hash } from '../utils/math';
+import type { YogaClass } from '../game/yoga';
 import { type Ball, type Beachgoer, BeachLife } from '../game/beachLife';
 import { type PropRow, shacks, sitters, sunbathers } from '../wave/beach';
 import { groundAt } from '../wave/ground';
@@ -9,7 +10,9 @@ import { makeTowels, repaint } from './boards';
 import { makeCup } from './shacks';
 import { Walker } from './beachgoers';
 import { KINDS, type PoseKind, POSES, strikePose } from './poses';
+import { slopeAt } from './shapes';
 import { Pose, Skeleton } from './skeleton';
+import { CLASS, YogaView } from './yogaView';
 
 const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));
 /** Those on a towel, lying and sitting, in the order in which they lie along the coast. Nobody lies down in a hat. */
@@ -69,8 +72,9 @@ export class People {
   private spots: Spots[] = [];
   private live: Live[];
   private bodies: Bodies;
-  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS].flat()), 'moana'];
+  private cast: Who[] = [...new Set([...GUESTS, ...WALKERS, CLASS].flat()), 'moana'];
   private vendors: Person[] = [];
+  private yoga: YogaView;
   private towels: THREE.InstancedMesh;
   private cups: THREE.InstancedMesh;
   private balls: THREE.InstancedMesh;
@@ -80,17 +84,24 @@ export class People {
   private side = new THREE.Vector3();
   private ahead = new THREE.Vector3();
 
-  constructor(private life: BeachLife) {
+  constructor(private life: BeachLife, yoga: YogaClass) {
     this.spots.push(this.spot(sunbathers, 38), this.spot(sitters, 18));
     for (let i = 0; i < 2; i++) this.vendors.push(this.join('moana', 'serving'));
     const fixed = this.cast.length * KINDS.length; // so many rows of bones never change
     this.live = life.people.map((who, i) => this.wake(who, fixed + i));
-    this.bodies = new Bodies(this.people, this.cast.map((who) => bodies[who]), fixed + this.live.length);
+    let row = fixed + this.live.length;
+    this.yoga = new YogaView(yoga, (who) => {
+      const person = this.join(who, 'leaning');
+      Object.assign(person, { row: row++, sway: 0 }); // they move by themselves
+      bodies[who].dyes.forEach((dye, i) => person.dyes[i].copy(dye));
+      return person;
+    });
+    this.bodies = new Bodies(this.people, this.cast.map((who) => bodies[who]), row);
     strike(this.cast, this.bodies);
     this.towels = makeTowels(this.spots[0].count + this.spots[1].count);
     this.cups = props(makeCup(), this.live.length);
     this.balls = props(makeBall(), life.parties.length);
-    this.group.add(this.bodies.group, this.towels, this.cups, this.balls);
+    this.group.add(this.bodies.group, this.yoga.mats, this.towels, this.cups, this.balls);
   }
 
   update(shore: number, dt: number, time: number, camera: THREE.Camera) {
@@ -105,6 +116,7 @@ export class People {
     });
     this.serve(z, time);
     this.live.forEach((one, i) => this.move(one, i, dt, camera));
+    this.yoga.update(dt, shore, camera, this.bodies);
     this.life.parties.forEach((party, i) => this.toss(party.ball, i, time));
     for (const list of [this.cups, this.balls]) list.instanceMatrix.needsUpdate = true;
     this.bodies.moved();
@@ -227,12 +239,6 @@ export class People {
   private spot(row: PropRow, count: number): Spots {
     return { row, count, first: NaN, people: Array.from({ length: count }, () => this.join('sam', 'leaning')) };
   }
-}
-
-/** How steep the sand is under a towel. */
-function slopeAt(out: THREE.Vector2, x: number, z: number) {
-  const reach = 1.2;
-  out.set(groundAt(x + reach, z) - groundAt(x - reach, z), groundAt(x, z + reach) - groundAt(x, z - reach)).divideScalar(2 * reach);
 }
 
 const pickBy = <T>(list: T[], seed: number) => list[Math.floor(hash(seed) * list.length)];

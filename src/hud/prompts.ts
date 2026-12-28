@@ -32,9 +32,13 @@ export function promptsFor(game: Game): Prompts {
     case 'walking':
       if (game.atShack) p.action = 'buy a shake';
       else if (game.ballParty) p.action = 'play ball';
+      else if (game.atYoga) p.action = 'do yoga';
       break;
     case 'volley':
       p.back = 'stop playing';
+      break;
+    case 'yoga':
+      p.back = 'stop';
       break;
     case 'swimming':
       p.action = player.diving ? 'come up' : 'dive';

@@ -2,7 +2,7 @@ import { tuning } from '../tuning';
 import { clamp, damp, lerp, smoothstep } from '../utils/math';
 import type { Sea } from '../wave/sea';
 import { makeSlice } from '../wave/wave';
-import { drift, makeFloater, type Rider, toss, type Volley } from './rider';
+import { drift, makeFloater, type Rider, toss, type Volley, type Yoga } from './rider';
 import { bump } from '../wave/beach';
 import { depthAt, groundAt } from '../wave/ground';
 
@@ -304,7 +304,7 @@ export class Player implements Rider {
   }
 
   /**
-   * PLAYING BALL. You do not steer: a few steps to your place in the ring, and then you stand there. Your
+   * PLAYING BALL, OR YOGA. You do not steer: a few steps to your place in the ring or on the mat, and then you stay there. Your
    * board waits on the sand.
    */
   standAt(x: number, z: number, heading: number, dt: number) {
@@ -327,6 +327,7 @@ export class Player implements Rider {
 
   /** See `Rider`. */
   drinking = 0;
+  readonly yoga: Yoga = { on: 0, pose: 'mountain', lean: 0, slope: { ahead: 0, left: 0 } };
   readonly volley: Volley = { free: 0, reach: 0, key: 'up', hit: 0, cheer: 0, look: { right: 0, up: 0, front: 1 } };
 
   /** True once for every step, for a sound. In the water each one splashes. */

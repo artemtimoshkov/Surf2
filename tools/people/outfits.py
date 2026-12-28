@@ -248,6 +248,30 @@ def mei(mh, look, points, person):
                  hair=style_hair(mh, look, points, person, swing=0.2), more=[w.earrings(look, 0.012)])
 
 
+def yoga(mh, look, points, person, **top):
+    """A sports top and long leggings with a high waist."""
+    not_arms = lambda k, p, on_arm, on_leg: np.where(on_arm > 0.3, -1, w.BIG)
+    bra = Tight(both(straps(**top), above(lambda k: k.chest[1] - 0.115)), w.lycra('#f6f6f6'), thickness=0.004, iron=12, hem=0.012, sand=0.022)
+    leggings = Tight(both(ends(leg=1.86), below(lambda k: k.waist + 0.015), not_arms), w.lycra('#f6f6f6', dye='b', rough=0.6), thickness=0.003, iron=4, hem=0.014)
+    return wears(tight=[bra, leggings], hair=style_hair(mh, look, points, person, density=520))
+
+
+def asha(mh, look, points, person):
+    return yoga(mh, look, points, person, scoop_front=0.085, scoop_back=0.12)
+
+
+def nora(mh, look, points, person):
+    return yoga(mh, look, points, person, scoop_front=0.1, scoop_back=0.1)
+
+
+def luna(mh, look, points, person):
+    return yoga(mh, look, points, person, scoop_front=0.09, scoop_back=0.13, strap_in=0.05)
+
+
+def iris(mh, look, points, person):
+    return yoga(mh, look, points, person, scoop_front=0.09, scoop_back=0.11)
+
+
 def ravi(mh, look, points, person):
     shorts = w.boardshorts(mh, look, points, cloth('#f4f4f4', w.shorts_print(look, '#ffe9b8', 'flowers', '#ffffff', seed=12), dye='a', rough=0.8, seed=16), length=0.6)
     return wears(loose=[hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)], hair=style_hair(mh, look, points, person))
@@ -263,4 +287,4 @@ def moana(mh, look, points, person):
 
 
 OUTFITS = dict(you=you, kai=kai, maya=maya, finn=finn, lani=lani, rosa=rosa, otto=otto, zoe=zoe, sam=sam, ines=ines, ravi=ravi, moana=moana,
-               sofia=sofia, amara=amara, freya=freya, mei=mei)
+               sofia=sofia, amara=amara, freya=freya, mei=mei, asha=asha, nora=nora, luna=luna, iris=iris)
