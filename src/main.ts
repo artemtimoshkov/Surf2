@@ -51,7 +51,7 @@ const waveMesh = new WaveMesh(sea, waterLook);
 const whitewater = new Whitewater(sea, player, waterLook);
 const surfer = new Surfer(sea, player);
 const people = new People(game, (out) => surfer.rightPalm(out));
-const spray = new Spray(sea, player, cues);
+const spray = new Spray(sea, player, cues, (out) => surfer.rightPalm(out));
 const trail = new Trail(sea, player);
 const others = new CrowdView(game.crowd, sea);
 const shoreline = new Shoreline(sea);

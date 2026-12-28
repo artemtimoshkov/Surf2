@@ -5,7 +5,7 @@ import marksUrl from '../assets/beach/marks.jpg';
 import type { Player } from '../player/player';
 import { tuning } from '../tuning';
 import { hash, lerp, smoothstep } from '../utils/math';
-import { isSwept, palms, sitters, shacks, sunbathers, towers, umbrellas, type PropRow } from '../wave/beach';
+import { isSwept, palms, sitters, shacks, sunbathers, surfers, towers, umbrellas, type PropRow } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import { texture } from './assets';
 import { PACKED_NORMAL, PACKED_ROUGHNESS } from './beachMaterial';
@@ -181,6 +181,7 @@ export class Contacts {
     });
     each(sunbathers, 60, (_, x, at) => marks.lay(n++, SQUARE, contact * 0.8, x, at, 0, 1.9, 3.2));
     each(sitters, 60, (_, x, at) => marks.lay(n++, ROUND, contact, x, at, 0, 2.1));
+    each(surfers, 50, (_, x, at) => marks.lay(n++, ROUND, contact, x, at, 0, 2.1));
   }
 }
 

@@ -19,7 +19,15 @@ export interface PropRow {
   solid: [number, number, number][];
 }
 
-const SHACK_AT = 20; // metres along the coast from the middle of the surf spot
+/**
+ * There is one of each per surf spot, all about 64 m apart, with room to do nothing in between. In metres along
+ * the coast from the middle of the spot. The spots repeat every 320 m, so from the ball to the next rings is 64 m as well.
+ */
+const RINGS_AT = -108;
+const CLASS_AT = -44;
+const SHACK_AT = 20;
+const PITCH_AT = 84;
+const COURT_AT = 148;
 
 /** One Magic Shake shack at every surf spot. */
 export const shacks: PropRow = {
@@ -37,7 +45,6 @@ export function counterNear(z: number) {
   return { x: tuning.coast.shore + shack.inland - 3.4, z: shack.z };
 }
 
-const CLASS_AT = -30; // metres along the coast from the middle of the surf spot
 /** The mats of a yoga class: [inland, z] from its middle. The teacher faces the others, and they all face the sea. */
 export const TEACHER: [number, number] = [-4.6, 0];
 export const YOUR_MAT: [number, number] = [3.4, 0];
@@ -52,7 +59,6 @@ export const classes: PropRow = {
 /** The yoga class nearest to `z`. */
 export const classNear = (z: number) => classes.at(Math.round((z - CLASS_AT) / classes.gap));
 
-const PITCH_AT = 48; // metres along the coast from the middle of the surf spot
 /** One pétanque pitch at every surf spot, on the other side of the shack. It lies along the coast. */
 export const pitches: PropRow = {
   gap: tuning.coast.spotGap,
@@ -62,7 +68,6 @@ export const pitches: PropRow = {
 };
 export const pitchNear = (z: number) => pitches.at(Math.round((z - PITCH_AT) / pitches.gap));
 
-const RINGS_AT = -58;
 /** And one place to throw rings, beyond the yoga class. */
 export const ringPlaces: PropRow = {
   gap: tuning.coast.spotGap,
@@ -78,10 +83,81 @@ const noTower = (z: number, room: number) => {
   const [one, two] = [tower - room, tower + room].sort((a, b) => Math.abs(a - z) - Math.abs(b - z));
   return toShack(one) > 14 ? one : two;
 };
-/** Metres along the coast to the edge of the nearest place where people do something together. */
-export const toFun = (z: number) => Math.min(Math.abs(z - classNear(z).z) - 6, Math.abs(z - pitchNear(z).z) - 7.5, Math.abs(z - ringsNear(z).z) - 5);
+/** Where people play with a beach ball. Nothing stands there: this is only the place. */
+const courts: PropRow = {
+  gap: tuning.coast.spotGap,
+  at: (id) => ({ inland: 14.5, z: noTower(id * tuning.coast.spotGap + COURT_AT, 13), scale: 1 }),
+  solid: [],
+};
+export const courtNear = (z: number) => courts.at(Math.round((z - COURT_AT) / courts.gap));
+
+/**
+ * A game and everything that belongs to it, also the place from where the camera looks at it. An oval: `inland` and
+ * `z` are its middle, `wide` and `long` how far it goes from there, up the beach and along the coast.
+ */
+export interface Stage { inland: number; z: number; wide: number; long: number }
+function stageNear(z: number): Stage {
+  const [yoga, boules, rings, ball] = [classNear(z).z, pitchNear(z).z, ringsNear(z).z, courtNear(z).z];
+  const all: Stage[] = [
+    { inland: 19, z: yoga, wide: 10.5, long: 9 },
+    { inland: 16, z: boules + 1.5, wide: 7, long: 11.5 },
+    { inland: 16, z: rings - 1, wide: 7, long: 8 },
+    { inland: 14.5, z: ball, wide: 8.5, long: 9.5 },
+  ];
+  return all.reduce((a, b) => (Math.abs(b.z - z) - b.long < Math.abs(a.z - z) - a.long ? b : a));
+}
+
+/** Metres along the coast to the edge of the nearest game. */
+export const toFun = (z: number) => {
+  const stage = stageNear(z);
+  return Math.abs(z - stage.z) - stage.long;
+};
 /** Sand that somebody keeps clean. */
-export const isSwept = (inland: number, z: number) => inland > classNear(z).inland - 7.5 && toFun(z) < 0;
+export const isSwept = (inland: number, z: number) => inland > 9.5 && toFun(z) < 0;
+
+/** Is this in the middle of a game, or closer to it than `room` metres? */
+export const onStage = (inland: number, z: number, room = 0) => {
+  const s = stageNear(z);
+  return Math.hypot((inland - s.inland) / (s.wide + room), (z - s.z) / (s.long + room)) < 1;
+};
+
+/** Move somebody who got into a game by accident a little towards its edge. */
+export function clearStage(place: { x: number; z: number }, step: number) {
+  if (!onStage(place.x, place.z)) return;
+  const s = stageNear(place.z);
+  const [dx, dz] = [place.x - s.inland || 0.01, place.z - s.z];
+  const d = Math.hypot(dx, dz);
+  place.x += (dx / d) * step;
+  place.z += (dz / d) * step;
+}
+
+/**
+ * The way to walk from one place to another without crossing a game, as a direction [inland, along the coast].
+ *
+ * Seen from outside, an oval covers a slice of the view. If the goal is behind that slice, walk along its edge.
+ * That is easy for a circle: stretch the world until the oval is one, and the edge is asin(radius / distance)
+ * to either side of the middle.
+ */
+export function wayRound(x: number, z: number, goX: number, goZ: number): [number, number] {
+  const straight: [number, number] = [goX - x, goZ - z];
+  const s = stageNear(z);
+  const room = 0.7;
+  const [wide, long] = [s.wide + room, s.long + room];
+  const [gx, gz] = [straight[0] / wide, straight[1] / long]; // to the goal
+  const [mx, mz] = [(s.inland - x) / wide, (s.z - z) / long]; // to the middle of the game
+  const far = Math.hypot(mx, mz);
+  const along = (gx * mx + gz * mz) / Math.max(0.001, Math.hypot(gx, gz)); // how far to where we pass closest
+  if (far <= 0.98 || along <= 0 || along > Math.hypot(gx, gz) + 0.3 || Math.sqrt(Math.max(0, far * far - along * along)) >= 1) return straight;
+  const edge = Math.asin(Math.min(1, 1 / far));
+  const middle = Math.atan2(mx, mz);
+  // Round the side where the goal is. In front of the ball game there may be too little dry sand: then behind it.
+  const off = Math.atan2(gx, gz) - middle;
+  let side = Math.sin(off) >= 0 ? 1 : -1;
+  const seaSide = mz > 0 ? -1 : 1;
+  if (side === seaSide && s.inland - wide < 5) side = -seaSide;
+  const angle = middle + side * edge;
+  return [Math.sin(angle) * wide, Math.cos(angle) * long];
+}
 
 export const palms: PropRow = {
   gap: 11,
@@ -106,7 +182,10 @@ export const umbrellas: PropRow = {
 
 export const towers: PropRow = {
   gap: 190,
-  at: (id) => ({ inland: 20, z: id * 190 + 60, scale: 1 }),
+  at: (id) => {
+    const z = id * 190 + 60;
+    return { inland: 20, z: toShack(z) < 14 ? z + 28 : z, scale: 1 }; // not on top of the shack
+  },
   solid: [[-2.2, -2.2, 0.4], [-2.2, 2.2, 0.4], [2.2, -2.2, 0.4], [2.2, 2.2, 0.4], [-6, 0, 1]], // four legs and the ramp
 };
 
@@ -137,7 +216,22 @@ export const sitters: PropRow = {
   solid: [[0, 0, 0.5]],
 };
 
-const ROWS = [palms, umbrellas, towers, shacks, classes, pitches, ringPlaces, sunbathers, sitters];
+/** Surfers between two sessions, next to their boards. Every second one is a friend of the one before, and not always there. */
+export const surfers: PropRow = {
+  gap: 13,
+  at: (id) => {
+    const first = Math.floor(id / 2);
+    const friend = id - first * 2;
+    const z = first * 26 + hash(first * 6.1) * 14 + friend * 3.4;
+    const here = hash(first * 5.3) < (friend ? 0.45 : 0.75) && free(first * 26 + hash(first * 6.1) * 14);
+    return { inland: lerp(10, 19, hash(first * 9.7)) + friend * 0.4, z, scale: here ? 1 : NOBODY };
+  },
+  solid: [[0.1, -0.6, 1]], // surfer and board in one, and room to walk between two friends: nobody gets stuck there
+};
+/** Metres along the coast from a surfer to the middle of their board. */
+export const BOARD_BESIDE = -1.25;
+
+const ROWS = [palms, umbrellas, towers, shacks, classes, pitches, ringPlaces, sunbathers, sitters, surfers];
 
 /** Push somebody of size `body` out of anything solid, so you slide round things instead of getting stuck. */
 export function bump(place: { x: number; z: number }, body: number) {

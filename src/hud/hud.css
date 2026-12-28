@@ -18,7 +18,10 @@
 }
 #hud [data-part='score']:empty, #hud [data-part='keys']:empty, #hud [data-part='offer']:empty { display: none; }
 #hud [data-part='score'] i { font-size: 0.75em; font-style: normal; opacity: 0.85; }
-#hud [data-part='popups'] { top: 20%; display: flex; flex-direction: column-reverse; align-items: center; }
+/* What just happened, and below it the points. One column, so that they never cover each other. */
+#hud .news { top: 20%; width: 94vw; }
+#hud [data-part='note'] { margin: 0; font-size: 1.35em; white-space: normal; }
+#hud [data-part='popups'] { display: flex; flex-direction: column-reverse; align-items: center; }
 #hud [data-part='popups'] p { margin: 2px 0; font-size: 1.35em; animation: float 1.8s ease-out forwards; }
 @keyframes float {
   0% { opacity: 0; transform: translateY(8px); }
@@ -28,7 +31,6 @@
 #hud [data-part='timing'] { top: 34%; width: min(260px, 60vw); height: 10px; background: rgba(6, 30, 44, 0.55); }
 #hud [data-part='timing'] i { position: absolute; top: 0; bottom: 0; background: #5fe39a; }
 #hud [data-part='timing'] b { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; background: #fff; }
-#hud [data-part='note'] { top: 20%; font-size: 1.35em; }
 #hud [data-part='keys'] { bottom: calc(20px + env(safe-area-inset-bottom)); }
 #hud [data-part='keys'] span { display: inline-block; margin: 0 8px; transition: opacity 0.15s; }
 #hud [data-part='keys'] .off { opacity: 0.4; }

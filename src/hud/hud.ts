@@ -30,9 +30,8 @@ export class Hud {
     this.root.innerHTML = `
       <div data-part="vignette"></div>
       <div data-part="score"></div>
-      <div data-part="popups"></div>
       <div data-part="timing"><i data-part="sweet"></i><b data-part="marker"></b></div>
-      <div data-part="note"></div>
+      <div class="news"><p data-part="note"></p><div data-part="popups"></div></div>
       <div data-part="balance"><kbd>A</kbd><p><i></i><b></b></p><kbd>D</kbd></div>
       <div data-part="ball"><b></b><i></i></div>
       <div data-part="offer"></div>

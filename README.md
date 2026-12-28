@@ -28,13 +28,17 @@ npm run build    # type-check and build the static site into dist/
 | M | Mute |
 | T | Show or hide the tuning panel and FPS (shown by default in dev only) |
 
+**Points on a wave:** everything you do on a wave goes into a pot next to your score, like `+1,240 ×3`. The pot grows all the time, and faster near the breaking part and inside a barrel. The number behind the × goes up by one for every clean trick and every barrel you come out of, up to ×10. The same trick twice in a row pays 40% and does not raise it. A sketchy landing pays half and does not raise it either. Get off the wave cleanly and you keep pot times multiplier. If the wave leaves you behind you keep only the pot, and if you fall you get nothing.
+
+**On the beach** the games are about 60 metres apart, one of each at every surf spot. Coming in from the waves the shack is in front of you. Yoga and then three in a row are to one side of it, pétanque and then beach ball to the other.
+
 **Beach ball:** walk up to people with a ball and press E. The ball comes to you high (W), low (S), left (A) or right (D). Press that key when the white ring closes round it. Every hit makes it faster. Hit it just right and it flies off as a smash, which the others often miss. One mistake and you are out. The last one standing wins 20,000 points, or 50,000 after a Magic Shake.
 
 **Yoga:** there is a class on the beach at every surf spot, not far from the shack. Walk up, press E, and follow the teacher through eight poses. Two things at once: hold the key on the bar (W for poses up high, S for those down low), and keep it in the middle with A and D, because it rolls to the side you are leaning to. Every pose is worth up to 1,500 points, the calmer the more. A whole class without falling over gives 8,000 on top. After a Magic Shake you sway a lot more, and everything counts three times.
 
 **Pétanque:** the pitch is near the shack. You and Henri have three boules each, and whoever gets closest to the little red jack scores: one point for every boule that is closer than the best of the other. Three points win 20,000 points, or 50,000 after a Magic Shake. It is not one throw each: whoever is further away throws, until they are closer. The dots on the sand show where you aim, and the green on the bar is the strength that reaches the jack. You can knock boules out of the way, and so can Henri.
 
-**Three in a row:** noughts and crosses with rings, against Kai, a little beyond the yoga class. Nine pegs in a square, and you take turns. A and D pick the left, middle or right lane. Hold W, and a circle runs along that lane: it shows where your ring will land. Let go when it turns green and the peg is yours. The first with three in a row wins, in any direction, so stop Kai when he has two. A win is worth 10,000 points, or 25,000 after a Magic Shake. After a draw you play once more.
+**Three in a row:** noughts and crosses with rings, against Kai, beyond the yoga class. Nine pegs in a square, and you take turns. A and D pick the left, middle or right lane. Hold W, and a circle runs along that lane: it shows where your ring will land. Let go when it turns green and the peg is yours. The first with three in a row wins, in any direction, so stop Kai when he has two. A win is worth 10,000 points, or 25,000 after a Magic Shake. After a draw you play once more.
 
 **The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 

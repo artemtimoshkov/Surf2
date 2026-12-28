@@ -622,6 +622,7 @@ export const tuning = {
 
   /** Water in the air, and foam behind you. Looks only. */
   spray: {
+    handRate: 130, // drops per second from the hand you trail through a barrel
     /**
      * Four kinds of water in the air. See render/particles.ts.
      *   max: how many at once | gravity: m/s^2 | drag: how quickly the air has hold of it
@@ -696,6 +697,10 @@ export const tuning = {
     squashSpring: 190, // how fast it springs back
     squashDamping: 11, // how soon it settles
     tuck: 0.6, // crouch in the air and in the barrel
+    tubeRate: 5, // how quickly you fold up when the barrel closes over you
+    arm: 0.72, // in there a hand reaches this far for the water...
+    armDown: 0.6, // ...this much down...
+    armBack: 0.3, // ...and this much back
     stride: 0.4, // how far the legs swing when walking
     kneeLift: 0.3,
     runLean: 0.16, // leaning into a jog
@@ -849,10 +854,10 @@ export const tuning = {
     viewCloser: 2.6, // ...and closer
   },
   beachLife: {
-    parties: 20, // groups of one to three people...
-    apart: 15, // ...with about this much coast each. More parties or less room = busier
+    parties: 16, // groups of one to three people...
+    apart: 20, // ...with about this much coast each. More parties or less room = busier
+    lazy: 0.6, // how often they sit down instead of walking on. 1 = nearly always
     roam: 22, // how far they go from the middle of their piece of coast
-    elsewhere: 6, // beach ball is played this far from the yoga class, the boules and the rings
     low: 7.5, // from the waterline up the beach: this is where they are...
     high: 24, // ...up to here
     pace: 1.75, // m/s, a stroll
@@ -862,7 +867,7 @@ export const tuning = {
     meetFrom: 3.2, // ...and here they stop for a chat...
     meetAgain: 40, // ...and then not again for a while
     chatTime: [12, 28],
-    restTime: [18, 40],
+    restTime: [35, 80],
     throwing: 4.6, // from one player to the other
     throwHeight: 1.5, // how far the ball goes up on the way
     ballSize: 0.62,

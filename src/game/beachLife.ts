@@ -1,6 +1,6 @@
 import { tuning } from '../tuning';
 import { clamp, damp, hash, lerp } from '../utils/math';
-import { bump, counterNear, isSwept, toFun } from '../wave/beach';
+import { bump, clearStage, counterNear, courtNear, onStage, wayRound } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import type { Swing } from './throwing';
 
@@ -19,8 +19,10 @@ import type { Swing } from './throwing';
  *      +------------------------------> ordering: to the shack, and away with a shake
  *      +------------------------------> resting:  sit down (or stand, in a long skirt) and look at the waves
  *
- * Every one of those ends after a while, and then they stroll on. A few parties are different:
+ * Every one of those ends after a while, and then they stroll on. One party at every surf spot is different:
  * they came to play ball, and are `playing` for ever.
+ *
+ * Nobody walks through a game, or past the camera while you play one: see `wayRound` in wave/beach.ts.
  *
  * Nothing here changes how the game plays: they step out of your way, and you slide round them.
  *
@@ -74,6 +76,8 @@ export class Beachgoer {
   /** Said hello to you already? Seconds until they would again. */
   shy = 0;
   noticing = 0; // seconds they keep looking at you
+  /** Walks round games, and not through them. Not if you take part in one. */
+  passesBy = false;
 
   constructor(readonly index: number) {}
 
@@ -84,7 +88,8 @@ export class Beachgoer {
     const far = Math.hypot(dx, dz);
     // Do not shuffle about for a few centimetres.
     this.walking = far > (this.walking ? 0.12 : 0.45);
-    if (this.walking) this.step(dt, Math.atan2(dx, dz), Math.min(pace, 0.35 + far * 1.4));
+    const way = this.walking && this.passesBy ? wayRound(this.x, this.z, this.goX, this.goZ) : [dx, dz];
+    if (this.walking) this.step(dt, Math.atan2(way[0], way[1]), Math.min(pace, 0.35 + far * 1.4));
     else this.step(dt, this.face, 0);
   }
 
@@ -167,9 +172,10 @@ export class Party {
   constructor(
     readonly people: Beachgoer[],
     public home: number, // metres along the coast. They never go far from there
-    private sporty: boolean, // came to play ball, and nothing else
+    readonly sporty: boolean, // came to play ball, and nothing else
   ) {
     this.ring = people;
+    for (const p of people) p.passesBy = !sporty;
   }
 
   // ---------------------------------------------------------- choosing
@@ -189,8 +195,8 @@ export class Party {
     this.stroll();
     const dice = Math.random();
     if (this.sporty) this.play();
-    else if (dice < 0.4) this.rest();
-    else if (dice < 0.7 && this.people.length > 1) this.chat();
+    else if (dice < tuning.beachLife.lazy) this.rest();
+    else if (dice < tuning.beachLife.lazy + 0.2 && this.people.length > 1) this.chat();
     if (this.doing !== 'strolling') for (const p of this.people) p.jump();
     this.clock *= Math.random(); // and not all at the same moment of it
     if (this.sporty) this.serve(0); // the ball is already in the air when you see them
@@ -235,8 +241,8 @@ export class Party {
     const dice = Math.random();
     const shack = counterNear(this.z);
     const thirsty = this.people.every((p) => p.cup <= 0) && Math.abs(shack.z - this.z) < 45;
-    if (thirsty && dice < 0.4) this.order(shack);
-    else if (dice < 0.6) this.rest();
+    if (thirsty && dice < 0.25) this.order(shack);
+    else if (dice < 0.25 + 0.75 * tuning.beachLife.lazy) this.rest();
     else this.stroll();
   }
 
@@ -248,7 +254,8 @@ export class Party {
 
   private play() {
     this.begin('playing', Infinity);
-    [this.x, this.z] = this.freePlace(3.4);
+    const { inland, z } = courtNear(this.home);
+    [this.x, this.z] = [inland, z];
     this.makeRing(tuning.beachLife.throwing / 2);
   }
 
@@ -319,8 +326,7 @@ export class Party {
       z = this.home + any(-b.roam, b.roam);
       const shack = counterNear(z);
       if (Math.hypot(shore + x - shack.x, z - shack.z) < 5 + room) continue; // that is where you order
-      if (isSwept(x, z)) continue; // yoga, boules or rings
-      if (this.sporty && toFun(z) < b.elsewhere) continue; // you could not tell which game you are asked to join
+      if (onStage(x, z, 1.5 + room)) continue; // people are playing there
       const test = { x: shore + x, z };
       bump(test, room);
       if (test.z === z && test.x === shore + x) break;
@@ -478,11 +484,13 @@ export class Party {
   }
 }
 
+const CLEAR = 0.02; // metres per frame, for those who got into a game by accident
+
 /** What they can see of you. */
 interface You { x: number; z: number; afoot: boolean }
 
-const SIZES = [2, 1, 1, 3, 1, 2, 1, 3]; // how many are in a party...
-const SPORTY = [3, 7]; // ...and which of these play ball
+const SIZES = [2, 1, 1, 3, 1, 2, 1, 2]; // how many are in a party
+const SPORTY = 3; // this party plays ball. There must be three of them
 
 export class BeachLife {
   readonly people: Beachgoer[] = [];
@@ -490,14 +498,13 @@ export class BeachLife {
   private frame = 0;
 
   constructor() {
-    const { parties } = tuning.beachLife;
-    for (let i = 0; i < parties; i++) {
+    for (let i = 0; i < tuning.beachLife.parties; i++) {
       const people = Array.from({ length: SIZES[i % SIZES.length] }, () => {
         const p = new Beachgoer(this.people.length);
         this.people.push(p);
         return p;
       });
-      this.parties.push(new Party(people, NaN, SPORTY.includes(i % SIZES.length)));
+      this.parties.push(new Party(people, NaN, i === SPORTY));
     }
   }
 
@@ -509,7 +516,7 @@ export class BeachLife {
     const span = parties.length * apart;
     parties.forEach((party, i) => {
       // The coast is endless, they are not: whoever is left behind turns up again far ahead of you.
-      const home = i * apart + Math.round((you.z - i * apart) / span) * span;
+      const home = party.sporty ? courtNear(you.z).z : i * apart + Math.round((you.z - i * apart) / span) * span;
       if (home !== party.home && !party.match) party.settle(home);
       party.update(dt);
     });
@@ -531,7 +538,7 @@ export class BeachLife {
     const { parties } = this;
     // One party a frame is plenty: they walk slowly.
     const a = parties[this.frame % parties.length];
-    if (!a.strolls || isSwept(a.people[0].x, a.people[0].z)) return; // not in the middle of a game
+    if (!a.strolls || onStage(a.people[0].x, a.people[0].z, 3)) return; // not next to a game
     for (const other of parties) {
       if (other === a || !other.strolls) continue;
       const far = Math.hypot(a.people[0].x - other.people[0].x, a.people[0].z - other.people[0].z);
@@ -565,6 +572,7 @@ export class BeachLife {
         q.x += dx * push * theirs;
         q.z += dz * push * theirs;
       }
+      if (p.passesBy) clearStage(p, CLEAR);
       // Asking the whole beach takes time, so they take turns.
       if ((i + this.frame) % 4 || p.speed < 0.05) continue;
       const place = { x: shore + p.x, z: p.z };

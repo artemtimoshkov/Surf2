@@ -3,10 +3,10 @@ import { tuning } from '../tuning';
 import { hash } from '../utils/math';
 import { type Ball, type Beachgoer, BeachLife } from '../game/beachLife';
 import type { Game } from '../game/game';
-import { type PropRow, shacks, sitters, sunbathers } from '../wave/beach';
+import { BOARD_BESIDE, type PropRow, shacks, sitters, sunbathers, surfers } from '../wave/beach';
 import { groundAt } from '../wave/ground';
 import { bodies, Bodies, type Body, Person, type Who } from './bodies';
-import { makeTowels, repaint } from './boards';
+import { makeBoards, makeTowels, repaint } from './boards';
 import { makeCup } from './shacks';
 import { Walker } from './beachgoers';
 import { KINDS, type PoseKind, POSES, strikePose } from './poses';
@@ -19,12 +19,15 @@ const list = (...colors: string[]) => colors.map((c) => new THREE.Color(c));
 /** Those on a towel, lying and sitting, in the order in which they lie along the coast. Nobody lies down in a hat. */
 const LYING: Who[] = ['sofia', 'sam', 'mei', 'ines', 'rosa', 'sofia', 'ravi', 'ines', 'kai', 'mei'];
 const SITTING: Who[] = ['freya', 'kai', 'ines', 'sofia', 'rosa', 'mei', 'sam', 'freya'];
-const GUESTS = [LYING, SITTING];
+/** Surfers next to their boards. */
+const RESTING: Who[] = ['finn', 'lani', 'kai', 'maya', 'ravi', 'rosa', 'lani', 'sam'];
+const GUESTS = [LYING, SITTING, RESTING];
+const MOODS: PoseKind[][] = [['sunning', 'dozing'], ['leaning', 'watching', 'basking'], ['watching', 'leaning']];
+const SURFERS = 2; // their place in those lists
 /** Those who walk about, party by party: see SIZES and SPORTY in game/beachLife.ts. */
 const WALKERS: Who[][] = [
-  ['sofia', 'kai'], ['rosa'], ['freya'], ['mei', 'finn', 'ines'], ['sam'], ['amara', 'zoe'], ['sofia'], ['freya', 'maya', 'sam'],
-  ['mei', 'ravi'], ['ines'], ['otto'], ['sofia', 'kai', 'freya'], ['amara'], ['ines', 'mei'], ['zoe'], ['lani', 'finn', 'sofia'],
-  ['freya', 'sofia'], ['mei'], ['amara'], ['ines', 'sam', 'sofia'],
+  ['sofia', 'kai'], ['rosa'], ['freya'], ['mei', 'finn', 'ines'], ['sam'], ['amara', 'zoe'], ['sofia'], ['freya', 'maya'],
+  ['mei', 'ravi'], ['ines'], ['otto'], ['sofia', 'kai', 'freya'], ['amara'], ['ines', 'mei'], ['zoe'], ['lani', 'finn'],
 ];
 /** They love a bit of attention: see `glamorous` in game/beachLife.ts. */
 const GLAMOROUS = new Set<Who>(['sofia', 'amara', 'freya', 'mei', 'ines', 'zoe']);
@@ -33,6 +36,8 @@ const LONG_SKIRTS = new Set<Who>(['amara', 'zoe']);
 const DREAMING = new Set<PoseKind>(['sunning', 'dozing', 'basking']);
 const CLOTHES = list('#e8502e', '#1f8fb0', '#e9b13a', '#2f9e6b', '#8a63c9', '#e2608f', '#f4ead6', '#126782');
 const TOWELS = list('#e4573d', '#2a86a8', '#f1c550', '#fff3dc', '#5fb59a', '#d96a94', '#33507a');
+const BOARDS = list('#f7efdc', '#ffcf33', '#8fdccf', '#f4f4f0', '#ff8fb8', '#5fb4e8');
+const WHITE = new THREE.Color('#ffffff');
 const TOWARDS_SEA = -Math.PI / 2;
 const SAND = 0.1; // things from beach.ts stand this deep in the sand
 const FLOOR = 0.25; // of the shack, above the ground
@@ -79,6 +84,7 @@ export class People {
   private yoga: YogaView;
   private toss: TossView;
   private towels: THREE.InstancedMesh;
+  private boards: THREE.InstancedMesh; // of the surfers who take a break
   private cups: THREE.InstancedMesh;
   private balls: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
@@ -90,7 +96,7 @@ export class People {
   /** `yourPalm`: the middle of your right hand in the scene, for what you throw. */
   constructor({ beach: life, yoga, petanque, rings }: Game, yourPalm: (out: THREE.Vector3) => THREE.Vector3) {
     this.life = life;
-    this.spots.push(this.spot(sunbathers, 38), this.spot(sitters, 18));
+    this.spots.push(this.spot(sunbathers, 38), this.spot(sitters, 18), this.spot(surfers, 26));
     for (let i = 0; i < 2; i++) this.vendors.push(this.join('moana', 'serving'));
     const fixed = this.cast.length * KINDS.length; // so many rows of bones never change
     this.live = life.people.map((who, i) => this.wake(who, fixed + i));
@@ -106,9 +112,10 @@ export class People {
     this.bodies = new Bodies(this.people, this.cast.map((who) => bodies[who]), row);
     strike(this.cast, this.bodies);
     this.towels = makeTowels(this.spots[0].count + this.spots[1].count);
+    this.boards = makeBoards(this.spots[SURFERS].people.map((_, i) => ({ design: i % 3, first: WHITE, second: WHITE })));
     this.cups = props(makeCup(), this.live.length);
     this.balls = props(makeBall(), life.parties.length);
-    this.group.add(this.bodies.group, this.yoga.mats, this.toss.group, this.towels, this.cups, this.balls);
+    this.group.add(this.bodies.group, this.yoga.mats, this.toss.group, this.towels, this.boards, this.cups, this.balls);
   }
 
   update(shore: number, dt: number, time: number, camera: THREE.Camera) {
@@ -119,7 +126,7 @@ export class People {
       if (first === spots.first) return;
       spots.first = first;
       for (let i = 0; i < spots.count; i++) this.fill(spots, kind, first + i, i);
-      this.towels.instanceMatrix.needsUpdate = true;
+      (kind === SURFERS ? this.boards : this.towels).instanceMatrix.needsUpdate = true;
     });
     this.serve(z, time);
     this.live.forEach((one, i) => this.move(one, i, dt, camera));
@@ -188,14 +195,31 @@ export class People {
     person.visible = prop.scale > 0;
     if (person.visible) {
       const chance = hash(id * 3.3 + kind * 17);
-      const poses: PoseKind[] = kind === 0 ? ['sunning', 'dozing'] : ['leaning', 'watching', 'basking'];
+      const poses = MOODS[kind];
       const guests = GUESTS[kind];
       this.dress(person, guests[((id % guests.length) + guests.length) % guests.length], poses[Math.floor(chance * poses.length)], id);
       person.place.set(prop.inland, groundAt(tuning.coast.shore + prop.inland, prop.z) + 0.08, prop.z);
       person.yaw = TOWARDS_SEA + Math.sin(id * 7.7) * 0.45;
       slopeAt(person.slope, tuning.coast.shore + prop.inland, prop.z);
     }
-    this.spread(kind * this.spots[0].count + i, person, id, kind === 1);
+    if (kind === SURFERS) this.putBoard(i, person, id);
+    else this.spread(kind * this.spots[0].count + i, person, id, kind === 1);
+  }
+
+  /** Next to its surfer: flat on the sand with the nose to the sea, or standing with the tail in it. */
+  private putBoard(i: number, person: Person, id: number) {
+    const d = this.dummy;
+    const { size } = tuning.people;
+    const upright = hash(id * 2.3) < 0.45;
+    const [x, z] = [person.place.x + (upright ? 0.5 : 0.2), person.place.z + BOARD_BESIDE];
+    d.position.set(x, groundAt(tuning.coast.shore + x, z) + (upright ? 0.8 * size : 0.13), z);
+    // A board is made lying down, deck up and nose to +Z.
+    if (upright) d.rotation.set(-Math.PI / 2 + 0.13, 0.12 * Math.sin(id * 3.1), TOWARDS_SEA + 0.5 * Math.sin(id * 5.3), 'YXZ');
+    else d.rotation.set(0, TOWARDS_SEA + 0.3 * Math.sin(id * 4.1), 0);
+    d.scale.setScalar(person.visible ? size : 0);
+    d.updateMatrix();
+    this.boards.setMatrixAt(i, d.matrix);
+    repaint(this.boards, i, pickBy(BOARDS, id * 4.3), pickBy(TOWELS, id * 7.9));
   }
 
   private dress(person: Person, who: Who, kind: PoseKind, seed: number) {

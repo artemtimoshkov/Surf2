@@ -46,6 +46,7 @@ export class Puppet {
   private lean = 0;
   private crouch = 0;
   private grab = 0; // hand on the rail, in the air
+  private tube = 0; // 1 = settled in the barrel
   private armSwing = 0;
   private time: number;
   private twist = 0; // spin and flip still to be straightened out, radians
@@ -97,6 +98,7 @@ export class Puppet {
     const wantCrouch = ps.crouchSpeed * (p.speed / tuning.speed.max) + ps.crouchCarve * p.carve + p.absorb + tuck;
     this.crouch = lerp(this.crouch, clamp(wantCrouch, 0, 1), damp(ps.leanRate, dt));
     this.grab = lerp(this.grab, p.airborne && p.stand > 0.9 ? 1 : 0, damp(7, dt));
+    this.tube = lerp(this.tube, p.inBarrel ? 1 : 0, damp(ps.tubeRate, dt));
     this.strokes += p.effort * dt * ps.strokeRate;
     this.stride += ((p.speed * dt) / tuning.walk.step) * Math.PI; // two steps make a full turn
 
@@ -228,6 +230,7 @@ export class Puppet {
     const c = this.crouch;
     const j = out.at;
     const turn = this.armSwing;
+    j.palmR.set(0, 0, 0);
     this.onDeck(j.footL, 0.43, DECK, -0.07);
     this.onDeck(j.footR, -0.46, DECK, -0.07);
     this.at(j.toeL, 0.62, 0, 1);
@@ -255,12 +258,7 @@ export class Puppet {
     this.at(j.pointR, -0.2, -0.05, 0.1);
     j.loose.set(0.12, 0.12, 0.12 + 0.16 * c);
 
-    // In the barrel, trail a hand along the wave. Of course.
-    if (p.inBarrel) {
-      this.at(j.handR, -0.12, -0.02, 0.5, j.chest);
-      this.at(j.pointR, -0.3, 0, 0.1);
-      this.at(j.gaze, 1, -0.05, 0.05);
-    }
+    if (this.tube > 0.01) this.barrelStance(j, this.tube);
     // In the air one hand goes for the rail.
     if (this.grab > 0.01) {
       this.onDeck(this.tmp, 0.02, DECK + 0.03, 0.29);
@@ -275,6 +273,45 @@ export class Puppet {
       const w = Math.min(1, p.wobble * 1.5);
       j.handL.lerp(this.at(this.tmp, 0.4, Math.sin(spin) * 0.42, Math.cos(spin) * 0.42 - 0.1, j.chest), w);
       j.handR.lerp(this.at(this.tmp, -0.4, -Math.sin(spin) * 0.42, 0.1 - Math.cos(spin) * 0.42, j.chest), w);
+    }
+  }
+
+  /**
+   * In the barrel: folded up small, the front arm low and loose towards the way out, and the other hand
+   * trailing through the wall of water next to you. Of course.
+   */
+  private barrelStance(j: Pose['at'], t: number) {
+    const { tmp, wall } = this;
+    // Small, and over the front foot.
+    j.hip.lerp(this.at(tmp, -0.1, 0.46, -0.2), t);
+    j.chest.lerp(this.at(tmp, 0.17, 0.37, 0.32, j.hip), t);
+    j.breast.lerp(this.at(tmp, 0.75, -0.1, 0.65), t);
+    j.gaze.lerp(this.at(tmp, 1, 0.04, 0.02), t);
+    // The front arm.
+    const sway = Math.sin(this.time * 2.3) * 0.025;
+    j.handL.lerp(this.at(tmp, 0.5, -0.16 + sway, -0.2, j.chest), t);
+    j.elbowL.lerp(this.at(tmp, -0.1, -0.7, -0.8), t);
+    j.pointL.lerp(this.at(tmp, 0.5, -0.12, 0.1), t);
+    // The other one, as far as the water. It drags, so the hand is a bit behind the shoulder.
+    this.reachWall(wall, j.chest);
+    j.handR.lerp(wall, t);
+    j.elbowR.lerp(this.at(tmp, -0.5, 0.35, -0.1), t);
+    j.pointR.lerp(this.at(tmp, -0.75, -0.1, 0.45), t);
+    j.palmR.lerp(this.at(tmp, 0, -0.6, 0.8), t);
+    j.loose.set(lerp(j.loose.x, 0.12, t), lerp(j.loose.y, 0.05, t), lerp(j.loose.z, 0.3, t));
+  }
+  private wall = new THREE.Vector3();
+
+  /** From the shoulder straight towards the wave until there is water. Too far away? Then at arm's length. */
+  private reachWall(out: THREE.Vector3, chest: THREE.Vector3) {
+    const { rider: p, spot, sea } = this;
+    const { size } = tuning.people;
+    const { arm, armDown, armBack } = tuning.pose;
+    const along = this.tmp2.set(this.right.x, 0, this.right.z).normalize().addScaledVector(this.fwd, -armBack);
+    along.y = -armDown;
+    for (let reach = 0.2; reach <= arm; reach += 0.04) {
+      out.copy(chest).addScaledVector(along, reach);
+      if (sea.surface(spot.x + out.x * size, p.z + out.z * size) > spot.y + out.y * size) return;
     }
   }
 

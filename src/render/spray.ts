@@ -22,13 +22,16 @@ export class Spray {
   private air: Particles;
   private curtains = new Curtains();
   private waves: WaveSpray;
-  private owed = { board: 0, lip: 0 }; // fractions of a puff carried between frames
+  private owed = { board: 0, lip: 0, hand: 0 }; // fractions of a puff carried between frames
   private stroke = 0;
+  private hand = new THREE.Vector3();
 
   constructor(
     private sea: Sea,
     private player: Player,
     cues: Cues,
+    /** The middle of your right hand in the scene. */
+    private yourPalm: (out: THREE.Vector3) => THREE.Vector3,
   ) {
     this.air = new Particles(sea);
     this.waves = new WaveSpray(this.air, sea, player, cues);
@@ -54,6 +57,7 @@ export class Spray {
   update(dt: number, riding: boolean, swimming: boolean) {
     this.curtains.update(dt, this.player.z);
     if (riding) this.fromBoard(dt);
+    if (riding && this.player.inBarrel) this.fromTrailingHand(dt);
     if (swimming) this.fromHands(dt);
     for (const s of this.player.splashes) this.splash(s.u, s.z, s.size);
     this.player.splashes.length = 0;
@@ -120,6 +124,32 @@ export class Spray {
       d.vz = p.speed * sp.inherit + any() * 2.5;
       d.size *= 0.7;
       d.gold = p.pocket;
+    }
+  }
+
+  /** In the barrel you drag a hand through the wall: it cuts the water open and throws up a small fan. */
+  private fromTrailingHand(dt: number) {
+    const p = this.player;
+    const { x, y, z } = this.yourPalm(this.hand);
+    if (y - this.sea.surface(x, z) > 0.3) return; // not in the water
+    this.owed.hand += tuning.spray.handRate * (p.speed / tuning.speed.max) * dt;
+    const fwdX = -Math.sin(p.heading);
+    const fwdZ = Math.cos(p.heading);
+    for (; this.owed.hand >= 1; this.owed.hand--) {
+      const dice = Math.random();
+      const d = this.air.spawn(dice < 0.8 ? 'drops' : 'threads');
+      const throwing = 0.3 + 0.7 * Math.random();
+      d.x = x + any() * 0.08;
+      d.y = y + 0.02;
+      d.z = z + any() * 0.08;
+      // Along with you, but slower, so it stays behind. And off the wall, towards the open side.
+      d.vx = fwdX * p.speed * 0.55 + 1.5 * throwing + any() * 0.4;
+      d.vy = 2.6 * throwing;
+      d.vz = fwdZ * p.speed * 0.55 + any() * 0.6;
+      d.size *= 0.5;
+      d.life *= 0.7;
+      d.light = 0.75;
+      d.wind = 0;
     }
   }
 
