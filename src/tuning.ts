@@ -737,6 +737,7 @@ export const tuning = {
     // ...and where it lands
     watchBack: 4.2,
     watchUp: 3.4,
+    fade: 0.8, // the white flash when a game starts, 0..1
     viewRate: 3.2, // how quickly it goes from one to the other
     line: [1.4, 4.2], // the line on the sand that shows your aim, from and to
   },
@@ -766,20 +767,35 @@ export const tuning = {
     pickTime: 2.2,
     overTime: 3.4,
   },
+  // Three in a row with rings, see game/ringToss.ts
   rings: {
-    reach: 5.5,
-    each: 5, // rings
-    need: 4, // pegs with a ring, to win
-    pegs: [[4.2, 0], [5, -0.62], [5, 0.62], [5.8, 0], [6.6, 0]], // ahead and across
-    middle: 3.4, // from where you throw to the middle of the place
-    pegHigh: 0.52,
-    inner: 0.165, // the hole of a ring: how far off you can be
-    outer: 0.235,
-    thick: 0.05,
-    ring: { speed: [4, 8.6], up: 0.8, keep: 0.12, drag: 4 },
-    kai: [0.02, 0.022], // like `henri`
-    pickTime: 2,
+    reach: 5.5, // metres from the middle: close enough to join in
+    near: 3.6, // from you to the first row of pegs
+    apart: 1.1, // from one peg to the next
+    players: 2.5, // between you and Kai
+    middle: 3, // from where you throw to the middle of the whole place
+    pegHigh: 0.42,
+    inner: 0.2, // the hole of a ring: how far off you can be
+    outer: 0.29,
+    thick: 0.06,
+    pool: 16, // rings: nine for the pegs, and so many that missed stay on the sand
+    up: 0.8, // radians, how steeply they fly
+    ring: { speed: [4, 9], up: 0.8, keep: 0.15, drag: 5 },
+    // Your throw
+    fill: 1.05, // seconds for the circle from the near end of a lane to the far end. Less = harder
+    sweep: [2.6, 6.4], // where those ends are
+    tremble: 0.04, // metres the circle wanders sideways by itself. Three times that after a Magic Shake
+    // Kai
+    mind: 0.95, // how often he sees the best peg
+    miss: [0.145, 0.08], // metres he is off, along and across. Smaller = better
+    idleMiss: [0.17, 0.09], // the same while you are not playing
+    // The rest
+    introTime: 3, // seconds that say what to do
+    pickTime: 1.8,
     overTime: 3,
+    viewBack: 2.1, // the camera: this far behind you, and in the middle between you two...
+    viewUp: 3.5, // ...this high above the sand...
+    viewAt: 0.15, // ...looking at the first row of pegs, this high
   },
 
   /** People walking about on the beach, see game/beachLife.ts. Looks only. Metres and seconds; [from, to] = something in between. */

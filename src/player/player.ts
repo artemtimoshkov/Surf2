@@ -330,6 +330,12 @@ export class Player implements Rider {
     this.updatePlace();
   }
 
+  /** The same, but at once: for a game that starts with a cut. */
+  putAt(x: number, z: number, heading: number) {
+    Object.assign(this, { u: x - this.wave.x, z, heading, speed: 0, y: groundAt(x, z) });
+    this.updatePlace();
+  }
+
   /** See `Rider`. */
   drinking = 0;
   readonly yoga: Yoga = { on: 0, pose: 'mountain', lean: 0, slope: { x: 0, z: 0 } };

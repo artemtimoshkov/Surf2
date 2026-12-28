@@ -70,4 +70,4 @@ export function promptsFor(game: Game): Prompts {
   return p;
 }
 
-export const nameOf = (game: Game, which: ThrowGame) => (which === game.petanque ? 'play pétanque' : 'throw rings');
+export const nameOf = (game: Game, which: ThrowGame) => (which === game.petanque ? 'play pétanque' : 'play three in a row');

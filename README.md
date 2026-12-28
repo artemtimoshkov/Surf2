@@ -21,7 +21,7 @@ npm run build    # type-check and build the static site into dist/
 | E | At the Magic Shake shack: buy one and drink it. At people with a beach ball, at the yoga class, the boules or the rings: join in |
 | W A S D | Playing ball: hit it, when the ring closes round the key |
 | W S + A D | Yoga: hold the pose with W or S, keep your balance with A and D |
-| A D + W | Pétanque and rings: aim with A and D, hold W to swing back, let go to throw |
+| A D + W | Pétanque and rings: aim or pick a lane with A and D, hold W to swing back, let go to throw |
 | R | After a fall or on the beach: straight back to where the waves start. You keep your score, and the day goes on |
 | Click and drag | Look around. The camera swings back behind you once you move. Wrong way round for you? Pause, Controls, Reverse X axis or Reverse Y axis |
 | P or Escape | Pause: your records, sound, full screen and the controls |
@@ -34,7 +34,7 @@ npm run build    # type-check and build the static site into dist/
 
 **Pétanque:** the pitch is near the shack. You and Henri have three boules each, and whoever gets closest to the little red jack scores: one point for every boule that is closer than the best of the other. Three points win 20,000 points, or 50,000 after a Magic Shake. It is not one throw each: whoever is further away throws, until they are closer. The dots on the sand show where you aim, and the green on the bar is the strength that reaches the jack. You can knock boules out of the way, and so can Henri.
 
-**Ring toss:** five rings, five pegs, a little beyond the yoga class. Get rings on four different pegs to win 10,000 points, or 25,000 after a Magic Shake. The green on the bar belongs to the free peg you are pointing at.
+**Three in a row:** noughts and crosses with rings, against Kai, a little beyond the yoga class. Nine pegs in a square, and you take turns. A and D pick the left, middle or right lane. Hold W, and a circle runs along that lane: it shows where your ring will land. Let go when it turns green and the peg is yours. The first with three in a row wins, in any direction, so stop Kai when he has two. A win is worth 10,000 points, or 25,000 after a Magic Shake. After a draw you play once more.
 
 **The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 
@@ -91,7 +91,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/shacks.ts` | The Magic Shake shack |
 | `src/game/beachBall.ts` | The beach ball game: rallies, timing, and how it gets harder |
 | `src/game/throwing.ts` | How to throw something: your arm, how things fly and roll, and the sums for a perfect throw |
-| `src/game/petanque.ts`, `ringToss.ts` | The rules of both games, and how good Henri is |
+| `src/game/petanque.ts`, `ringToss.ts` | The rules of pétanque and of three in a row, and how good Henri and Kai are |
 | `src/render/tossView.ts`, `throwMotion.ts` | The pitch, boules, pegs and rings, and the arm that throws them |
 | `src/game/yoga.ts` | The yoga class: its clock, your balance, and what it is worth |
 | `src/render/yogaPoses.ts`, `yogi.ts`, `yogaView.ts` | What every pose looks like, how a body gets from one to the next, and the class on its mats |

@@ -45,7 +45,9 @@ export class Petanque implements ThrowGame {
   /** Whose turn it is. */
   turn: Side = 0;
   phase: Phase = 'aim';
+  /** The strengths that would be right, from and to: green on the bar. */
   sweet: [number, number] | null = null;
+  readonly facing = 0;
 
   private clock = 0; // seconds in this phase
   private plan = { aim: 0, power: 0, at: 0 }; // what Henri or Otto are going to do, and when
@@ -108,6 +110,8 @@ export class Petanque implements ThrowGame {
     this.starter = 0;
     this.news.length = 0;
     this.begin();
+    this.stand();
+    for (const p of [this.otto, this.henri]) p.jump(); // the picture cuts here anyway
   }
 
   /** You go, and Otto takes over again. */

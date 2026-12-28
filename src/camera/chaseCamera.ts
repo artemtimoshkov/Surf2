@@ -235,14 +235,15 @@ export class ChaseCamera {
   /** Pétanque and rings: first behind you, then along to where it lands. */
   private watch(dt: number, game: ThrowGame | null) {
     const rate = tuning.throwing.viewRate;
-    this.stage = lerp(this.stage, game ? 1 : 0, damp(rate, dt));
+    const starts = this.snap || this.stage === 0;
+    this.stage = this.snap ? (game ? 1 : 0) : lerp(this.stage, game ? 1 : 0, damp(rate, dt));
     if (this.stage < 0.002) this.stage = 0;
     if (game) {
       const place = ({ a, c, up }: ThrowGame['view']['eye']) => {
         const { x, z } = game.pitch.toBeach({ a, c });
         return this.spot.set(tuning.coast.shore + x, game.pitch.ground(a, c) + up, z);
       };
-      const ease = this.stage < 0.05 ? 1 : damp(rate, dt);
+      const ease = starts ? 1 : damp(rate, dt);
       const { eye, at } = game.view;
       this.stageEye.lerp(place(eye), ease);
       this.stageAt.lerp(place(at), ease);

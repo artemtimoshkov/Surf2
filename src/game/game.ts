@@ -312,6 +312,12 @@ export class Game {
     return state === 'walking' && !this.atShack ? (games.find((g) => g.near(player.x, player.z)) ?? null) : null;
   }
 
+  /** Where you stand in the world, and which way you face. */
+  private throwPlace({ pitch, place, facing }: ThrowGame) {
+    const { x, z } = pitch.toBeach(place);
+    return { x: tuning.coast.shore + x, z, heading: pitch.yaw + facing };
+  }
+
   /** They play on whether you take part or not. This also moves your own body along with it. */
   private throwThings(keys: ThrowKeys, dt: number) {
     const { player } = this;
@@ -326,7 +332,7 @@ export class Game {
     }
     const body = player.toss;
     const mine = this.state === 'throwing' ? this.throwGame : null;
-    body.on = lerp(body.on, mine && this.time > 0.3 ? 1 : 0, damp(5, dt));
+    body.on = lerp(body.on, mine ? 1 : 0, damp(5, dt));
     if (body.on < 0.001) body.on = 0;
     body.cheer = lerp(body.cheer, mine?.won ? 1 : 0, damp(6, dt));
     if (!mine) return;
@@ -511,11 +517,19 @@ export class Game {
 
     /** Pétanque or ring toss, see `throwThings`. You stand in your place and only throw. */
     throwing: {
+      // With a cut: you stand ready, the camera is behind you, and nothing has to swing round.
+      enter: () => {
+        const { x, z, heading } = this.throwPlace(this.throwGame!);
+        this.player.putAt(x, z, heading);
+        this.player.toss.on = 1;
+        this.cuts++;
+        this.fade = tuning.throwing.fade;
+      },
       update: (_, dt) => {
         const { player, sea, throwGame: game } = this;
         if (!game) return this.go('walking'); // it is over
-        const { x, z } = game.pitch.toBeach(game.place);
-        player.standAt(tuning.coast.shore + x, z, game.pitch.yaw, dt);
+        const { x, z, heading } = this.throwPlace(game);
+        player.standAt(x, z, heading, dt);
         player.u += sea.follow(player.u);
       },
     },

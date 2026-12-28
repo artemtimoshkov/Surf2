@@ -69,6 +69,27 @@ export function launch(thing: Thing, from: Place, pitch: Pitch, kind: Kind, aim:
   thing.state = 'air';
 }
 
+/**
+ * Out of a hand at `from`, so that it comes down exactly over `goal`, `high` metres above the sand. A throw is a parabola:
+ * after `far` metres at the angle `up` it has climbed far * tan(up) and fallen g * far^2 / (2 * (speed * cos(up))^2).
+ * Put in how much higher or lower the goal is, and there is only one speed that fits.
+ */
+export function launchTo(thing: Thing, goal: Place, from: Place, pitch: Pitch, up: number, high: number) {
+  const t = tuning.throwing;
+  const turn = Math.atan2(goal.c - from.c, goal.a - from.a); // the hand turns with the body
+  thing.a = from.a + t.handAhead * Math.cos(turn) - t.handRight * Math.sin(turn);
+  thing.c = from.c + t.handAhead * Math.sin(turn) + t.handRight * Math.cos(turn);
+  thing.y = pitch.ground(from.a, from.c) + t.handHigh;
+  const [da, dc] = [goal.a - thing.a, goal.c - thing.c];
+  const far = Math.hypot(da, dc);
+  const fall = far * Math.tan(up) - (pitch.ground(goal.a, goal.c) + high - thing.y);
+  const flat = far * Math.sqrt(t.gravity / (2 * fall));
+  thing.va = (flat * da) / far;
+  thing.vc = (flat * dc) / far;
+  thing.vy = flat * Math.tan(up);
+  thing.state = 'air';
+}
+
 /** One step. True in the moment it lands. */
 export function move(thing: Thing, pitch: Pitch, kind: Kind, dt: number): boolean {
   if (!isMoving(thing)) return false;
@@ -104,7 +125,7 @@ export function move(thing: Thing, pitch: Pitch, kind: Kind, dt: number): boolea
 /**
  * The perfect throw to `goal`: which aim and strength end up there? There is no formula for it on a bumpy beach, so we
  * throw a few pretend ones and correct ourselves, like anybody would. With `high` it does not have to roll up to the
- * goal, but to come down right there, that many metres above the sand.
+ * goal, but to come down right there, that many metres above the sand: that is how you knock a boule away.
  */
 export function solve(goal: Place, from: Place, pitch: Pitch, kind: Kind, radius: number, high: number | null = null) {
   const t = tuning.throwing;
@@ -194,16 +215,14 @@ export interface View { eye: Place & { up: number }; at: Place & { up: number } 
 /** What the rest of the game needs to know about pétanque and ring toss. */
 export interface ThrowGame {
   readonly pitch: Pitch;
-  readonly arm: Arm;
   readonly joined: boolean;
   /** Your turn, and nothing is moving. */
   readonly aiming: boolean;
-  /** Where you stand. */
+  /** Where you stand, and how far you turn to the right there (radians). */
   readonly place: Place;
+  readonly facing: number;
   /** Your own arm. */
   readonly swing: Swing;
-  /** The strengths that would be right, from and to. Null = nothing to aim at. */
-  readonly sweet: [number, number] | null;
   readonly view: View;
   /** Over: did you win? */
   readonly won: boolean;

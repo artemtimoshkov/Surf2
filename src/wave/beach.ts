@@ -67,7 +67,7 @@ const RINGS_AT = -58;
 export const ringPlaces: PropRow = {
   gap: tuning.coast.spotGap,
   at: (id) => ({ inland: 16, z: noTower(id * tuning.coast.spotGap + RINGS_AT, 12), scale: 1 }),
-  solid: [[0, 0.5, 1.2], [0, 2, 1.4], [0, 3.4, 1.1], [0, -1.2, 1], [0, -3.4, 0.6]], // the pegs, and nobody walks in front of who throws
+  solid: [[-0.8, 1.2, 0.9], [0.8, 1.2, 0.9], [0, 1.9, 1.6], [-0.8, 2.7, 0.9], [0.8, 2.7, 0.9], [0, -0.6, 1.2], [-0.85, -3, 0.4], [0.85, -3, 0.4]], // the pegs, the two players, and nobody walks in between
 };
 export const ringsNear = (z: number) => ringPlaces.at(Math.round((z - RINGS_AT) / ringPlaces.gap));
 

@@ -95,9 +95,9 @@ export class Hud {
       if (state === 'swimming') hints.push(hint('swim', 'W'), hint('turn', 'A D'));
       if (state === 'riding') hints.push(hint(does.left, 'A'), hint(does.right, 'D'));
       if (state === 'yoga') hints.push(hint('hold the pose', 'W S'), hint('balance', 'A D'));
-      if (state === 'throwing') hints.push(hint('aim', 'A D'), hint('hold, and let go to throw', 'W'));
       if (state === 'airborne') hints.push(hint('spin', 'A D'), hint('flip', 'W S'));
     }
+    if (state === 'throwing' && this.game.throwGame?.aiming) hints.push(hint(this.game.rings.joined ? 'pick a lane' : 'aim', 'A D'), hint('hold, and let go to throw', 'W'));
     if (state === 'riding' && does.down) hints.push(hint(does.down, 'S'));
     // What you can buy is written larger, see `offer`.
     if (does.action && state !== 'walking') hints.push(hint(does.action, 'Space', does.actionReady ? (does.now ? 'now' : '') : 'off'));
@@ -165,8 +165,8 @@ export class Hud {
 
   /** Throwing: hold W and it rolls along the bar, the further the stronger. Let go in the green. */
   private strength(el: HTMLElement) {
-    const game = this.game.throwGame;
-    const on = !!game?.aiming;
+    const game = this.game.petanque; // with the rings you see where they land
+    const on = game.aiming;
     el.classList.toggle('on', on);
     if (!on) return;
     const [left, bar, right] = el.children as unknown as HTMLElement[];
