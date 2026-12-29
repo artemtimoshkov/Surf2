@@ -60,7 +60,7 @@ export class Hud {
 
     const onWave = state === 'riding' || state === 'airborne';
     const stake = onWave && score.pot >= 1 ? ` <i>+${number(score.pot)}${score.multiplier > 1 ? ` ×${score.multiplier}` : ''}</i>` : '';
-    const stands = state === 'throwing' && game.throwGame ? game.throwGame.standing : state === 'chess' && game.chess.phase !== 'solved' ? game.chess.goal : '';
+    const stands = state === 'throwing' && game.throwGame ? game.throwGame.standing : '';
     const standing = stands && ` <i>${stands}</i>`;
     this.set(parts.score, (score.total ? number(score.total) : '') + stake + standing);
     // Even the words sway after a Magic Shake.

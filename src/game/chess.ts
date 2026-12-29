@@ -140,17 +140,6 @@ export class ChessTable {
     return this.joined && this.phase === 'you';
   }
 
-  /** How it stands, in a few words. */
-  get goal() {
-    const { moves, start } = this.puzzle;
-    const yours = moves.length >> 1;
-    this.mates ??= new Map();
-    if (!this.mates.has(this.puzzle)) this.mates.set(this.puzzle, moves.reduce((p, move) => p.after(move), start).mate);
-    const colour = this.side === 'w' ? 'White' : 'Black';
-    return this.mates.get(this.puzzle) ? `${colour} mates in ${yours}` : `${colour} to move`;
-  }
-  private mates?: Map<Puzzle, boolean>;
-
   /** The arrow keys: one square further, as you see it. */
   tap(key: BallKey) {
     const { col, row } = this.placeOf(this.cursor);
