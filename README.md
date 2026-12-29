@@ -41,7 +41,7 @@ npm run build    # type-check and build the static site into dist/
 
 **Three in a row:** noughts and crosses with rings, against Kai, beyond the yoga class. Nine pegs in a square, and you take turns. A and D pick the left, middle or right lane. Hold W, and a circle runs along that lane: it shows where your ring will land. Let go when it turns green and the peg is yours. The first with three in a row wins, in any direction, so stop Kai when he has two. A win is worth 10,000 points, or 25,000 after a Magic Shake. After a draw you play once more.
 
-**Chess:** Lars sits at a little table next to the shack and plays by himself. Press E and he shows you a puzzle: he makes a move, and you find the best answer. Click a piece and then a square, drag it there, or use W A S D and Space. Green dots show where a piece can go. A good move stays on the board. At a wrong one he shakes his head and puts the piece back, and you try again. Solve it and he shakes your hand, then sets up the next one. A puzzle is worth 10,000 points, or 25,000 after a Magic Shake, and every wrong move leaves you 60% of that. There are 401 of them, from the free collection of [Lichess](https://database.lichess.org/#puzzles). They get harder as you go, and this browser remembers how far you are. Too hard? Stand up and sit down again for another.
+**Chess:** Lars sits on a sunbed next to the shack, under an umbrella, and plays by himself. The board stands on a small table between his sunbed and yours. Press E and he shows you a puzzle: he makes a move, and you find the best answer. Click a piece and then a square, drag it there, or use W A S D and Space. Green dots show where a piece can go. A good move stays on the board. At a wrong one he shakes his head and puts the piece back, and you try again. Solve it and he shakes your hand, then sets up the next one. A puzzle is worth 10,000 points, or 25,000 after a Magic Shake, and every wrong move leaves you 60% of that. There are 401 of them, from the free collection of [Lichess](https://database.lichess.org/#puzzles). They get harder as you go, and this browser remembers how far you are. Too hard? Stand up and sit down again for another.
 
 **The Magic Shake:** there is a purple shack on the beach at every surf spot. Walk up to the counter and press E. It takes about twenty seconds to kick in, and two minutes to be over. The wave itself never changes, only how you see it.
 
@@ -102,7 +102,7 @@ npm run build    # type-check and build the static site into dist/
 | `src/render/tossView.ts`, `throwMotion.ts` | The pitch, boules, pegs and rings, and the arm that throws them |
 | `src/game/chessRules.ts` | The rules of chess: which moves are allowed, and what is checkmate |
 | `src/game/chess.ts` | The chess player: puzzle after puzzle, his moves and yours |
-| `src/render/chessView.ts`, `chessPieces.ts`, `chessPlayer.ts` | His table, the pieces, and himself |
+| `src/render/chessView.ts`, `chessPieces.ts`, `chessPlayer.ts` | His sunbeds and table, the pieces, and himself |
 | `src/game/yoga.ts` | The yoga class: its clock, your balance, and what it is worth |
 | `src/render/yogaPoses.ts`, `yogi.ts`, `yogaView.ts` | What every pose looks like, how a body gets from one to the next, and the class on its mats |
 | `src/render/turning.ts` | How knees, elbows, heads, hands and feet turn from one yoga pose to the next without flipping over |

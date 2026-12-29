@@ -3,9 +3,11 @@ import { type ChessTable, LIFT, type Place } from '../game/chess';
 import { type Kind, kindOf, type Letter, sideOf } from '../game/chessRules';
 import { BeachLife } from '../game/beachLife';
 import { tuning } from '../tuning';
-import { BOARD_TOP, HIS_SEAT, YOUR_SEAT } from '../wave/beach';
+import { BED_AT, BOARD_TOP, HIS_SEAT, POLE_AT } from '../wave/beach';
 import { bodies, type Bodies, type Person, type Who } from './bodies';
 import type { Daylight } from './daylight';
+import { makeSunbed, makeUmbrella } from './furniture';
+import { propsMaterial } from './props';
 import { HEIGHT, makePieces } from './chessPieces';
 import { ChessPlayer, type Mood, WRIST } from './chessPlayer';
 import { smoothstep } from '../utils/math';
@@ -21,6 +23,8 @@ const LAST = new THREE.Color('#f2c230'); // the two squares of the last move
 const PICKED = new THREE.Color('#4fb06a');
 const CURSOR = new THREE.Color('#ffffff');
 const CHECK = new THREE.Color('#e5452f');
+const HIS_COLOUR = new THREE.Color('#1f8a8c');
+const YOUR_COLOUR = new THREE.Color('#ec7d3a');
 const LAMP = '#ffc27a';
 const KNIGHT = 0.95; // radians
 const FRAMES = 5; // up to so many squares are lit or framed at a time, with four edges each
@@ -32,7 +36,8 @@ export class ChessView {
   /** After sunset the lantern on the table lights up the board. */
   private lamp = { value: new THREE.Color(0) };
   private furniture = new THREE.Mesh(makeTable(), this.lit(new THREE.MeshLambertMaterial({ vertexColors: true })));
-  private stools = new THREE.InstancedMesh(makeStool(), this.furniture.material, 2);
+  private beds = new THREE.InstancedMesh(makeSunbed(), propsMaterial, 2);
+  private umbrella = new THREE.InstancedMesh(makeUmbrella(true), propsMaterial, 1);
   private pieces = {} as Record<Kind, THREE.InstancedMesh>;
   private marks = flat(new THREE.PlaneGeometry(1, 1), FRAMES * 4, this.lit(onTop(1)));
   private dots = flat(new THREE.CircleGeometry(0.5, 18), 32, this.lit(onTop(2)));
@@ -43,7 +48,7 @@ export class ChessView {
   private d = new THREE.Object3D();
   private upright = new THREE.Matrix4();
   private since = 0;
-  private shown = NaN; // the table for which the stools stand
+  private shown = NaN; // the table for which the beds stand
 
   /** `join` puts somebody on the beach, with a row of bones of their own. */
   constructor(private chess: ChessTable, join: (who: Who) => Person) {
@@ -59,9 +64,12 @@ export class ChessView {
       this.pieces[kind] = mesh;
       this.group.add(mesh);
     }
-    for (const mesh of [this.furniture, this.stools]) mesh.castShadow = mesh.receiveShadow = true;
-    this.stools.frustumCulled = false;
-    this.group.add(this.furniture, this.stools, this.marks, this.dots);
+    for (const mesh of [this.furniture, this.beds, this.umbrella]) mesh.castShadow = mesh.receiveShadow = true;
+    for (const mesh of [this.beds, this.umbrella]) mesh.frustumCulled = false;
+    this.beds.setColorAt(0, HIS_COLOUR);
+    this.beds.setColorAt(1, YOUR_COLOUR);
+    this.umbrella.setColorAt(0, YOUR_COLOUR);
+    this.group.add(this.furniture, this.beds, this.umbrella, this.marks, this.dots);
   }
 
   /** Let the lantern shine on this: it brings out its own colour. */
@@ -86,6 +94,7 @@ export class ChessView {
     const far = Math.hypot(shore + x - camera.position.x, z - camera.position.z);
     this.group.position.set(x, BeachLife.ground(x, z) + BOARD_TOP, z); // 0 = the middle of the board
     if (z !== this.shown) this.layOut();
+    this.umbrella.castShadow = !this.chess.joined; // you cannot see it from your seat, and half a board in the shade is hard to read
     const seen = far < FAR;
     for (const mesh of [...Object.values(this.pieces), this.marks, this.dots]) mesh.visible = seen;
     if (seen) {
@@ -95,15 +104,18 @@ export class ChessView {
     this.play(dt, all, far);
   }
 
-  /** The stools stand on the sand, however high that is. */
+  /** Beds and umbrella stand on the sand, however high that is. */
   private layOut() {
     const { x, z } = this.chess.middle;
     this.shown = z;
-    [HIS_SEAT, YOUR_SEAT].forEach((dx, i) => {
-      const up = BeachLife.ground(x + dx, z) - BeachLife.ground(x, z) - BOARD_TOP;
-      this.stools.setMatrixAt(i, this.upright.clone().setPosition(dx, up, 0));
-    });
-    this.stools.instanceMatrix.needsUpdate = true;
+    const stand = (mesh: THREE.InstancedMesh, i: number, dx: number, dz: number, lean = 0) => {
+      const up = BeachLife.ground(x + dx, z + dz) - BeachLife.ground(x, z) - BOARD_TOP;
+      mesh.setMatrixAt(i, this.upright.clone().makeRotationX(-lean).setPosition(dx, up, dz));
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    stand(this.beds, 0, -BED_AT, 0);
+    stand(this.beds, 1, BED_AT, 0);
+    stand(this.umbrella, 0, 0, POLE_AT, 0.1); // it leans over the board
   }
 
   /** The place of a square in the group. You sit on the +X side and look to -X, so your right is -Z. */
@@ -290,17 +302,6 @@ function pole(r: number, from: THREE.Vector3Tuple, to: THREE.Vector3Tuple, colou
   const leg = new THREE.CylinderGeometry(r, r * 0.8, way.length(), 8).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize()));
   const middle = a.lerp(b, 0.5);
   return [leg.translate(middle.x, middle.y, middle.z), colour];
-}
-
-/** Three legs, in case the sand is not even. The sand is at 0. */
-function makeStool() {
-  const high = 0.6;
-  const parts: [THREE.BufferGeometry, string][] = [[new THREE.CylinderGeometry(0.24, 0.22, 0.06, 20).translate(0, high - 0.03, 0), '#c99a63']];
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.5;
-    parts.push(pole(0.026, [Math.cos(a) * 0.25, -0.2, Math.sin(a) * 0.25], [Math.cos(a) * 0.14, high - 0.05, Math.sin(a) * 0.14], '#a87a48'));
-  }
-  return weld(parts);
 }
 
 /** The table with its board, and the clock that no puzzle needs. The middle of the board is at 0. */

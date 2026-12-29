@@ -196,8 +196,10 @@ export class Game {
     this.sounds.push('surface');
   }
 
-  /** From the chess board: the camera was in your head, so again there is a cut. */
+  /** From the chess board: the camera was in your head, so again there is a cut. You stand behind your sunbed. */
   private leaveTable() {
+    const { x, z } = this.chess.seat;
+    this.player.putAt(x + tuning.chess.standUp, z, this.player.heading);
     this.player.chess.on = 0;
     this.cuts++;
     this.fade = tuning.throwing.fade;

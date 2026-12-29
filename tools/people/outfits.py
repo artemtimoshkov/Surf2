@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 import wardrobe as w
-from mesh import corner_normals, cut, islands
+from mesh import cut, islands, rim
 from paint import Picture, cloth, flowers, hair, hexed, mix, print_palms, print_sun_wave, spots, step
 from wardrobe import Tight
 
@@ -192,27 +192,18 @@ def henri(mh, look, points, person):
 
 
 def lars(mh, look, points, person):
-    """A blazer and an open white shirt, and with it light trousers and bare feet: it is still a beach."""
-    name = 'outfit_toigo_suit_with_dinner_jacket'
-    size = lambda p: p.max(axis=0) - p.min(axis=0)
-    bow = lambda p: p[:, 1].min() > look.armpit + 0.1 and size(p)[0] < 0.07
-    trousers = lambda p: p[:, 1].max() < look.waist + 0.1 and size(p)[1] > 0.6
-    shirt = lambda p: p[:, 1].min() > look.armpit - 0.1 and 0.12 < size(p)[0] < 0.3
-    jacket = lambda p: not (bow(p) or trousers(p) or shirt(p))
-    photo = Picture(Image.open(f'{mh.folder}/textures/{name}.jpg').convert('RGB'), 2)
-
-    def lapels(t, rgb, out):
-        """The lapels are black in the photograph and the rest is white."""
-        return rgb * (1 - 0.3 * step(0.45, 0.25, photo(t.uv)[:, :3].mean(axis=1)))[:, None]
-    coat = w.garment(mh, look, points, name, jacket, cloth('#2c4470', lapels, rough=0.88, seed=41, fade=0.04), None, density=460)
-    # They lie on the coat, not in it.
-    dark = np.zeros(len(coat.points))
-    np.maximum.at(dark, coat.tris.ravel(), step(0.45, 0.25, photo(coat.uv[coat.uvtris.ravel()])[:, :3].mean(axis=1)))
-    coat.points = coat.points + corner_normals(coat.points, coat.tris) * 0.004 * dark[:, None]
-    white = w.garment(mh, look, points, name, shirt, cloth('#f7f5ef', rough=0.8, seed=42, fade=0.02), None, density=460)
-    legs = w.garment(mh, look, points, name, trousers, cloth('#d9c6a2', rough=0.9, seed=43, fade=0.05), None, density=330)
-    covered = lambda p: (p[:, 1] < look.neck[1] - 0.045) & (p[:, 1] > look.leg[2][1] + 0.05) & (np.abs(p[:, 0]) < look.arm[2][0] - 0.045)
-    return wears(loose=[coat, white, legs], hair=style_hair(mh, look, points, person, density=900, strands=(3.0, 330)), covered=covered)
+    """A Hawaiian shirt with rolled-up sleeves and board shorts."""
+    fabric = cloth('#1c7f8c', printed(look, '#fff3dc', '#ff9a3c', 0.115, 23), rough=0.85, seed=41, fade=0.06)
+    shirt = w.garment(mh, look, points, 'outfit_male_casualsuit03', lambda p: p[:, 1].max() > look.neck[1] - 0.1 and len(p) > 300, fabric, 'outfit_male_casualsuit03_normal.jpg', density=460)
+    shoulder, elbow = look.arm[0], look.arm[1]
+    down = (elbow - shoulder) / np.linalg.norm(elbow - shoulder)
+    mirrored = np.abs(shirt.points * [1, 0, 0]) + shirt.points * [0, 1, 1]
+    along = (mirrored - shoulder) @ down
+    cut(shirt, np.linalg.norm(elbow - shoulder) * 0.86 - along)  # short sleeves
+    shirt.rim = rim(shirt.points, shirt.tris)
+    shorts = w.boardshorts(mh, look, points, cloth('#f2b84a', w.shorts_print(look, '#fff3dc', 'stripes'), rough=0.85, seed=43), length=0.9, waist=-0.008)
+    return wears(loose=[hem_swing(shirt, look.armpit, look.hip[1], 0.14), hem_swing(shorts, look.crotch, look.leg[1][1], 0.12)],
+                 hair=style_hair(mh, look, points, person, density=900, strands=(3.0, 330)))
 
 
 def lace(mh, fabric):

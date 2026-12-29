@@ -95,6 +95,48 @@ export function makeBelongings() {
   return kit.build();
 }
 
+/** How high you sit on a sunbed: metres above the sand. */
+export const BED_TOP = 0.6;
+const BED = { from: -1.0, to: 1.75, bend: 0.72, half: 0.46 }; // its foot, its head and where the back begins, along z
+
+/** A wooden sunbed with a striped mattress, its back half up. It lies along the coast; people sit on its side at z = 0. */
+export function makeSunbed() {
+  const kit = new Kit();
+  const { from, to, bend, half } = BED;
+  const frame: Finish = { region: props.wood, color: '#ffe2b8' };
+  const under = BED_TOP - 0.13; // the top of the wood
+  const slope = 0.62; // the back: up per metre along
+  const wood = (z: number) => under + Math.max(0, z - bend) * slope;
+  for (const x of [-half + 0.03, half - 0.03]) {
+    kit.beam([x, under - 0.05, from], [x, under - 0.05, to], 0.1, 0.06, frame);
+    kit.beam([x * 0.9, wood(bend) - 0.01, bend], [x * 0.9, wood(to) - 0.01, to], 0.05, 0.05, frame);
+    kit.beam([x * 0.9, wood(to - 0.35) - 0.02, to - 0.35], [x * 0.9, under - 0.05, to - 0.12], 0.04, 0.04, frame); // what holds the back up
+    for (const z of [from + 0.12, to - 0.2]) kit.beam([x, -0.25, z], [x, under, z], 0.09, 0.07, { ...frame, shade: (_, y) => lerp(0.6, 1, smoothstep(-0.05, 0.3, y)) });
+  }
+  for (const z of [from, to]) kit.beam([-half, under - 0.05, z], [half, under - 0.05, z], 0.1, 0.06, frame);
+  for (let i = 0; i < 9; i++) {
+    const z = lerp(from + 0.1, to - 0.08, i / 8);
+    kit.beam([-half + 0.04, wood(z) - 0.01, z], [half - 0.04, wood(z) - 0.01, z], 0.025, 0.12, frame);
+  }
+  // The mattress: seven stripes all the way along, thick, and round at the edges.
+  const stripes = 7;
+  const thick = 0.13;
+  const long = (t: number) => lerp(from + 0.04, to - 0.02, t);
+  const edge = (v: number) => Math.sqrt(Math.max(0, 1 - Math.abs(v) ** 6)); // 1 in the middle, 0 at the very edge
+  for (let i = 0; i < stripes; i++) {
+    const finish: Finish = { region: props.canvas, tint: i % 2 ? 0 : 1, color: i % 2 ? CREAM : '#ffffff' };
+    kit.sheet(3, 30, (s, t, p) => {
+      const across = ((i + s) / stripes) * 2 - 1;
+      const z = long(t);
+      const dent = 0.012 * Math.cos(t * Math.PI * 14) ** 8; // sewn through every so often
+      p.set(across * (half - 0.01), wood(z) + thick * (0.35 + 0.65 * edge(across) * edge(t * 2 - 1)) - dent, z);
+    }, finish);
+  }
+  for (const x of [-1, 1]) kit.sheet(12, 1, (s, t, p) => p.set(x * (half - 0.01), wood(long(s)) + t * thick * 0.36, long(s)), { region: props.canvas, tint: 1, shade: () => 0.8 });
+  for (const [z, t] of [[from + 0.04, 0], [to - 0.02, 1]]) kit.sheet(1, 1, (s, u, p) => p.set((s * 2 - 1) * (half - 0.01), wood(long(t)) + u * thick * 0.36, z), { region: props.canvas, tint: 1, shade: () => 0.8 });
+  return kit.build();
+}
+
 const DECK = 4.1; // metres above the sand
 
 /** The lifeguard's hut, on four legs with a steep ladder down to the sea. Red and white paint that has seen a few summers. */

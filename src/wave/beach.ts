@@ -77,14 +77,19 @@ export const ringPlaces: PropRow = {
 };
 export const ringsNear = (z: number) => ringPlaces.at(Math.round((z - RINGS_AT) / ringPlaces.gap));
 
-/** A table with a chess board. The chess player has the sea behind him, you sit across from him: metres inland from the middle. */
+/**
+ * A chess board on a small table between two sunbeds, under an umbrella. The chess player has the sea behind him,
+ * you sit across from him, both on the side of your bed. In metres inland from the middle of the board.
+ */
 export const YOUR_SEAT = 0.98;
 export const HIS_SEAT = -0.98;
 export const BOARD_TOP = 1.0; // metres above the sand
+export const BED_AT = 1.24; // the middle of a bed: it starts under your knees
+export const POLE_AT = 0.92; // the umbrella, metres along the coast
 export const chessTables: PropRow = {
   gap: tuning.coast.spotGap,
   at: (id) => ({ inland: 17, z: noTower(id * tuning.coast.spotGap + CHESS_AT, 14), scale: 1 }),
-  solid: [[-0.3, 0, 0.6], [0.3, 0, 0.6], [HIS_SEAT, 0, 0.45], [YOUR_SEAT, 0, 0.3]],
+  solid: [[0, 0, 0.75], [0, POLE_AT, 0.5], ...[-BED_AT, BED_AT].flatMap((x) => [-0.65, 0, 0.65, 1.3].map((z): [number, number, number] => [x, z, 0.5]))],
 };
 export const chessNear = (z: number) => chessTables.at(Math.round((z - CHESS_AT) / chessTables.gap));
 

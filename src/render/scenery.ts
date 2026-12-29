@@ -1,13 +1,10 @@
 import * as THREE from 'three';
-import propsUrl from '../assets/beach/props.webp';
-import propsBumpsUrl from '../assets/beach/props_bumps.jpg';
 import type { Player } from '../player/player';
 import { tuning } from '../tuning';
 import { hash } from '../utils/math';
 import { sunbathers, towers, umbrellas } from '../wave/beach';
 import { groundAt } from '../wave/ground';
-import { texture } from './assets';
-import { beachMaterial, breeze } from './beachMaterial';
+import { breeze } from './beachMaterial';
 import type { Daylight } from './daylight';
 import { makeBelongings, makeTower, makeUmbrella, UMBRELLA_COLORS } from './furniture';
 import { castShadow } from './kit';
@@ -16,6 +13,7 @@ import { Palms } from './palms';
 import { Sand } from './sand';
 import { Shacks } from './shacks';
 import { Contacts, Footprints, makeFlotsam } from './shoreBits';
+import { propsMaterial } from './props';
 import { propRow, ShoreRow } from './shoreRow';
 
 const NEAR_UMBRELLAS = 12; // round the camera these have ribs and folds
@@ -39,8 +37,7 @@ export class Scenery {
   private shacks: Shacks;
 
   constructor() {
-    // One material for all that people built or brought: a single texture sheet, see atlas.ts.
-    const props = beachMaterial({ map: texture(propsUrl, { colour: true, repeat: false }), bumps: texture(propsBumpsUrl, { repeat: false }), moves: 'cloth', glows: true });
+    const props = propsMaterial;
     this.shacks = new Shacks(props);
 
     const tilt = (id: number, d: THREE.Object3D) => d.rotation.set((hash(id * 5.1) - 0.5) * 0.14, hash(id * 5.9) * 6.3, (hash(id * 8.3) - 0.5) * 0.2);

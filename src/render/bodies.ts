@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tuning } from '../tuning';
-import { texture } from './assets';
+import { numbers, texture } from './assets';
 import { BONES, type Joints } from './skeleton';
 
 /** Everybody in the game. The first is you. Made by tools/bake_people.py. */
@@ -79,7 +79,7 @@ function unpack(text: string) {
 }
 
 const NAMES: Who[] = ['you', 'kai', 'maya', 'finn', 'lani', 'rosa', 'otto', 'zoe', 'sam', 'ines', 'ravi', 'moana', 'sofia', 'amara', 'freya', 'mei', 'asha', 'nora', 'luna', 'iris', 'henri', 'lars'];
-const loaded = await Promise.all(NAMES.map(async (who) => new Body(who, (await (await fetch(file(files, `${who}.json`))).json()) as Baked)));
+const loaded = await Promise.all(NAMES.map(async (who) => new Body(who, await numbers<Baked>(file(files, `${who}.json`)))));
 export const bodies = Object.fromEntries(loaded.map((b) => [b.who, b])) as Record<Who, Body>;
 
 /** Somebody to draw. */
@@ -298,6 +298,12 @@ const FRAGMENT_LIGHT = /* glsl */ `
   reflectedLight.directDiffuse *= mix(1.0, vAo, 0.35);
   reflectedLight.directSpecular *= mix(1.0, vAo, 0.7);`;
 
+/**
+ * Smooth edges look at several places in a pixel, but texture and colours are read in its middle. At the edge of a very
+ * thin triangle the middle is outside of it: that gave white dots in the hair. `centroid` keeps it inside.
+ */
+const inside = (chunk: string) => chunk.replaceAll('varying vec', 'centroid varying vec');
+
 function bodyMaterial(body: Body, bones: THREE.Texture, bodiless: THREE.IUniform) {
   const material = new THREE.MeshStandardMaterial({
     map: body.pictures.colour, normalMap: body.pictures.bumps, roughnessMap: body.pictures.surface,
@@ -307,11 +313,15 @@ function bodyMaterial(body: Body, bones: THREE.Texture, bodiless: THREE.IUniform
     skinned(shader, bones);
     shader.uniforms.uBodiless = bodiless;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_TOP}\nvarying vec3 vDyeA, vDyeB;\nvarying float vWet, vAo, vTrunk;`)
+      .replace('#include <uv_pars_vertex>', inside(THREE.ShaderChunk.uv_pars_vertex))
+      .replace('#include <normal_pars_vertex>', inside(THREE.ShaderChunk.normal_pars_vertex))
+      .replace('#include <common>', `#include <common>\n${VERTEX_TOP}\nvarying vec3 vDyeA, vDyeB;\ncentroid varying float vAo;\nvarying float vWet, vTrunk;`)
       .replace('#include <beginnormal_vertex>', 'findBones();\nvec3 objectNormal = bodyNormal(normal);')
       .replace('#include <begin_vertex>', 'vec3 transformed = bodyPoint(position, normal);\nvDyeA = aDyeA.rgb;\nvDyeB = aDyeB.rgb;\nvWet = aDyeA.w;\nvAo = aSoft.x;\n// From the spine up to the hair: bones 1 to 7, and the other shoulder, 16.\nvTrunk = dot(aWeights, step(0.5, aBones) * step(aBones, vec4(7.5)) + vec4(equal(aBones, vec4(16.0))));');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBodiless;\nvarying vec3 vDyeA, vDyeB;\nvarying float vWet, vAo, vTrunk;')
+      .replace('#include <common>', '#include <common>\nuniform float uBodiless;\nvarying vec3 vDyeA, vDyeB;\ncentroid varying float vAo;\nvarying float vWet, vTrunk;')
+      .replace('#include <uv_pars_fragment>', inside(THREE.ShaderChunk.uv_pars_fragment))
+      .replace('#include <normal_pars_fragment>', inside(THREE.ShaderChunk.normal_pars_fragment))
       .replace('#include <map_fragment>', FRAGMENT_COLOUR)
       .replace('#include <roughnessmap_fragment>', FRAGMENT_ROUGHNESS)
       .replace('#include <normal_fragment_maps>', FRAGMENT_NORMAL)

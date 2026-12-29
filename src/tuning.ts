@@ -760,6 +760,7 @@ export const tuning = {
     show: 1.1, // seconds you see a new puzzle before he makes his move
     shake: 1.35, // seconds he shakes his head at a wrong move
     solved: 4.2, // seconds for the handshake, then comes the next puzzle
+    standUp: 1.5, // metres behind your seat: there you are when you leave, with the sunbed in front of you
     think: 7, // seconds between his moves while he plays alone
     // The camera: a little above your eyes. Metres from the middle of the board, back and up
     viewBack: 0.78,
